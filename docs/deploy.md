@@ -4,9 +4,22 @@ Fly.io 도쿄(nrt) 리전에 앱 두 개(`api`, `web`)와 같은 리전의 Postg
 아직 도메인이 없어서 실제 배포는 하지 않았습니다. 아래 순서는 도메인과 Fly 계정이 준비되면 진행합니다.
 가격과 리전은 배포 직전에 다시 확인합니다.
 
+## 예상 비용 (2026-12-04 확인, 배포 직전에 다시 확인)
+| 항목 | 설정 | 월 비용(대략) |
+|---|---|---|
+| api | shared-cpu-1x 512MB, 항상 1대 켜 둠, nrt(도쿄는 미국보다 약 1.3배) | 약 $4.8 |
+| web | shared-cpu-1x 256MB, 요청이 없으면 꺼짐 | $0 ~ $2.9 |
+| Postgres | Managed Postgres Developer(노드 2개, 하루 1회 백업, 15분 동안 연결이 없으면 멈춤) | $4 |
+| IPv4(공유)·인증서(10개까지) | | 무료 |
+| 합계 | Free 플랜은 카드를 등록하면 매달 $5만큼 무료 | 실제 청구는 약 $5 안팎 |
+- 리소스를 만들기 전에는 요금이 나가지 않습니다. 머신이 꺼져 있을 때는 디스크 값(1GB당 월 $0.15)만 나갑니다.
+- `fly deploy` 는 처음 배포할 때 머신을 2대 만들 수 있으므로, 스테이징에서는 `--ha=false` 를 붙여 1대만 만듭니다.
+- 도메인은 별도로 1년 단위로 결제합니다(.com 약 $11/년).
+
 ## 사용자가 준비할 것
 1. 도메인. 예: `ourkit.app`, API는 `api.ourkit.app`
 2. Fly.io 계정과 결제 수단. `flyctl` 설치 후 `fly auth login`
+   - Windows 설치: `powershell -Command "iwr https://fly.io/install.ps1 -useb | iex"`
 3. 카카오 디벨로퍼스에서 다음 항목을 추가합니다.
    - Redirect URI: `https://api.<도메인>/v1/auth/kakao/callback`
    - 사이트 도메인: `https://<도메인>`
@@ -30,8 +43,8 @@ fly secrets set -a ourkit-api-staging KAKAO_REST_API_KEY=... KAKAO_CLIENT_SECRET
 
 ## 배포 (저장소 루트에서)
 ```sh
-fly deploy . -c apps/api/fly.toml --dockerfile apps/api/Dockerfile
-fly deploy . -c apps/web/fly.toml --dockerfile apps/web/Dockerfile --build-arg VITE_API_ORIGIN=https://api.<도메인>
+fly deploy . -c apps/api/fly.toml --dockerfile apps/api/Dockerfile --ha=false
+fly deploy . -c apps/web/fly.toml --dockerfile apps/web/Dockerfile --ha=false --build-arg VITE_API_ORIGIN=https://api.<도메인>
 ```
 - api는 새 버전을 띄우기 전에 `release_command` 로 DB 마이그레이션을 실행합니다.
 - 운영(`NODE_ENV=production`)에서는 `DEV_LOGIN=1` 이면 서버가 시작을 거부합니다. 웹 빌드에도 개발용 로그인을 넣지 않습니다.
