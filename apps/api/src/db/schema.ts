@@ -1,5 +1,19 @@
+import type { EngineId, LinkLevel, LinkVisibility, NicknameMode } from "@ourkit/schema";
 import { sql } from "drizzle-orm";
-import { index, pgTable, primaryKey, text, timestamp, unique, uuid } from "drizzle-orm/pg-core";
+import {
+  boolean,
+  check,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  pgTable,
+  primaryKey,
+  text,
+  timestamp,
+  unique,
+  uuid,
+} from "drizzle-orm/pg-core";
 
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 
@@ -92,4 +106,136 @@ export const spaceInvites = pgTable(
     revokedAt: timestamp("revoked_at", { withTimezone: true }),
   },
   (t) => [index("space_invites_space_idx").on(t.spaceId)],
+);
+
+// ── 앱 ──────────────────────────────────────────────────
+
+/** 공간에 속한 앱. (id, space_id) 를 묶어 아래 데이터 테이블이 다른 공간의 앱을 가리킬 수 없게 합니다. */
+export const apps = pgTable(
+  "apps",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    spaceId: uuid("space_id")
+      .notNull()
+      .references(() => spaces.id, { onDelete: "cascade" }),
+    creatorId: uuid("creator_id")
+      .notNull()
+      .references(() => users.id),
+    templateId: text("template_id"),
+    engine: text("engine").$type<EngineId>().notNull(),
+    title: text("title").notNull(),
+    config: jsonb("config").$type<Record<string, unknown>>().notNull().default({}),
+    /** 퀴즈 정답처럼 만든 사람·편집자만 보는 설정 */
+    privateConfig: jsonb("private_config").$type<Record<string, unknown>>().notNull().default({}),
+    /** 수정할 때마다 1씩 올라갑니다(동시 편집 덮어쓰기 방지). */
+    version: integer("version").notNull().default(1),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [unique("apps_id_space").on(t.id, t.spaceId), index("apps_space_idx").on(t.spaceId)],
+);
+
+/** 앱 편집자. 만든 사람이 같은 공간 멤버 중에서 지정합니다. */
+export const appEditors = pgTable(
+  "app_editors",
+  {
+    appId: uuid("app_id")
+      .notNull()
+      .references(() => apps.id, { onDelete: "cascade" }),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.appId, t.userId] })],
+);
+
+/**
+ * 공유 링크 설정(앱마다 하나).
+ * token 은 배포자가 언제든 다시 복사할 수 있어야 해서 원문으로 저장합니다(공개 공유용 링크).
+ * 재발급하면 generation 이 올라가 이전 링크와 이전 참여자 토큰이 모두 무효가 됩니다.
+ */
+export const appLinks = pgTable("app_links", {
+  appId: uuid("app_id")
+    .primaryKey()
+    .references(() => apps.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),
+  generation: integer("generation").notNull().default(1),
+  enabled: boolean("enabled").notNull().default(false),
+  visibility: text("visibility").$type<LinkVisibility>().notNull().default("group"),
+  nicknameMode: text("nickname_mode").$type<NicknameMode>().notNull(),
+  level: text("level").$type<LinkLevel>().notNull().default("view"),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/** 링크로 참여한 비회원. 비밀 토큰은 해시만 저장합니다. */
+export const linkParticipants = pgTable(
+  "link_participants",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    appId: uuid("app_id")
+      .notNull()
+      .references(() => apps.id, { onDelete: "cascade" }),
+    generation: integer("generation").notNull(),
+    secretHash: text("secret_hash").notNull().unique(),
+    nickname: text("nickname"),
+    /** 닉네임이 없을 때 '익명 N' 의 N */
+    seq: integer("seq").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [unique("link_participants_app_seq").on(t.appId, t.seq)],
+);
+
+/** storage.get/set. owner_kind=app 은 앱 공용(owner_id ''), user/participant 는 사람마다. */
+export const appKv = pgTable(
+  "app_kv",
+  {
+    appId: uuid("app_id").notNull(),
+    spaceId: uuid("space_id").notNull(),
+    ownerKind: text("owner_kind").$type<"app" | "user" | "participant">().notNull(),
+    ownerId: text("owner_id").notNull(),
+    key: text("key").notNull(),
+    value: jsonb("value").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.appId, t.ownerKind, t.ownerId, t.key] }),
+    foreignKey({
+      name: "app_kv_app_space_fk",
+      columns: [t.appId, t.spaceId],
+      foreignColumns: [apps.id, apps.spaceId],
+    }).onDelete("cascade"),
+  ],
+);
+
+/** collection.add/list/update/remove. 작성자는 멤버나 링크 참여자 중 정확히 하나입니다. */
+export const appRecords = pgTable(
+  "app_records",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    appId: uuid("app_id").notNull(),
+    spaceId: uuid("space_id").notNull(),
+    collection: text("collection").notNull(),
+    authorUserId: uuid("author_user_id").references(() => users.id, { onDelete: "set null" }),
+    authorParticipantId: uuid("author_participant_id").references(() => linkParticipants.id, {
+      onDelete: "set null",
+    }),
+    data: jsonb("data").$type<Record<string, unknown>>().notNull(),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at", { withTimezone: true }),
+  },
+  (t) => [
+    foreignKey({
+      name: "app_records_app_space_fk",
+      columns: [t.appId, t.spaceId],
+      foreignColumns: [apps.id, apps.spaceId],
+    }).onDelete("cascade"),
+    check(
+      "app_records_one_author",
+      sql`num_nonnulls(${t.authorUserId}, ${t.authorParticipantId}) <= 1`,
+    ),
+    index("app_records_list_idx").on(t.appId, t.collection, t.updatedAt, t.id),
+  ],
 );
