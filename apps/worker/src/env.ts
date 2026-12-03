@@ -1,0 +1,17 @@
+/** wrangler.jsonc 의 바인딩·변수와 맞춥니다. 비밀 값(KAKAO_*)은 `wrangler secret put` 으로 넣습니다. */
+export interface Env {
+  ASSETS: Fetcher;
+  HYPERDRIVE: Hyperdrive;
+  /** 빈도 제한 바인딩. 계정에서 쓸 수 없으면 비워 두고, 그때는 isolate 메모리로 셉니다. */
+  RL_JOIN?: RateLimit;
+  RL_PARTICIPANT_WRITE?: RateLimit;
+  RL_IP_WRITE?: RateLimit;
+
+  NODE_ENV: string;
+  API_ORIGIN: string;
+  WEB_ORIGIN: string;
+  COOKIE_DOMAIN?: string;
+  DEV_LOGIN?: string;
+  KAKAO_REST_API_KEY?: string;
+  KAKAO_CLIENT_SECRET?: string;
+}

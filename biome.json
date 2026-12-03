@@ -2,7 +2,15 @@
   "$schema": "https://biomejs.dev/schemas/1.9.4/schema.json",
   "organizeImports": { "enabled": true },
   "files": {
-    "ignore": ["**/node_modules", "**/dist", "**/drizzle/meta", "**/*.gen.ts"]
+    "ignore": [
+      "**/node_modules",
+      "**/dist",
+      "**/drizzle/meta",
+      "**/*.gen.ts",
+      "**/.wrangler",
+      "**/test-results",
+      "**/playwright-report"
+    ]
   },
   "formatter": {
     "enabled": true,

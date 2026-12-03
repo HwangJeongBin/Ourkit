@@ -13,7 +13,10 @@ async function devLogin(page: Page, name: string) {
   await expect(page.getByRole("heading", { name: "내 공간" })).toBeVisible();
 }
 
-test("템플릿으로 앱을 만들고, 비회원이 링크로 답하면 만든 사람이 본다", async ({ browser }) => {
+test("템플릿으로 앱을 만들고, 비회원이 링크로 답하면 만든 사람이 본다", async ({
+  browser,
+  baseURL,
+}) => {
   // ── 만든 사람: 로그인 → 내 공간 → 템플릿 → 편집 → 미리보기 → 저장
   const ownerCtx = await browser.newContext();
   const owner = await ownerCtx.newPage();
@@ -47,7 +50,7 @@ test("템플릿으로 앱을 만들고, 비회원이 링크로 답하면 만든 
   await owner.getByRole("switch").first().click();
   const linkUrl = (await owner.getByTestId("share-url").textContent())?.trim() ?? "";
   await shot(owner, "05-share");
-  expect(linkUrl).toMatch(/^http:\/\/localhost:5174\/l\/[A-Za-z0-9_-]{22}$/);
+  expect(linkUrl).toMatch(new RegExp(`^${baseURL}/l/[A-Za-z0-9_-]{22}$`));
 
   // ── 비회원: 새 브라우저(쿠키 없음)로 링크 열기 → 닉네임 → 답하기
   const guestCtx = await browser.newContext();

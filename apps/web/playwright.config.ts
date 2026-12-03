@@ -1,29 +1,24 @@
 import { defineConfig, devices } from "@playwright/test";
 
-// 개발 서버(5173·8787)와 겹치지 않게 e2e 전용 포트를 씁니다. API 는 매번 빈 ourkit_e2e DB 로 시작합니다.
-const WEB = "http://localhost:5174";
-const API = "http://localhost:8788";
+/**
+ * 두 가지 대상으로 돌립니다. 어느 쪽이든 API 는 매번 빈 ourkit_e2e DB 로 시작합니다.
+ * - 기본(node): API(8788, Node)와 vite 개발 서버(5174)를 따로 띄움. 개발 서버(5173·8787)와 겹치지 않는 포트
+ * - e2e:worker(playwright.worker.config.ts): 운영과 같은 구조. 웹을 빌드하고 wrangler dev(8791) 하나로 화면·API 를 같은 주소에서 내보냄
+ */
+export function makeConfig(worker: boolean) {
+  const ADMIN_DB =
+    process.env.E2E_ADMIN_DATABASE_URL ?? "postgres://ourkit:ourkit@localhost:54329/ourkit";
+  const E2E_DB = ADMIN_DB.replace(/\/[^/]+$/, "/ourkit_e2e");
+  const WEB = worker ? "http://localhost:8791" : "http://localhost:5174";
+  const API = "http://localhost:8788";
 
-export default defineConfig({
-  testDir: "e2e",
-  timeout: 60_000,
-  expect: { timeout: 10_000 },
-  fullyParallel: false,
-  workers: 1,
-  reporter: [["list"]],
-  use: {
-    baseURL: WEB,
-    locale: "ko-KR",
-    trace: "retain-on-failure",
-    ...devices["Pixel 7"],
-  },
-  webServer: [
+  const nodeServers = [
     {
       command: "pnpm --filter @ourkit/api e2e:server",
       url: `${API}/v1/templates`,
       timeout: 120_000,
       reuseExistingServer: false,
-      stdout: "pipe",
+      stdout: "pipe" as const,
     },
     {
       command: "pnpm exec vite --port 5174 --strictPort",
@@ -32,5 +27,43 @@ export default defineConfig({
       reuseExistingServer: false,
       env: { VITE_API_ORIGIN: API, VITE_DEV_LOGIN: "1" },
     },
-  ],
-});
+  ];
+
+  const workerServers = [
+    {
+      command: [
+        "pnpm --filter @ourkit/api e2e:server --reset-only",
+        "pnpm exec vite build",
+        `pnpm --filter @ourkit/worker exec wrangler dev --port 8791 --ip 127.0.0.1 --show-interactive-dev-session=false --var NODE_ENV:test --var API_ORIGIN:${WEB} --var WEB_ORIGIN:${WEB} --var DEV_LOGIN:1`,
+      ].join(" && "),
+      url: `${WEB}/v1/templates`,
+      timeout: 180_000,
+      reuseExistingServer: false,
+      stdout: "pipe" as const,
+      env: {
+        // 화면과 API 가 같은 주소라 상대 경로로 부릅니다. 이 빌드는 개발용 로그인 버튼이 들어가므로 배포 전에 다시 빌드합니다.
+        VITE_API_ORIGIN: "",
+        VITE_DEV_LOGIN: "1",
+        CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_HYPERDRIVE: E2E_DB,
+      },
+    },
+  ];
+
+  return defineConfig({
+    testDir: "e2e",
+    timeout: 60_000,
+    expect: { timeout: 10_000 },
+    fullyParallel: false,
+    workers: 1,
+    reporter: [["list"]],
+    use: {
+      baseURL: WEB,
+      locale: "ko-KR",
+      trace: "retain-on-failure",
+      ...devices["Pixel 7"],
+    },
+    webServer: worker ? workerServers : nodeServers,
+  });
+}
+
+export default makeConfig(process.env.E2E_TARGET === "worker");

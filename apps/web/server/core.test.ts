@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createWebCore } from "./core";
 
 const TOKEN = "AAAAAAAAAAAAAAAAAAAAAA";
-const INDEX = `<!doctype html><html><head><title>Ourkit</title></head><body></body></html>`;
+const INDEX = "<!doctype html><html><head><title>Ourkit</title></head><body></body></html>";
 
 describe("웹 core (런타임 독립)", () => {
   it("파일 시스템 없이 주입한 index·API 호출만으로 OG 를 만듦", async () => {

@@ -1,0 +1,54 @@
+// Cloudflare Workers 설정. 무료 플랜 기준. 결정 이유는 docs/decisions.md, 배포 순서는 docs/deploy.md.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "ourkit",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  // postgres.js 와 node:crypto 를 쓰기 위해 필요합니다.
+  "compatibility_flags": ["nodejs_compat"],
+
+  // 화면(vite build 결과). 먼저 `pnpm --filter @ourkit/web build` (VITE_API_ORIGIN="") 를 실행합니다.
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    // 이 경로들은 정적 파일보다 Worker 를 먼저 거칩니다. 나머지는 Worker 호출 없이 정적 파일로 나갑니다.
+    "run_worker_first": ["/v1/*", "/health", "/healthz", "/l/*", "/i/*", "/run/*"]
+  },
+
+  // Neon(싱가포르)에 Hyperdrive 로 연결. 세션·권한 데이터가 낡으면 안 되므로 쿼리 캐시는 끈 채로 만듭니다.
+  //   npx wrangler hyperdrive create ourkit-db --connection-string="<Neon 직접 연결 URL>" --caching-disabled
+  // 로컬 `wrangler dev` 는 localConnectionString(docker Postgres)으로 바로 연결합니다.
+  "hyperdrive": [
+    {
+      "binding": "HYPERDRIVE",
+      "id": "00000000000000000000000000000000",
+      "localConnectionString": "postgres://ourkit:ourkit@localhost:54329/ourkit"
+    }
+  ],
+
+  // 빈도 제한(apps/api/src/lib/rate-limit.ts 의 RATE_RULES 와 같은 값). namespace_id 는 계정 안에서 고유한 숫자.
+  "ratelimits": [
+    { "name": "RL_JOIN", "namespace_id": "1001", "simple": { "limit": 10, "period": 60 } },
+    {
+      "name": "RL_PARTICIPANT_WRITE",
+      "namespace_id": "1002",
+      "simple": { "limit": 30, "period": 60 }
+    },
+    { "name": "RL_IP_WRITE", "namespace_id": "1003", "simple": { "limit": 120, "period": 60 } }
+  ],
+
+  // 화면과 API 가 같은 주소라 쿠키 도메인은 비워 둡니다(호스트 전용 쿠키).
+  // 주소는 첫 배포 뒤 https://ourkit.<계정 서브도메인>.workers.dev 로, 도메인을 사면 그 주소로 바꿉니다.
+  "vars": {
+    "NODE_ENV": "production",
+    "API_ORIGIN": "https://ourkit.example.workers.dev",
+    "WEB_ORIGIN": "https://ourkit.example.workers.dev"
+  },
+
+  "observability": { "enabled": true }
+
+  // 실행 위치: 측정 결과에 따라 정합니다(docs/decisions.md). 후보:
+  //   "placement": { "mode": "smart" }
+  //   "placement": { "region": "aws:ap-southeast-1" }
+}
