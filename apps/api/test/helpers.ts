@@ -3,6 +3,7 @@ import { createApp } from "../src/app";
 import type { KakaoClient } from "../src/auth/kakao";
 import { loadConfig } from "../src/config";
 import { createDb } from "../src/db/client";
+import { createRateLimiter } from "../src/lib/rate-limit";
 import { TEST_DATABASE_URL } from "./db-url";
 
 const { db, close } = createDb(TEST_DATABASE_URL, { max: 20 });
@@ -13,7 +14,8 @@ export const API = "http://localhost:8787";
 
 export async function resetDb() {
   await db.execute(
-    sql`TRUNCATE users, auth_identities, sessions, spaces, space_members, space_invites CASCADE`,
+    sql`TRUNCATE users, auth_identities, sessions, spaces, space_members, space_invites,
+      apps, app_editors, app_links, link_participants, app_kv, app_records CASCADE`,
   );
 }
 
@@ -39,6 +41,9 @@ export function createClock(start = new Date("2026-12-03T00:00:00Z")) {
     advanceDays: (d: number) => {
       t += d * 24 * 60 * 60 * 1000;
     },
+    advanceMs: (ms: number) => {
+      t += ms;
+    },
   };
 }
 
@@ -49,7 +54,13 @@ export function createTestApp(
 ) {
   const clock = createClock();
   const config = testConfig(opts.env);
-  const app = createApp({ db, config, kakao: opts.kakao ?? null, now: clock.now });
+  const app = createApp({
+    db,
+    config,
+    kakao: opts.kakao ?? null,
+    now: clock.now,
+    rateLimiter: createRateLimiter(clock.now),
+  });
   return { app, clock, config };
 }
 

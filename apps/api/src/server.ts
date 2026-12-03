@@ -3,12 +3,14 @@ import { createApp } from "./app";
 import { createKakaoClient } from "./auth/kakao";
 import { loadConfig } from "./config";
 import { createDb } from "./db/client";
+import { createRateLimiter } from "./lib/rate-limit";
 
 const config = loadConfig(process.env);
 const { db, close } = createDb(config.databaseUrl);
 const kakao = config.kakao ? createKakaoClient(config.kakao) : null;
 
-const app = createApp({ db, config, kakao, now: () => new Date() });
+const now = () => new Date();
+const app = createApp({ db, config, kakao, now, rateLimiter: createRateLimiter(now) });
 
 const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`[api] http://localhost:${info.port} (${config.env})`);

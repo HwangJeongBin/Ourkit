@@ -10,6 +10,8 @@ const Env = z.object({
   DEV_LOGIN: z.enum(["0", "1"]).default("0"),
   KAKAO_REST_API_KEY: z.string().optional(),
   KAKAO_CLIENT_SECRET: z.string().optional(),
+  /** 프록시가 넣어 주는 클라이언트 IP 헤더 이름(예: fly-client-ip). 비우면 소켓 주소를 씁니다. */
+  TRUST_PROXY_HEADER: z.string().optional(),
 });
 
 export interface Config {
@@ -23,6 +25,7 @@ export interface Config {
   cookieDomain: string | undefined;
   cookieSecure: boolean;
   devLogin: boolean;
+  trustProxyHeader: string | undefined;
   kakao: { restApiKey: string; clientSecret: string | undefined; redirectUri: string } | null;
 }
 
@@ -50,6 +53,7 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
     cookieDomain: emptyToUndef(env.COOKIE_DOMAIN),
     cookieSecure: env.NODE_ENV === "production" || apiOrigin.startsWith("https://"),
     devLogin,
+    trustProxyHeader: emptyToUndef(env.TRUST_PROXY_HEADER)?.toLowerCase(),
     kakao: kakaoKey
       ? {
           restApiKey: kakaoKey,

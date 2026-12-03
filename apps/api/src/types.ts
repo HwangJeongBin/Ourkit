@@ -1,6 +1,7 @@
 import type { KakaoClient } from "./auth/kakao";
 import type { Config } from "./config";
 import type { Db } from "./db/client";
+import type { RateLimiter } from "./lib/rate-limit";
 
 export interface Deps {
   db: Db;
@@ -8,6 +9,7 @@ export interface Deps {
   kakao: KakaoClient | null;
   /** 테스트에서 시간을 고정하려고 주입합니다. */
   now: () => Date;
+  rateLimiter: RateLimiter;
 }
 
 export interface AuthInfo {
