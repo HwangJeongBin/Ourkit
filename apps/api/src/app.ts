@@ -1,0 +1,44 @@
+import { Hono } from "hono";
+import { cors } from "hono/cors";
+import { authenticate, csrfGuard } from "./auth/middleware";
+import { HttpError } from "./lib/http";
+import { authRoutes } from "./routes/auth";
+import { spaceRoutes } from "./routes/spaces";
+import type { AppEnv, Deps } from "./types";
+
+export function createApp(deps: Deps) {
+  const app = new Hono<AppEnv>();
+
+  app.onError((err, c) => {
+    if (err instanceof HttpError) {
+      return c.json({ error: { code: err.code, message: err.message } }, err.status);
+    }
+    console.error("[api] 처리되지 않은 오류", err);
+    return c.json({ error: { code: "internal", message: "서버 오류가 발생했습니다." } }, 500);
+  });
+
+  app.notFound((c) => c.json({ error: { code: "not_found", message: "찾을 수 없습니다." } }, 404));
+
+  // 쿠키(credentials)는 웹 출처에만 허용합니다. 네이티브 앱은 CORS 와 무관하게 Bearer 를 씁니다.
+  app.use(
+    "*",
+    cors({
+      origin: deps.config.webOrigin,
+      credentials: true,
+      allowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE"],
+      allowHeaders: ["content-type", "authorization", "x-ourkit-participant"],
+      maxAge: 600,
+    }),
+  );
+
+  app.get("/health", (c) => c.json({ ok: true }));
+
+  const v1 = new Hono<AppEnv>();
+  v1.use("*", csrfGuard(deps));
+  v1.use("*", authenticate(deps));
+  v1.route("/", authRoutes(deps));
+  v1.route("/", spaceRoutes(deps));
+  app.route("/v1", v1);
+
+  return app;
+}

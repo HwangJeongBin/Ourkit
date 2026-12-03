@@ -1,0 +1,86 @@
+import { CreateSpaceInput, UpdateSpaceInput, webUrls } from "@ourkit/schema";
+import { Hono } from "hono";
+import { requireUser } from "../auth/middleware";
+import { iso, parseJson } from "../lib/http";
+import {
+  acceptInvite,
+  createInvite,
+  createSpace,
+  getSpace,
+  leaveSpace,
+  listMembers,
+  listSpaces,
+  previewInvite,
+  renameSpace,
+  revokeInvite,
+} from "../services/spaces";
+import type { AppEnv, Deps } from "../types";
+
+export function spaceRoutes(deps: Deps) {
+  const { db, config } = deps;
+  const r = new Hono<AppEnv>();
+
+  r.get("/spaces", async (c) => {
+    const { userId } = requireUser(c);
+    return c.json({ spaces: await listSpaces(db, userId) });
+  });
+
+  r.post("/spaces", async (c) => {
+    const { userId } = requireUser(c);
+    const input = await parseJson(c, CreateSpaceInput);
+    return c.json(await createSpace(db, userId, input.name, deps.now()), 201);
+  });
+
+  r.get("/spaces/:spaceId", async (c) => {
+    const { userId } = requireUser(c);
+    return c.json(await getSpace(db, c.req.param("spaceId"), userId));
+  });
+
+  r.patch("/spaces/:spaceId", async (c) => {
+    const { userId } = requireUser(c);
+    const input = await parseJson(c, UpdateSpaceInput);
+    return c.json(await renameSpace(db, c.req.param("spaceId"), userId, input.name));
+  });
+
+  r.get("/spaces/:spaceId/members", async (c) => {
+    const { userId } = requireUser(c);
+    return c.json({ members: await listMembers(db, c.req.param("spaceId"), userId) });
+  });
+
+  r.post("/spaces/:spaceId/leave", async (c) => {
+    const { userId } = requireUser(c);
+    return c.json(await leaveSpace(db, c.req.param("spaceId"), userId, deps.now()));
+  });
+
+  r.post("/spaces/:spaceId/invites", async (c) => {
+    const { userId } = requireUser(c);
+    const inv = await createInvite(db, c.req.param("spaceId"), userId, deps.now());
+    return c.json(
+      {
+        id: inv.id,
+        token: inv.token,
+        url: webUrls.invite(config.webOrigin, inv.token),
+        expiresAt: iso(inv.expiresAt),
+      },
+      201,
+    );
+  });
+
+  r.delete("/spaces/:spaceId/invites/:inviteId", async (c) => {
+    const { userId } = requireUser(c);
+    await revokeInvite(db, c.req.param("spaceId"), c.req.param("inviteId"), userId, deps.now());
+    return c.json({ ok: true as const });
+  });
+
+  // 초대 미리보기는 로그인 전에도 볼 수 있습니다(초대 랜딩 화면, OG 미리보기).
+  r.get("/invites/:token", async (c) => {
+    return c.json(await previewInvite(db, c.req.param("token"), deps.now()));
+  });
+
+  r.post("/invites/:token/accept", async (c) => {
+    const { userId } = requireUser(c);
+    return c.json(await acceptInvite(db, c.req.param("token"), userId, deps.now()));
+  });
+
+  return r;
+}
