@@ -1,0 +1,122 @@
+import { sql } from "drizzle-orm";
+import { createApp } from "../src/app";
+import type { KakaoClient } from "../src/auth/kakao";
+import { loadConfig } from "../src/config";
+import { createDb } from "../src/db/client";
+import { TEST_DATABASE_URL } from "./db-url";
+
+const { db, close } = createDb(TEST_DATABASE_URL, { max: 20 });
+export { db };
+
+export const WEB = "http://localhost:5173";
+export const API = "http://localhost:8787";
+
+export async function resetDb() {
+  await db.execute(
+    sql`TRUNCATE users, auth_identities, sessions, spaces, space_members, space_invites CASCADE`,
+  );
+}
+
+export const closeTestDb = () => close();
+
+export function testConfig(env: Record<string, string> = {}) {
+  return loadConfig({
+    NODE_ENV: "test",
+    DATABASE_URL: TEST_DATABASE_URL,
+    API_ORIGIN: API,
+    WEB_ORIGIN: WEB,
+    DEV_LOGIN: "1",
+    ...env,
+  });
+}
+
+/** 테스트에서 시간을 앞으로 돌릴 수 있는 시계. */
+export function createClock(start = new Date("2026-12-03T00:00:00Z")) {
+  let t = start.getTime();
+  return {
+    // 실제처럼 호출할 때마다 1ms 씩 흐르게 해 동시각(joined_at 동률) 문제를 피합니다.
+    now: () => new Date(t++),
+    advanceDays: (d: number) => {
+      t += d * 24 * 60 * 60 * 1000;
+    },
+  };
+}
+
+export type TestApp = ReturnType<typeof createTestApp>;
+
+export function createTestApp(
+  opts: { kakao?: KakaoClient | null; env?: Record<string, string> } = {},
+) {
+  const clock = createClock();
+  const config = testConfig(opts.env);
+  const app = createApp({ db, config, kakao: opts.kakao ?? null, now: clock.now });
+  return { app, clock, config };
+}
+
+export type AuthMode = "cookie" | "bearer";
+
+/** 로그인한 사용자 한 명. 쿠키 모드는 웹 브라우저, bearer 모드는 네이티브 앱처럼 요청합니다. */
+export interface Agent {
+  name: string;
+  userId: string;
+  mode: AuthMode;
+  headers: Record<string, string>;
+}
+
+export function cookieFrom(res: Response, name: string): string | null {
+  for (const line of res.headers.getSetCookie()) {
+    const [pair] = line.split(";");
+    const idx = pair?.indexOf("=") ?? -1;
+    if (pair && idx > 0 && pair.slice(0, idx) === name)
+      return decodeURIComponent(pair.slice(idx + 1));
+  }
+  return null;
+}
+
+export async function login(t: TestApp, name: string, mode: AuthMode = "cookie"): Promise<Agent> {
+  const res = await t.app.request("/v1/auth/dev-login", {
+    method: "POST",
+    headers: { "content-type": "application/json", origin: WEB },
+    body: JSON.stringify({ name, mode: mode === "cookie" ? "cookie" : "token" }),
+  });
+  if (res.status !== 200) throw new Error(`dev-login 실패 ${res.status} ${await res.text()}`);
+  const body = (await res.json()) as { user: { id: string }; sessionToken?: string };
+  if (mode === "cookie") {
+    const token = cookieFrom(res, "ok_session");
+    if (!token) throw new Error("세션 쿠키 없음");
+    return {
+      name,
+      userId: body.user.id,
+      mode,
+      headers: { cookie: `ok_session=${token}`, origin: WEB },
+    };
+  }
+  if (!body.sessionToken) throw new Error("세션 토큰 없음");
+  return {
+    name,
+    userId: body.user.id,
+    mode,
+    headers: { authorization: `Bearer ${body.sessionToken}` },
+  };
+}
+
+export async function call(
+  t: TestApp,
+  who: Agent | null,
+  method: string,
+  path: string,
+  body?: unknown,
+  extraHeaders: Record<string, string> = {},
+) {
+  const headers: Record<string, string> = { ...(who?.headers ?? {}), ...extraHeaders };
+  if (body !== undefined) headers["content-type"] = "application/json";
+  const res = await t.app.request(path, {
+    method,
+    headers,
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const text = await res.text();
+  // biome-ignore lint/suspicious/noExplicitAny: 테스트에서 응답 본문을 자유롭게 검사합니다.
+  const json: any = text ? JSON.parse(text) : undefined;
+  return { status: res.status, body: json, res };
+}
