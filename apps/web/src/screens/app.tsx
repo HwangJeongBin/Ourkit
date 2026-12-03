@@ -1,0 +1,77 @@
+import type { AppDetail } from "@ourkit/schema";
+import { PencilSimple, ShareNetwork } from "@phosphor-icons/react";
+import { useEffect, useMemo, useState } from "react";
+import { api } from "../api";
+import { RUNNERS, themeOf } from "../engines";
+import { errorText } from "../lib/errors";
+import { useAppTheme } from "../lib/theme";
+import { Link } from "../router";
+import { ErrorNote, Loading, Page, TopBar } from "../ui/page";
+
+/** 공간 멤버가 앱을 쓰는 화면. standalone 이면 앱 셸(위 막대) 없이 엔진 화면만(앱 WebView 용). */
+export function AppScreen(props: { appId: string; standalone: boolean }) {
+  const [app, setApp] = useState<AppDetail | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const data = useMemo(() => api.apps.data(props.appId), [props.appId]);
+
+  useEffect(() => {
+    setApp(null);
+    api.apps
+      .get(props.appId)
+      .then(setApp)
+      .catch((e) => setErr(errorText(e)));
+  }, [props.appId]);
+  useAppTheme(themeOf(app?.config));
+
+  if (!app) {
+    return err ? (
+      <Page>
+        {!props.standalone && <TopBar back="/" />}
+        <ErrorNote>{err}</ErrorNote>
+      </Page>
+    ) : (
+      <Loading />
+    );
+  }
+  const Runner = RUNNERS[app.engine];
+  const canManage = app.myRole !== "member";
+  return (
+    <Page>
+      {!props.standalone && (
+        <TopBar
+          back={`/s/${app.spaceId}`}
+          right={
+            <>
+              {canManage && (
+                <Link
+                  to={`/a/${app.id}/edit`}
+                  aria-label="앱 고치기"
+                  className="inline-flex h-10 w-10 items-center justify-center rounded-md hover:bg-ink/5"
+                >
+                  <PencilSimple size={22} />
+                </Link>
+              )}
+              <Link
+                to={`/a/${app.id}/share`}
+                aria-label="공유"
+                className="inline-flex h-10 w-10 items-center justify-center rounded-md hover:bg-ink/5"
+              >
+                <ShareNetwork size={22} />
+              </Link>
+            </>
+          }
+        />
+      )}
+      {Runner ? (
+        <Runner
+          title={app.title}
+          config={app.config}
+          data={data}
+          viewer={{ kind: "member", canManage, visibility: null }}
+        />
+      ) : (
+        <p className="py-16 text-center text-muted">이 앱은 준비 중이에요.</p>
+      )}
+    </Page>
+  );
+}

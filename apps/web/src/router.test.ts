@@ -1,0 +1,24 @@
+import { describe, expect, it } from "vitest";
+import { matchRoute } from "./router";
+
+describe("matchRoute", () => {
+  it.each([
+    ["/", { name: "home" }],
+    ["/login?next=%2Fs%2F1&error=x", { name: "login", next: "/s/1", error: "x" }],
+    ["/i/tok", { name: "invite", token: "tok" }],
+    ["/s/sp", { name: "space", spaceId: "sp" }],
+    ["/s/sp/new", { name: "templates", spaceId: "sp" }],
+    ["/s/sp/new/about-me", { name: "newApp", spaceId: "sp", templateId: "about-me" }],
+    ["/a/ap", { name: "app", appId: "ap", standalone: false }],
+    ["/a/ap/edit", { name: "editApp", appId: "ap" }],
+    ["/a/ap/share", { name: "share", appId: "ap" }],
+    ["/l/tk", { name: "link", token: "tk", standalone: false }],
+    ["/run/a/ap", { name: "app", appId: "ap", standalone: true }],
+    ["/run/l/tk", { name: "link", token: "tk", standalone: true }],
+    ["/l/tk/extra", { name: "notFound" }],
+    ["/run/x/1", { name: "notFound" }],
+    ["/a/ap/unknown", { name: "notFound" }],
+  ])("%s", (path, route) => {
+    expect(matchRoute(path)).toEqual(route);
+  });
+});

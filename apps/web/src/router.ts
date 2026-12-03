@@ -1,8 +1,9 @@
-import { useEffect, useState } from "react";
+import { type AnchorHTMLAttributes, createElement, useEffect, useState } from "react";
 
 /**
- * 아주 작은 라우터. UI 키트를 고른 뒤 정식 라우터로 바꿉니다.
- * 경로 형식(/i, /l, /s, /a)은 packages/schema 의 고정 URL 계약을 따릅니다.
+ * 작은 자체 라우터. 경로가 몇 개뿐이라 라이브러리 없이 둡니다.
+ * 경로 형식(/i, /l, /s, /a)은 packages/schema 의 고정 URL 계약을 따르고,
+ * /run/... 은 앱 WebView 가 셸 없이 엔진 화면만 띄우는 내부 경로입니다.
  */
 export function usePath() {
   const [path, setPath] = useState(() => window.location.pathname + window.location.search);
@@ -14,9 +15,26 @@ export function usePath() {
   return path;
 }
 
-export function navigate(to: string) {
-  window.history.pushState(null, "", to);
+export function navigate(to: string, opts: { replace?: boolean } = {}) {
+  if (opts.replace) window.history.replaceState(null, "", to);
+  else window.history.pushState(null, "", to);
   window.dispatchEvent(new PopStateEvent("popstate"));
+  window.scrollTo(0, 0);
+}
+
+/** 새로고침 없이 이동하는 링크. 새 탭 열기(ctrl·cmd 클릭)는 브라우저에 맡깁니다. */
+export function Link(props: AnchorHTMLAttributes<HTMLAnchorElement> & { to: string }) {
+  const { to, onClick, ...rest } = props;
+  return createElement("a", {
+    ...rest,
+    href: to,
+    onClick: (e: React.MouseEvent<HTMLAnchorElement>) => {
+      onClick?.(e);
+      if (e.defaultPrevented || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+      e.preventDefault();
+      navigate(to);
+    },
+  });
 }
 
 export type Route =
@@ -24,22 +42,42 @@ export type Route =
   | { name: "login"; next: string; error: string | null }
   | { name: "invite"; token: string }
   | { name: "space"; spaceId: string }
+  | { name: "templates"; spaceId: string }
+  | { name: "newApp"; spaceId: string; templateId: string }
+  | { name: "app"; appId: string; standalone: boolean }
+  | { name: "editApp"; appId: string }
+  | { name: "share"; appId: string }
+  | { name: "link"; token: string; standalone: boolean }
   | { name: "notFound" };
 
 export function matchRoute(pathWithSearch: string): Route {
   const url = new URL(pathWithSearch, "http://x");
-  const parts = url.pathname.split("/").filter(Boolean);
-  if (parts.length === 0) return { name: "home" };
-  if (parts[0] === "login" && parts.length === 1) {
+  const p = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+  const [a, b, c, d] = p;
+  const n = p.length;
+  if (n === 0) return { name: "home" };
+  if (a === "login" && n === 1) {
     return {
       name: "login",
       next: url.searchParams.get("next") ?? "/",
       error: url.searchParams.get("error"),
     };
   }
-  if (parts[0] === "i" && parts[1] && parts.length === 2)
-    return { name: "invite", token: parts[1] };
-  if (parts[0] === "s" && parts[1] && parts.length === 2)
-    return { name: "space", spaceId: parts[1] };
+  if (a === "i" && b && n === 2) return { name: "invite", token: b };
+  if (a === "s" && b) {
+    if (n === 2) return { name: "space", spaceId: b };
+    if (c === "new" && n === 3) return { name: "templates", spaceId: b };
+    if (c === "new" && d && n === 4) return { name: "newApp", spaceId: b, templateId: d };
+  }
+  if (a === "a" && b) {
+    if (n === 2) return { name: "app", appId: b, standalone: false };
+    if (c === "edit" && n === 3) return { name: "editApp", appId: b };
+    if (c === "share" && n === 3) return { name: "share", appId: b };
+  }
+  if (a === "l" && b && n === 2) return { name: "link", token: b, standalone: false };
+  if (a === "run" && n === 3 && c) {
+    if (b === "a") return { name: "app", appId: c, standalone: true };
+    if (b === "l") return { name: "link", token: c, standalone: true };
+  }
   return { name: "notFound" };
 }

@@ -1,0 +1,73 @@
+import { type FormEvent, useEffect, useState } from "react";
+import { DEV_LOGIN, api } from "../api";
+import { shouldTryAutoLogin } from "../lib/auto-login";
+import { errorText } from "../lib/errors";
+import { navigate } from "../router";
+import { Button } from "../ui/button";
+import { Input } from "../ui/input";
+import { ErrorNote, Page } from "../ui/page";
+
+export function LoginScreen(props: { next: string; error: string | null; onLogin: () => void }) {
+  const [name, setName] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+
+  // 카카오톡 인앱 브라우저면 자동 로그인을 한 번 시도합니다.
+  useEffect(() => {
+    if (shouldTryAutoLogin(navigator.userAgent, window.location.search)) {
+      window.location.href = api.auth.kakaoStartUrl({ next: props.next, auto: true });
+    }
+  }, [props.next]);
+
+  const devLogin = async (e: FormEvent) => {
+    e.preventDefault();
+    try {
+      await api.auth.devLogin({ name, mode: "cookie" });
+      props.onLogin();
+      navigate(props.next, { replace: true });
+    } catch (e) {
+      setErr(errorText(e));
+    }
+  };
+
+  return (
+    <Page className="flex min-h-dvh flex-col justify-center">
+      <div className="text-center">
+        <div className="text-6xl" aria-hidden>
+          🧺
+        </div>
+        <h1 className="mt-3 text-4xl">Ourkit</h1>
+        <p className="mt-2 text-muted">우리끼리 쓰는 작은 앱, 템플릿으로 뚝딱</p>
+      </div>
+      <div className="mt-10 space-y-3">
+        {props.error === "auto_login_failed" && (
+          <p className="text-center text-sm text-muted">
+            카카오 계정으로 처음 시작하려면 동의가 필요해요.
+          </p>
+        )}
+        {props.error && props.error !== "auto_login_failed" && (
+          <ErrorNote>로그인하지 못했어요. 다시 시도해 주세요.</ErrorNote>
+        )}
+        <Button asChild size="lg" className="bg-[#FEE500] text-[#191919] hover:bg-[#FEE500]/90">
+          <a href={api.auth.kakaoStartUrl({ next: props.next })}>카카오로 시작하기</a>
+        </Button>
+        {DEV_LOGIN && (
+          <form onSubmit={devLogin} className="rounded-lg border border-dashed border-line p-3">
+            <p className="mb-2 text-xs text-muted">개발용 로그인 (같은 이름이면 같은 사용자)</p>
+            <div className="flex gap-2">
+              <Input
+                aria-label="개발용 이름"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="이름"
+              />
+              <Button type="submit" variant="secondary">
+                로그인
+              </Button>
+            </div>
+            {err && <ErrorNote>{err}</ErrorNote>}
+          </form>
+        )}
+      </div>
+    </Page>
+  );
+}
