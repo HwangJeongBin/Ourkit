@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.server.json",
     "test": "vitest run",
-    "start": "tsx server/main.ts"
+    "start": "tsx server/main.ts",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "@fontsource/jua": "5.1.1",
@@ -30,6 +31,7 @@
     "tailwind-merge": "2.6.0"
   },
   "devDependencies": {
+    "@playwright/test": "1.49.1",
     "@types/node": "22.10.2",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",

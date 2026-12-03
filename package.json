@@ -14,7 +14,8 @@
     "db:up": "docker compose up -d db",
     "db:down": "docker compose down",
     "db:generate": "pnpm --filter @ourkit/api db:generate",
-    "db:migrate": "pnpm --filter @ourkit/api db:migrate"
+    "db:migrate": "pnpm --filter @ourkit/api db:migrate",
+    "e2e": "pnpm --filter @ourkit/web e2e"
   },
   "devDependencies": {
     "@biomejs/biome": "1.9.4",
