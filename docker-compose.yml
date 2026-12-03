@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: ourkit
+      POSTGRES_PASSWORD: ourkit
+      POSTGRES_DB: ourkit
+    ports:
+      # 다른 로컬 DB와 충돌하지 않도록 기본 5432 대신 54329를 씁니다.
+      - "54329:5432"
+    volumes:
+      - ourkit-db:/var/lib/postgresql/data
+      - ./scripts/db-init.sql:/docker-entrypoint-initdb.d/db-init.sql:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ourkit"]
+      interval: 2s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  ourkit-db:
