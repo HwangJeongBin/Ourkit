@@ -80,3 +80,71 @@ describe("createOurkitClient", () => {
     );
   });
 });
+
+describe("앱 데이터 SDK 표면", () => {
+  const page = { records: [], cursor: null, hasMore: false };
+
+  it("멤버: apps.data(appId).collection(name).list 는 멤버 인증으로 보냄", async () => {
+    const f = fakeFetch(200, page);
+    const c = createOurkitClient({
+      baseUrl: "http://api.test",
+      auth: { kind: "bearer", getToken: () => "tok" },
+      fetch: f.fn,
+    });
+    await c.apps.data("app 1").collection("items").list({ after: "c/1", limit: 50 });
+    expect(f.calls[0]?.url).toBe(
+      "http://api.test/v1/apps/app%201/data/collections/items?after=c%2F1&limit=50",
+    );
+    expect(f.calls[0]?.init.headers.authorization).toBe("Bearer tok");
+  });
+
+  it("링크 참여자 header 모드: 참여 전엔 'new', 참여 후 받은 토큰을 저장해 보내고 멤버 토큰은 보내지 않음", async () => {
+    let saved: string | null = null;
+    const f = fakeFetch(201, { participantToken: "p".repeat(22), name: "익명 1" });
+    const c = createOurkitClient({
+      baseUrl: "http://api.test",
+      auth: { kind: "bearer", getToken: () => "member-tok" },
+      fetch: f.fn,
+    });
+    const link = c.link("L".repeat(22), {
+      kind: "header",
+      getToken: () => saved,
+      setToken: (t) => {
+        saved = t;
+      },
+    });
+    await link.join({});
+    expect(f.calls[0]?.init.headers["x-ourkit-participant"]).toBe("new");
+    expect(f.calls[0]?.init.headers.authorization).toBeUndefined();
+    expect(f.calls[0]?.init.credentials).toBe("omit");
+    expect(saved).toBe("p".repeat(22));
+
+    const f2 = fakeFetch(200, page);
+    const c2 = createOurkitClient({
+      baseUrl: "http://api.test",
+      auth: { kind: "cookie" },
+      fetch: f2.fn,
+    });
+    const l2 = c2.link("L".repeat(22), {
+      kind: "header",
+      getToken: () => saved,
+      setToken: () => {},
+    });
+    await l2.data.collection("answers").list();
+    expect(f2.calls[0]?.init.headers["x-ourkit-participant"]).toBe("p".repeat(22));
+    expect(f2.calls[0]?.init.credentials).toBe("omit");
+  });
+
+  it("링크 참여자 cookie 모드(웹): 쿠키를 함께 보냄", async () => {
+    const f = fakeFetch(200, page);
+    const c = createOurkitClient({
+      baseUrl: "http://api.test",
+      auth: { kind: "cookie" },
+      fetch: f.fn,
+    });
+    await c.link("L".repeat(22)).data.collection("answers").list();
+    expect(f.calls[0]?.url).toBe(`http://api.test/v1/l/${"L".repeat(22)}/data/collections/answers`);
+    expect(f.calls[0]?.init.credentials).toBe("include");
+    expect(f.calls[0]?.init.headers["x-ourkit-participant"]).toBeUndefined();
+  });
+});

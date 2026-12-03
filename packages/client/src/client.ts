@@ -1,18 +1,33 @@
 import {
   AcceptInviteResult,
   ApiErrorBody,
+  AppDetail,
+  AppEditorList,
+  AppList,
+  AppRecord,
+  type CreateAppInput,
   type CreateSpaceInput,
   CreatedInvite,
   type DevLoginInput,
   type ErrorCode,
   InvitePreview,
+  type JoinLinkInput,
+  JoinLinkResult,
+  type KvScope,
+  KvValue,
   LeaveSpaceResult,
+  LinkAppInfo,
+  LinkSettings,
   LoginResult,
   Me,
   Ok,
+  PARTICIPANT_HEADER,
+  RecordPage,
   Space,
   SpaceList,
   SpaceMemberList,
+  type UpdateAppInput,
+  type UpdateLinkInput,
   type UpdateMeInput,
   type UpdateSpaceInput,
 } from "@ourkit/schema";
@@ -48,6 +63,24 @@ export class OurkitApiError extends Error {
 
 export const API_VERSION = "v1";
 
+/**
+ * 링크 참여자(비회원) 자격 증명을 어디에 둘지.
+ * - cookie: 웹. 서버가 이 링크 경로에만 쓰이는 httpOnly 쿠키를 심습니다.
+ * - header: 앱·WebView. join 이 돌려준 토큰을 저장해 두고 x-ourkit-participant 헤더로 보냅니다.
+ */
+export type ParticipantAdapter =
+  | { kind: "cookie" }
+  | {
+      kind: "header";
+      getToken: () => string | null | Promise<string | null>;
+      setToken: (token: string) => void | Promise<void>;
+    };
+
+interface RequestOpts {
+  /** 멤버 인증 대신 링크 참여자 인증으로 보냄 */
+  participant?: ParticipantAdapter;
+}
+
 export function createOurkitClient(options: OurkitClientOptions) {
   const base = `${options.baseUrl.replace(/\/+$/, "")}/${API_VERSION}`;
   const doFetch: FetchLike =
@@ -58,12 +91,23 @@ export function createOurkitClient(options: OurkitClientOptions) {
     path: string,
     schema: ZodType<T, ZodTypeDef, unknown>,
     body?: unknown,
+    opts: RequestOpts = {},
   ): Promise<T> {
     const headers: Record<string, string> = { accept: "application/json" };
     if (body !== undefined) headers["content-type"] = "application/json";
-    if (options.auth.kind === "bearer") {
-      const token = await options.auth.getToken();
-      if (token) headers.authorization = `Bearer ${token}`;
+    let cookie: boolean;
+    if (opts.participant) {
+      cookie = opts.participant.kind === "cookie";
+      if (opts.participant.kind === "header") {
+        // 아직 참여 전이면 "new": 헤더가 있어야 서버가 쿠키 없는 요청으로 보고 CSRF 검사를 건너뜁니다.
+        headers[PARTICIPANT_HEADER] = (await opts.participant.getToken()) ?? "new";
+      }
+    } else {
+      cookie = options.auth.kind === "cookie";
+      if (options.auth.kind === "bearer") {
+        const token = await options.auth.getToken();
+        if (token) headers.authorization = `Bearer ${token}`;
+      }
     }
 
     let res: Awaited<ReturnType<FetchLike>>;
@@ -72,7 +116,7 @@ export function createOurkitClient(options: OurkitClientOptions) {
         method,
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
-        credentials: options.auth.kind === "cookie" ? "include" : "omit",
+        credentials: cookie ? "include" : "omit",
       });
     } catch (e) {
       throw new OurkitApiError(0, "network", e instanceof Error ? e.message : String(e));
@@ -102,6 +146,37 @@ export function createOurkitClient(options: OurkitClientOptions) {
   }
 
   const seg = encodeURIComponent;
+
+  /** 앱 데이터 표면(엔진·나중의 사용자 앱 SDK 가 쓰는 storage / collection). 멤버와 링크 참여자가 같은 모양입니다. */
+  function dataApi(prefix: string, opts: RequestOpts = {}) {
+    const kv = (scope: KvScope, key: string) => `${prefix}/kv/${scope}/${seg(key)}`;
+    const col = (name: string) => `${prefix}/collections/${seg(name)}`;
+    return {
+      storage: {
+        /** scope: shared(앱 공용, 쓰기는 만든 사람·편집자) | me(나만) */
+        get: (key: string, scope: KvScope = "shared") =>
+          request("GET", kv(scope, key), KvValue, undefined, opts),
+        /** value 가 null 이면 지웁니다. */
+        set: (key: string, value: unknown, scope: KvScope = "shared") =>
+          request("PUT", kv(scope, key), KvValue, { value }, opts),
+      },
+      collection: (name: string) => ({
+        /** after 를 주면 그 뒤로 바뀐 기록(삭제 표시 포함)만 받습니다. */
+        list: (q: { after?: string | null; limit?: number } = {}) => {
+          const params: string[] = [];
+          if (q.after) params.push(`after=${seg(q.after)}`);
+          if (q.limit) params.push(`limit=${q.limit}`);
+          const qs = params.length ? `?${params.join("&")}` : "";
+          return request("GET", `${col(name)}${qs}`, RecordPage, undefined, opts);
+        },
+        add: (data: Record<string, unknown>) => request("POST", col(name), AppRecord, data, opts),
+        update: (recordId: string, patch: Record<string, unknown>) =>
+          request("PATCH", `${col(name)}/${seg(recordId)}`, AppRecord, patch, opts),
+        remove: (recordId: string) =>
+          request("DELETE", `${col(name)}/${seg(recordId)}`, Ok, undefined, opts),
+      }),
+    };
+  }
 
   return {
     auth: {
@@ -138,6 +213,47 @@ export function createOurkitClient(options: OurkitClientOptions) {
       preview: (token: string) => request("GET", `/invites/${seg(token)}`, InvitePreview),
       accept: (token: string) =>
         request("POST", `/invites/${seg(token)}/accept`, AcceptInviteResult, {}),
+    },
+    apps: {
+      list: (spaceId: string) => request("GET", `/spaces/${seg(spaceId)}/apps`, AppList),
+      create: (spaceId: string, input: CreateAppInput) =>
+        request("POST", `/spaces/${seg(spaceId)}/apps`, AppDetail, input),
+      get: (appId: string) => request("GET", `/apps/${seg(appId)}`, AppDetail),
+      /** input.version 은 마지막으로 읽은 버전. 그사이 바뀌었으면 code=conflict 오류. */
+      update: (appId: string, input: UpdateAppInput) =>
+        request("PATCH", `/apps/${seg(appId)}`, AppDetail, input),
+      remove: (appId: string) => request("DELETE", `/apps/${seg(appId)}`, Ok),
+      editors: {
+        list: (appId: string) => request("GET", `/apps/${seg(appId)}/editors`, AppEditorList),
+        add: (appId: string, userId: string) =>
+          request("PUT", `/apps/${seg(appId)}/editors/${seg(userId)}`, Ok),
+        remove: (appId: string, userId: string) =>
+          request("DELETE", `/apps/${seg(appId)}/editors/${seg(userId)}`, Ok),
+      },
+      link: {
+        get: (appId: string) => request("GET", `/apps/${seg(appId)}/link`, LinkSettings),
+        update: (appId: string, input: UpdateLinkInput) =>
+          request("PUT", `/apps/${seg(appId)}/link`, LinkSettings, input),
+        rotate: (appId: string) =>
+          request("POST", `/apps/${seg(appId)}/link/rotate`, LinkSettings, {}),
+      },
+      /** 공간 멤버로서 앱 데이터에 접근 */
+      data: (appId: string) => dataApi(`/apps/${seg(appId)}/data`),
+    },
+    /** 공유 링크로 들어온 비회원(링크 참여자) */
+    link(token: string, participant: ParticipantAdapter = { kind: "cookie" }) {
+      const p = `/l/${seg(token)}`;
+      const opts = { participant };
+      return {
+        info: () => request("GET", p, LinkAppInfo, undefined, opts),
+        /** 참여(또는 닉네임 변경). header 모드면 받은 토큰을 setToken 으로 저장합니다. */
+        async join(input: JoinLinkInput = {}) {
+          const r = await request("POST", `${p}/join`, JoinLinkResult, input, opts);
+          if (participant.kind === "header") await participant.setToken(r.participantToken);
+          return r;
+        },
+        data: dataApi(`${p}/data`, opts),
+      };
     },
   };
 }
