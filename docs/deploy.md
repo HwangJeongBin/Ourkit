@@ -47,7 +47,7 @@ pnpm --filter @ourkit/worker exec wrangler secret put KAKAO_CLIENT_SECRET
 
 ## 배포
 ```sh
-pnpm --filter @ourkit/worker deploy
+pnpm --filter @ourkit/worker run deploy   # `pnpm deploy` 는 pnpm 자체 명령이라 run 을 붙입니다
 ```
 - 화면을 `VITE_API_ORIGIN=""`(같은 주소의 `/v1` 을 부름), 개발용 로그인 없이 빌드한 뒤 `wrangler deploy` 합니다.
 - 첫 배포 뒤 나온 주소로 `wrangler.jsonc` 의 `vars.API_ORIGIN`·`WEB_ORIGIN` 을 바꾸고 한 번 더 배포합니다.
