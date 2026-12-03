@@ -17,6 +17,7 @@ import {
   KvValue,
   LeaveSpaceResult,
   LinkAppInfo,
+  LinkPreview,
   LinkSettings,
   LoginResult,
   Me,
@@ -26,6 +27,8 @@ import {
   Space,
   SpaceList,
   SpaceMemberList,
+  Template,
+  TemplateList,
   type UpdateAppInput,
   type UpdateLinkInput,
   type UpdateMeInput,
@@ -79,6 +82,8 @@ export type ParticipantAdapter =
 interface RequestOpts {
   /** 멤버 인증 대신 링크 참여자 인증으로 보냄 */
   participant?: ParticipantAdapter;
+  /** 인증 없이 보냄(공개 정보) */
+  anonymous?: boolean;
 }
 
 export function createOurkitClient(options: OurkitClientOptions) {
@@ -96,7 +101,9 @@ export function createOurkitClient(options: OurkitClientOptions) {
     const headers: Record<string, string> = { accept: "application/json" };
     if (body !== undefined) headers["content-type"] = "application/json";
     let cookie: boolean;
-    if (opts.participant) {
+    if (opts.anonymous) {
+      cookie = false;
+    } else if (opts.participant) {
       cookie = opts.participant.kind === "cookie";
       if (opts.participant.kind === "header") {
         // 아직 참여 전이면 "new": 헤더가 있어야 서버가 쿠키 없는 요청으로 보고 CSRF 검사를 건너뜁니다.
@@ -214,6 +221,11 @@ export function createOurkitClient(options: OurkitClientOptions) {
       accept: (token: string) =>
         request("POST", `/invites/${seg(token)}/accept`, AcceptInviteResult, {}),
     },
+    templates: {
+      list: () => request("GET", "/templates", TemplateList, undefined, { anonymous: true }),
+      get: (id: string) =>
+        request("GET", `/templates/${seg(id)}`, Template, undefined, { anonymous: true }),
+    },
     apps: {
       list: (spaceId: string) => request("GET", `/spaces/${seg(spaceId)}/apps`, AppList),
       create: (spaceId: string, input: CreateAppInput) =>
@@ -255,7 +267,14 @@ export function createOurkitClient(options: OurkitClientOptions) {
         data: dataApi(`${p}/data`, opts),
       };
     },
+    /** 공유 링크 미리보기(OG). 로그인·참여 없이 제목·안내·이모지만. */
+    linkPreview: (token: string) =>
+      request("GET", `/public/l/${seg(token)}/preview`, LinkPreview, undefined, {
+        anonymous: true,
+      }),
   };
 }
 
 export type OurkitClient = ReturnType<typeof createOurkitClient>;
+/** 엔진이 쓰는 앱 데이터 표면(storage / collection). 멤버·링크 참여자·미리보기가 같은 모양입니다. */
+export type AppDataApi = ReturnType<OurkitClient["apps"]["data"]>;

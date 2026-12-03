@@ -147,4 +147,17 @@ describe("앱 데이터 SDK 표면", () => {
     expect(f.calls[0]?.init.credentials).toBe("include");
     expect(f.calls[0]?.init.headers["x-ourkit-participant"]).toBeUndefined();
   });
+
+  it("공개 정보(템플릿·링크 미리보기)는 인증 없이 보냄", async () => {
+    const f = fakeFetch(200, { title: "t", description: "d", emoji: "✨", engine: "qna" });
+    const c = createOurkitClient({
+      baseUrl: "http://api.test",
+      auth: { kind: "bearer", getToken: () => "tok" },
+      fetch: f.fn,
+    });
+    await c.linkPreview("abc");
+    expect(f.calls[0]?.url).toBe("http://api.test/v1/public/l/abc/preview");
+    expect(f.calls[0]?.init.headers.authorization).toBeUndefined();
+    expect(f.calls[0]?.init.credentials).toBe("omit");
+  });
 });
