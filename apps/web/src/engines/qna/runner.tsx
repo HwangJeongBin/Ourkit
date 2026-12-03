@@ -47,7 +47,12 @@ export function QnaRunner(props: RunnerProps) {
         intro={config.intro}
         count={questions.length}
         onStart={() => setMode({ kind: "question", index: firstUnanswered })}
-        onResults={mine.size > 0 ? () => setMode({ kind: "results" }) : undefined}
+        onResults={
+          // 볼 수 있는 답(내 답, 그룹 답)이 있거나 관리하는 사람이면 결과로 바로 갈 수 있음
+          answers.records.length > 0 || props.viewer.canManage
+            ? () => setMode({ kind: "results" })
+            : undefined
+        }
       />
     );
   }
