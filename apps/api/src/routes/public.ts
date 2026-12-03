@@ -30,7 +30,7 @@ export function publicRoutes(deps: Deps) {
 
   /** 웹 서버가 /l/{token} 페이지의 OG 태그를 만들 때 호출. 제목·안내 문구·이모지만 돌려줍니다. */
   r.get("/public/l/:token/preview", async (c) => {
-    const { app } = await findOpenLink(deps.db, c.req.param("token"));
+    const { app } = await findOpenLink(c.var.db, c.req.param("token"));
     const parsed = ENGINE_CONFIG[app.engine].config.safeParse(app.config);
     const config = (parsed.success ? parsed.data : {}) as {
       intro?: string;

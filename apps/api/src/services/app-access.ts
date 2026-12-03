@@ -1,5 +1,5 @@
 import { type EngineId, type LinkLevel, TOKEN_PATTERN } from "@ourkit/schema";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
 import type { DbOrTx } from "../db/client";
 import { appEditors, appLinks, apps, linkParticipants, spaceMembers, spaces } from "../db/schema";
 import { errors } from "../lib/http";
@@ -78,35 +78,40 @@ export async function resolveMemberAccess(
   };
 }
 
-/** 켜져 있는 링크와 그 앱. 링크가 꺼졌거나, 재발급 전 토큰이거나, 앱·공간이 지워졌으면 404. */
-export async function findOpenLink(db: DbOrTx, token: string) {
+export type ParticipantRow = typeof linkParticipants.$inferSelect;
+
+/**
+ * 켜져 있는 링크와 그 앱, 그리고 (토큰을 줬다면) 그 링크의 참여자를 쿼리 한 번으로 찾습니다.
+ * 링크가 꺼졌거나, 재발급 전 토큰이거나, 앱·공간이 지워졌으면 404.
+ * 참여자는 같은 앱·같은 세대(재발급 이후)일 때만 인정하고, 아니면 null 입니다.
+ */
+export async function findOpenLink(
+  db: DbOrTx,
+  token: string,
+  secret: string | null = null,
+): Promise<{ link: LinkRow; app: AppRow; participant: ParticipantRow | null }> {
   if (!TOKEN_PATTERN.test(token)) throw errors.notFound();
-  const [row] = await db
-    .select({ link: appLinks, app: apps })
+  const validSecret = secret && TOKEN_PATTERN.test(secret) ? secret : null;
+  const base = db
+    .select({ link: appLinks, app: apps, participant: linkParticipants })
     .from(appLinks)
     .innerJoin(apps, and(eq(apps.id, appLinks.appId), isNull(apps.deletedAt)))
     .innerJoin(spaces, and(eq(spaces.id, apps.spaceId), isNull(spaces.deletedAt)))
+    .leftJoin(
+      linkParticipants,
+      validSecret
+        ? and(
+            eq(linkParticipants.secretHash, hashToken(validSecret)),
+            eq(linkParticipants.appId, appLinks.appId),
+            eq(linkParticipants.generation, appLinks.generation),
+          )
+        : sql`false`,
+    )
     .where(and(eq(appLinks.token, token), eq(appLinks.enabled, true)))
     .limit(1);
+  const [row] = await base;
   if (!row) throw errors.notFound();
   return row;
-}
-
-/** 참여자 토큰으로 참여자를 찾습니다. 다른 앱이나 재발급 전 링크의 참여자면 null. */
-export async function findParticipant(db: DbOrTx, link: LinkRow, secret: string | null) {
-  if (!secret || !TOKEN_PATTERN.test(secret)) return null;
-  const [p] = await db
-    .select()
-    .from(linkParticipants)
-    .where(
-      and(
-        eq(linkParticipants.secretHash, hashToken(secret)),
-        eq(linkParticipants.appId, link.appId),
-        eq(linkParticipants.generation, link.generation),
-      ),
-    )
-    .limit(1);
-  return p ?? null;
 }
 
 export async function resolveLinkAccess(
@@ -114,8 +119,7 @@ export async function resolveLinkAccess(
   token: string,
   secret: string | null,
 ): Promise<AppAccess<ParticipantPrincipal>> {
-  const { link, app } = await findOpenLink(db, token);
-  const p = await findParticipant(db, link, secret);
+  const { link, app, participant: p } = await findOpenLink(db, token, secret);
   if (!p) throw errors.participantRequired();
   return {
     appId: app.id,

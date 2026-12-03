@@ -36,6 +36,21 @@ export function createApp(deps: Deps) {
   app.get("/health", (c) => c.json({ ok: true }));
 
   const v1 = new Hono<AppEnv>();
+  // 요청마다 DB 연결을 엽니다. 닫는 일은 응답을 막지 않도록, 런타임이 허락하면 응답 뒤로 미룹니다.
+  v1.use("*", async (c, next) => {
+    const session = deps.database.open();
+    c.set("db", session.db);
+    try {
+      await next();
+    } finally {
+      const closing = session.close().catch((e) => console.error("[api] DB 연결 닫기 실패", e));
+      try {
+        c.executionCtx.waitUntil(closing);
+      } catch {
+        // executionCtx 가 없는 런타임(Node)은 기다릴 필요가 없습니다.
+      }
+    }
+  });
   v1.use("*", csrfGuard(deps));
   v1.use("*", authenticate(deps));
   v1.route("/", authRoutes(deps));

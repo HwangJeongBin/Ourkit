@@ -18,12 +18,12 @@ export function authenticate(deps: Deps): MiddlewareHandler<AppEnv> {
     let auth: AuthInfo | null = null;
     const bearer = readBearer(c.req.header("authorization"));
     if (bearer) {
-      const s = await findActiveSession(deps.db, bearer, deps.now());
+      const s = await findActiveSession(c.var.db, bearer, deps.now());
       if (s) auth = { ...s, via: "bearer" };
     } else {
       const cookie = getCookie(c, SESSION_COOKIE);
       if (cookie) {
-        const s = await findActiveSession(deps.db, cookie, deps.now());
+        const s = await findActiveSession(c.var.db, cookie, deps.now());
         if (s) auth = { ...s, via: "cookie" };
       }
     }

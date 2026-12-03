@@ -1,15 +1,39 @@
+import type { Context } from "hono";
 import type { KakaoClient } from "./auth/kakao";
 import type { Config } from "./config";
 import type { Db } from "./db/client";
+import type { ChangeFeed } from "./lib/changes";
 import type { RateLimiter } from "./lib/rate-limit";
 
-export interface Deps {
+/**
+ * 요청 하나 동안 쓸 DB 연결. 런타임마다 연결을 다루는 방법이 달라 어댑터가 채웁니다.
+ * - Node: 프로세스 하나가 공용 풀을 계속 씁니다(close 는 아무것도 하지 않음).
+ * - Cloudflare Workers: 요청 사이에 소켓을 함께 쓸 수 없어 요청마다 Hyperdrive 로 새로 엽니다.
+ */
+export interface DbSession {
   db: Db;
+  close(): Promise<void>;
+}
+
+export interface Database {
+  open(): DbSession;
+}
+
+/**
+ * API 가 바깥 세계에 기대는 것들. 런타임(Node, Cloudflare Workers 등)에 따라 달라지는 부분은
+ * 모두 여기로 주입하고, 라우트·서비스 코드는 특정 런타임 API 를 직접 쓰지 않습니다.
+ */
+export interface Deps {
+  database: Database;
   config: Config;
   kakao: KakaoClient | null;
   /** 테스트에서 시간을 고정하려고 주입합니다. */
   now: () => Date;
   rateLimiter: RateLimiter;
+  /** 빈도 제한 키에만 쓰는 클라이언트 IP. 저장하지 않습니다. */
+  clientIp: (c: Context) => string;
+  /** 앱 데이터가 바뀌었다는 알림. 지금은 재조회 방식이라 아무것도 하지 않습니다. */
+  changes: ChangeFeed;
 }
 
 export interface AuthInfo {
@@ -22,5 +46,7 @@ export interface AuthInfo {
 export interface AppEnv {
   Variables: {
     auth: AuthInfo | null;
+    /** 이 요청에서 쓰는 DB. /v1 아래에서만 있습니다. */
+    db: Db;
   };
 }

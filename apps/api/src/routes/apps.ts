@@ -15,14 +15,12 @@ import { type Context, Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
 import { requireUser } from "../auth/middleware";
 import { appLinks, linkParticipants } from "../db/schema";
-import { clientIp } from "../lib/client-ip";
 import { errors, parseJson } from "../lib/http";
-import { RATE_RULES } from "../lib/rate-limit";
+import type { RateRuleName } from "../lib/rate-limit";
 import { hashToken, randomToken } from "../lib/tokens";
 import {
   type AppAccess,
   findOpenLink,
-  findParticipant,
   participantName,
   resolveLinkAccess,
   resolveMemberAccess,
@@ -70,25 +68,28 @@ function parseLimit(v: string | undefined) {
  * 누가 접근하는지는 resolve 가 정합니다.
  */
 function dataRoutes(deps: Deps, resolve: (c: Context<AppEnv>) => Promise<AppAccess>) {
-  const { db } = deps;
   const r = new Hono<AppEnv>();
+  /** 쓰기가 끝난 뒤 알립니다. 지금은 아무 일도 하지 않고, 나중에 실시간 전달에 씁니다. */
+  const changed = (a: AppAccess, target: "records" | "kv", name: string) =>
+    deps.changes.publish({ appId: a.appId, spaceId: a.spaceId, target, name, at: deps.now() });
 
   r.get("/kv/:scope/:key", async (c) => {
     const a = await resolve(c);
-    return c.json(await getKv(db, a, parseScope(c.req.param("scope")), c.req.param("key")));
+    return c.json(await getKv(c.var.db, a, parseScope(c.req.param("scope")), c.req.param("key")));
   });
   r.put("/kv/:scope/:key", async (c) => {
     const a = await resolve(c);
     const { value } = await parseJson(c, PutKvInput);
-    return c.json(
-      await putKv(db, a, parseScope(c.req.param("scope")), c.req.param("key"), value, deps.now()),
-    );
+    const key = c.req.param("key");
+    const out = await putKv(c.var.db, a, parseScope(c.req.param("scope")), key, value, deps.now());
+    changed(a, "kv", key);
+    return c.json(out);
   });
 
   r.get("/collections/:name", async (c) => {
     const a = await resolve(c);
     return c.json(
-      await listRecords(db, a, c.req.param("name"), {
+      await listRecords(c.var.db, a, c.req.param("name"), {
         after: c.req.query("after") || undefined,
         limit: parseLimit(c.req.query("limit")),
       }),
@@ -99,85 +100,94 @@ function dataRoutes(deps: Deps, resolve: (c: Context<AppEnv>) => Promise<AppAcce
     const body = await c.req.json().catch(() => {
       throw errors.badRequest("JSON 본문이 필요합니다.");
     });
-    return c.json(await addRecord(db, a, c.req.param("name"), body, deps.now()), 201);
+    const name = c.req.param("name");
+    const out = await addRecord(c.var.db, a, name, body, deps.now());
+    changed(a, "records", name);
+    return c.json(out, 201);
   });
   r.patch("/collections/:name/:recordId", async (c) => {
     const a = await resolve(c);
     const body = await c.req.json().catch(() => {
       throw errors.badRequest("JSON 본문이 필요합니다.");
     });
-    return c.json(
-      await updateRecord(db, a, c.req.param("name"), c.req.param("recordId"), body, deps.now()),
-    );
+    const name = c.req.param("name");
+    const out = await updateRecord(c.var.db, a, name, c.req.param("recordId"), body, deps.now());
+    changed(a, "records", name);
+    return c.json(out);
   });
   r.delete("/collections/:name/:recordId", async (c) => {
     const a = await resolve(c);
-    await deleteRecord(db, a, c.req.param("name"), c.req.param("recordId"), deps.now());
+    const name = c.req.param("name");
+    await deleteRecord(c.var.db, a, name, c.req.param("recordId"), deps.now());
+    changed(a, "records", name);
     return c.json({ ok: true as const });
   });
   return r;
 }
 
 export function appRoutes(deps: Deps) {
-  const { db, config } = deps;
+  const { config } = deps;
   const r = new Hono<AppEnv>();
 
   // ── 앱 ──
   r.get("/spaces/:spaceId/apps", async (c) => {
     const { userId } = requireUser(c);
-    return c.json({ apps: await listApps(db, c.req.param("spaceId"), userId) });
+    return c.json({ apps: await listApps(c.var.db, c.req.param("spaceId"), userId) });
   });
   r.post("/spaces/:spaceId/apps", async (c) => {
     const { userId } = requireUser(c);
     const input = await parseJson(c, CreateAppInput);
-    return c.json(await createApp(db, c.req.param("spaceId"), userId, input, deps.now()), 201);
+    return c.json(
+      await createApp(c.var.db, c.req.param("spaceId"), userId, input, deps.now()),
+      201,
+    );
   });
   r.get("/apps/:appId", async (c) => {
     const { userId } = requireUser(c);
-    return c.json(await getApp(db, c.req.param("appId"), userId));
+    return c.json(await getApp(c.var.db, c.req.param("appId"), userId));
   });
   r.patch("/apps/:appId", async (c) => {
     const { userId } = requireUser(c);
     const input = await parseJson(c, UpdateAppInput);
-    return c.json(await updateApp(db, c.req.param("appId"), userId, input, deps.now()));
+    return c.json(await updateApp(c.var.db, c.req.param("appId"), userId, input, deps.now()));
   });
   r.delete("/apps/:appId", async (c) => {
     const { userId } = requireUser(c);
-    await deleteApp(db, c.req.param("appId"), userId, deps.now());
+    await deleteApp(c.var.db, c.req.param("appId"), userId, deps.now());
     return c.json({ ok: true as const });
   });
 
   // ── 편집자 ──
   r.get("/apps/:appId/editors", async (c) => {
     const { userId } = requireUser(c);
-    return c.json({ editors: await listEditors(db, c.req.param("appId"), userId) });
+    return c.json({ editors: await listEditors(c.var.db, c.req.param("appId"), userId) });
   });
   r.put("/apps/:appId/editors/:userId", async (c) => {
     const { userId } = requireUser(c);
-    await addEditor(db, c.req.param("appId"), userId, c.req.param("userId"), deps.now());
+    await addEditor(c.var.db, c.req.param("appId"), userId, c.req.param("userId"), deps.now());
     return c.json({ ok: true as const });
   });
   r.delete("/apps/:appId/editors/:userId", async (c) => {
     const { userId } = requireUser(c);
-    await removeEditor(db, c.req.param("appId"), userId, c.req.param("userId"));
+    await removeEditor(c.var.db, c.req.param("appId"), userId, c.req.param("userId"));
     return c.json({ ok: true as const });
   });
 
   // ── 링크 설정 ──
   r.get("/apps/:appId/link", async (c) => {
     const { userId } = requireUser(c);
-    return c.json(await getLinkSettings(db, c.req.param("appId"), userId, config));
+    return c.json(await getLinkSettings(c.var.db, c.req.param("appId"), userId, config));
   });
   r.put("/apps/:appId/link", async (c) => {
     const { userId } = requireUser(c);
     const input = await parseJson(c, UpdateLinkInput);
     return c.json(
-      await updateLinkSettings(db, c.req.param("appId"), userId, input, config, deps.now()),
+      await updateLinkSettings(c.var.db, c.req.param("appId"), userId, input, config, deps.now()),
     );
   });
   r.post("/apps/:appId/link/rotate", async (c) => {
     const { userId } = requireUser(c);
-    return c.json(await rotateLink(db, c.req.param("appId"), userId, config, deps.now()));
+    return c.json(await rotateLink(c.var.db, c.req.param("appId"), userId, config, deps.now()));
   });
 
   // ── 멤버 데이터 ──
@@ -185,7 +195,7 @@ export function appRoutes(deps: Deps) {
     "/apps/:appId/data",
     dataRoutes(deps, async (c) => {
       const { userId } = requireUser(c);
-      return resolveMemberAccess(db, c.req.param("appId") ?? "", userId);
+      return resolveMemberAccess(c.var.db, c.req.param("appId") ?? "", userId);
     }),
   );
 
@@ -195,13 +205,16 @@ export function appRoutes(deps: Deps) {
     if (h !== undefined) return h === "new" ? null : h;
     return getCookie(c, PARTICIPANT_COOKIE) ?? null;
   };
-  const limit = (key: string, rule: (typeof RATE_RULES)[keyof typeof RATE_RULES]) => {
-    if (!deps.rateLimiter.take(key, rule)) throw errors.rateLimited();
+  const limit = async (key: string, rule: RateRuleName) => {
+    if (!(await deps.rateLimiter.take(key, rule))) throw errors.rateLimited();
   };
 
   r.get("/l/:token", async (c) => {
-    const { link, app } = await findOpenLink(db, c.req.param("token"));
-    const p = await findParticipant(db, link, readSecret(c));
+    const {
+      link,
+      app,
+      participant: p,
+    } = await findOpenLink(c.var.db, c.req.param("token"), readSecret(c));
     return c.json({
       title: app.title,
       engine: app.engine,
@@ -219,14 +232,13 @@ export function appRoutes(deps: Deps) {
    */
   r.post("/l/:token/join", async (c) => {
     const token = c.req.param("token");
-    const { link, app } = await findOpenLink(db, token);
-    limit(`join:${link.appId}:${clientIp(c, config)}`, RATE_RULES.join);
+    const { link, app, participant: existing } = await findOpenLink(c.var.db, token, readSecret(c));
+    await limit(`join:${link.appId}:${deps.clientIp(c)}`, "join");
     const input = await parseJson(c, JoinLinkInput);
     if (link.nicknameMode === "off" && input.nickname) {
       throw errors.badRequest("이 링크는 닉네임을 쓰지 않습니다.");
     }
     const nickname = link.nicknameMode === "off" ? null : (input.nickname ?? null);
-    const existing = await findParticipant(db, link, readSecret(c));
     if (linkWriteNeedsNickname(app.engine, link) && !(nickname ?? existing?.nickname)) {
       throw errors.nicknameRequired();
     }
@@ -234,7 +246,7 @@ export function appRoutes(deps: Deps) {
     if (existing) {
       // 토큰 원문은 저장하지 않으므로, 다시 참여하면 새 토큰으로 바꿔 돌려줍니다(이전 토큰은 무효).
       const secret = randomToken();
-      await db
+      await c.var.db
         .update(linkParticipants)
         .set({ nickname: nickname ?? existing.nickname, secretHash: hashToken(secret) })
         .where(eq(linkParticipants.id, existing.id));
@@ -246,7 +258,7 @@ export function appRoutes(deps: Deps) {
     }
 
     const secret = randomToken();
-    const seq = await db.transaction(async (tx) => {
+    const seq = await c.var.db.transaction(async (tx) => {
       // 링크 행을 잠그고 다음 번호를 매깁니다('익명 N').
       await tx
         .select({ id: appLinks.appId })
@@ -284,10 +296,10 @@ export function appRoutes(deps: Deps) {
   r.route(
     "/l/:token/data",
     dataRoutes(deps, async (c) => {
-      const a = await resolveLinkAccess(db, c.req.param("token") ?? "", readSecret(c));
+      const a = await resolveLinkAccess(c.var.db, c.req.param("token") ?? "", readSecret(c));
       if (WRITE.has(c.req.method) && a.principal.kind === "participant") {
-        limit(`pw:${a.principal.participantId}`, RATE_RULES.participantWrite);
-        limit(`ipw:${a.appId}:${clientIp(c, config)}`, RATE_RULES.ipWrite);
+        await limit(`pw:${a.principal.participantId}`, "participantWrite");
+        await limit(`ipw:${a.appId}:${deps.clientIp(c)}`, "ipWrite");
       }
       return a;
     }),

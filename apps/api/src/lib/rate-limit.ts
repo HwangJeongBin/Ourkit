@@ -1,12 +1,14 @@
 /**
- * 메모리 토큰 버킷. 서버 1대 기준이며, 여러 대가 되면 Postgres/Redis 로 옮깁니다.
- * 키에 IP 가 들어가도 메모리에만 두고 저장하지 않습니다.
+ * 빈도 제한. 규칙은 여기서 정하고, 세는 방법은 런타임마다 다릅니다.
+ * - Node(개발·테스트): 아래 메모리 토큰 버킷
+ * - Cloudflare Workers: 규칙마다 Rate Limiting 바인딩 하나(같은 limit·period 로 설정)
+ * 키에 IP 가 들어가도 세는 데만 쓰고 저장하지 않습니다.
  */
 export interface RateRule {
   /** 한 번에 쓸 수 있는 최대 횟수 */
   capacity: number;
-  /** capacity 만큼 다시 차는 데 걸리는 시간(ms) */
-  windowMs: number;
+  /** capacity 만큼 다시 차는 데 걸리는 시간(ms). Workers 바인딩은 10초나 60초만 됩니다. */
+  windowMs: 10_000 | 60_000;
 }
 
 export const RATE_RULES = {
@@ -18,37 +20,36 @@ export const RATE_RULES = {
   ipWrite: { capacity: 120, windowMs: 60_000 },
 } satisfies Record<string, RateRule>;
 
+export type RateRuleName = keyof typeof RATE_RULES;
+
+export interface RateLimiter {
+  /** 한 번 쓸 수 있으면 true. 다 썼으면 false. */
+  take(key: string, rule: RateRuleName): Promise<boolean>;
+}
+
 interface Bucket {
   tokens: number;
   at: number;
 }
 
-export interface RateLimiter {
-  /** 한 번 쓸 수 있으면 true. 다 썼으면 false. */
-  take(key: string, rule: RateRule): boolean;
-}
-
 const MAX_BUCKETS = 50_000;
 
-export function createRateLimiter(now: () => Date): RateLimiter {
+/** 프로세스 하나 안에서만 세는 토큰 버킷. 서버가 여러 대면 대마다 따로 셉니다. */
+export function createMemoryRateLimiter(now: () => Date): RateLimiter {
   const buckets = new Map<string, Bucket>();
 
-  function refill(b: Bucket, rule: RateRule, t: number) {
-    const add = ((t - b.at) / rule.windowMs) * rule.capacity;
-    b.tokens = Math.min(rule.capacity, b.tokens + add);
-    b.at = t;
-  }
-
   return {
-    take(key, rule) {
+    async take(key, name) {
+      const rule: RateRule = RATE_RULES[name];
       const t = now().getTime();
-      let b = buckets.get(key);
+      let b = buckets.get(`${name}:${key}`);
       if (!b) {
         if (buckets.size >= MAX_BUCKETS) buckets.clear(); // 메모리 보호. 드물게 한도가 초기화될 뿐
         b = { tokens: rule.capacity, at: t };
-        buckets.set(key, b);
+        buckets.set(`${name}:${key}`, b);
       } else {
-        refill(b, rule, t);
+        b.tokens = Math.min(rule.capacity, b.tokens + ((t - b.at) / rule.windowMs) * rule.capacity);
+        b.at = t;
       }
       if (b.tokens < 1) return false;
       b.tokens -= 1;

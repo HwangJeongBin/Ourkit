@@ -2,8 +2,11 @@ import { sql } from "drizzle-orm";
 import { createApp } from "../src/app";
 import type { KakaoClient } from "../src/auth/kakao";
 import { loadConfig } from "../src/config";
-import { createDb } from "../src/db/client";
-import { createRateLimiter } from "../src/lib/rate-limit";
+import { createDb, sharedDatabase } from "../src/db/client";
+import { noopChangeFeed } from "../src/lib/changes";
+import { nodeClientIp } from "../src/lib/client-ip";
+import { createMemoryRateLimiter } from "../src/lib/rate-limit";
+import type { Deps } from "../src/types";
 import { TEST_DATABASE_URL } from "./db-url";
 
 const { db, close } = createDb(TEST_DATABASE_URL, { max: 20 });
@@ -50,16 +53,24 @@ export function createClock(start = new Date("2026-12-03T00:00:00Z")) {
 export type TestApp = ReturnType<typeof createTestApp>;
 
 export function createTestApp(
-  opts: { kakao?: KakaoClient | null; env?: Record<string, string> } = {},
+  opts: {
+    kakao?: KakaoClient | null;
+    env?: Record<string, string>;
+    /** 일부 의존성만 바꿔 끼울 때(예: 쿼리 수를 세는 DB, 변경 알림 기록) */
+    deps?: Partial<Deps>;
+  } = {},
 ) {
   const clock = createClock();
   const config = testConfig(opts.env);
   const app = createApp({
-    db,
+    database: sharedDatabase(db),
     config,
     kakao: opts.kakao ?? null,
     now: clock.now,
-    rateLimiter: createRateLimiter(clock.now),
+    rateLimiter: createMemoryRateLimiter(clock.now),
+    clientIp: nodeClientIp(config.trustProxyHeader),
+    changes: noopChangeFeed,
+    ...opts.deps,
   });
   return { app, clock, config };
 }

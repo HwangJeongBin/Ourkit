@@ -1,0 +1,13 @@
+// 다른 런타임 어댑터(apps/worker)가 가져다 쓰는 공개 표면. Node 전용 모듈은 넣지 않습니다.
+export { createApp } from "./app";
+export { createKakaoClient } from "./auth/kakao";
+export { type Config, loadConfig } from "./config";
+export { createDb, type Db } from "./db/client";
+export { type ChangeFeed, type AppChange, noopChangeFeed } from "./lib/changes";
+export {
+  RATE_RULES,
+  type RateLimiter,
+  type RateRuleName,
+  createMemoryRateLimiter,
+} from "./lib/rate-limit";
+export type { Database, DbSession, Deps } from "./types";

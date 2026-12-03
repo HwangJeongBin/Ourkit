@@ -1,13 +1,14 @@
 /**
  * Playwright e2e 용 API 서버. 개발 DB 와 분리된 ourkit_e2e DB 를 비우고 마이그레이션한 뒤 8788 포트로 띄웁니다.
  * 웹 e2e 서버(5174)만 허용 출처로 둡니다.
+ * --reset-only 를 주면 DB 만 준비하고 끝납니다(Workers e2e 가 wrangler dev 를 따로 띄울 때).
  */
 import { serve } from "@hono/node-server";
 import postgres from "postgres";
+import { createNodeDeps } from "../src/adapters/node";
 import { createApp } from "../src/app";
 import { loadConfig } from "../src/config";
-import { createDb, runMigrations } from "../src/db/client";
-import { createRateLimiter } from "../src/lib/rate-limit";
+import { runMigrations } from "../src/db/migrate";
 
 const ADMIN_URL =
   process.env.E2E_ADMIN_DATABASE_URL ?? "postgres://ourkit:ourkit@localhost:54329/ourkit";
@@ -28,6 +29,10 @@ await reset.unsafe(
 );
 await reset.end();
 await runMigrations(E2E_URL);
+if (process.argv.includes("--reset-only")) {
+  console.log(`[api:e2e] ${DB_NAME} 준비 완료`);
+  process.exit(0);
+}
 
 const config = loadConfig({
   NODE_ENV: "test",
@@ -37,9 +42,8 @@ const config = loadConfig({
   WEB_ORIGIN: `http://localhost:${process.env.E2E_WEB_PORT ?? "5174"}`,
   DEV_LOGIN: "1",
 });
-const { db } = createDb(config.databaseUrl);
-const now = () => new Date();
-const app = createApp({ db, config, kakao: null, now, rateLimiter: createRateLimiter(now) });
+const { deps } = createNodeDeps(config);
+const app = createApp({ ...deps, kakao: null });
 serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`[api:e2e] http://localhost:${info.port}`);
 });

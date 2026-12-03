@@ -27,7 +27,7 @@ export function safeNext(next: string | undefined | null): string {
 }
 
 export function authRoutes(deps: Deps) {
-  const { db, config } = deps;
+  const { config } = deps;
   const r = new Hono<AppEnv>();
 
   // ── 카카오 로그인 (웹) ──────────────────────────────────
@@ -94,7 +94,7 @@ export function authRoutes(deps: Deps) {
 
     const now = deps.now();
     const { user } = await findOrCreateUser(
-      db,
+      c.var.db,
       {
         provider: "kakao",
         providerUserId: profile.id,
@@ -103,7 +103,7 @@ export function authRoutes(deps: Deps) {
       },
       now,
     );
-    const token = await createSession(db, user.id, "web", now);
+    const token = await createSession(c.var.db, user.id, "web", now);
     setSessionCookie(c, config, token);
     return c.redirect(`${config.webOrigin}${next}`, 302);
   });
@@ -111,7 +111,7 @@ export function authRoutes(deps: Deps) {
   // ── 로그아웃 ────────────────────────────────────────────
   r.post("/auth/logout", async (c) => {
     const auth = c.var.auth;
-    if (auth) await revokeSessionById(db, auth.sessionId, deps.now());
+    if (auth) await revokeSessionById(c.var.db, auth.sessionId, deps.now());
     clearSessionCookie(c, config);
     return c.json({ ok: true as const });
   });
@@ -122,15 +122,15 @@ export function authRoutes(deps: Deps) {
       const input = await parseJson(c, DevLoginInput);
       const now = deps.now();
       const { user } = await findOrCreateUser(
-        db,
+        c.var.db,
         { provider: "dev", providerUserId: input.name, displayName: input.name, avatarUrl: null },
         now,
       );
       if (input.mode === "token") {
-        const token = await createSession(db, user.id, "app", now);
+        const token = await createSession(c.var.db, user.id, "app", now);
         return c.json({ user: toMe(user), sessionToken: token });
       }
-      const token = await createSession(db, user.id, "web", now);
+      const token = await createSession(c.var.db, user.id, "web", now);
       setSessionCookie(c, config, token);
       return c.json({ user: toMe(user) });
     });
@@ -139,7 +139,7 @@ export function authRoutes(deps: Deps) {
   // ── 내 정보 ─────────────────────────────────────────────
   r.get("/me", async (c) => {
     const auth = requireUser(c);
-    const user = await getUser(db, auth.userId);
+    const user = await getUser(c.var.db, auth.userId);
     if (!user) throw errors.unauthorized();
     return c.json(toMe(user));
   });
@@ -147,7 +147,7 @@ export function authRoutes(deps: Deps) {
   r.patch("/me", async (c) => {
     const auth = requireUser(c);
     const input = await parseJson(c, UpdateMeInput);
-    const [user] = await db
+    const [user] = await c.var.db
       .update(users)
       .set({ displayName: input.displayName, updatedAt: deps.now() })
       .where(eq(users.id, auth.userId))

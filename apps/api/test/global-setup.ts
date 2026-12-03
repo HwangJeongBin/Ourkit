@@ -1,4 +1,4 @@
-import { runMigrations } from "../src/db/client";
+import { runMigrations } from "../src/db/migrate";
 import { TEST_DATABASE_URL } from "./db-url";
 
 export default async function setup() {
