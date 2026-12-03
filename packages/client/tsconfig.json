@@ -1,0 +1,11 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // DOM·Node 타입을 일부러 빼서, 브라우저·Node 전용 API를 쓰면 컴파일 오류가 나게 합니다.
+    // (React Native, WebView, 2단계 SDK에서도 그대로 동작해야 함)
+    "lib": ["ES2022"],
+    "types": []
+  },
+  "include": ["src"],
+  "exclude": ["src/**/*.test.ts"]
+}
