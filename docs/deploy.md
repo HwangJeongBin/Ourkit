@@ -41,6 +41,8 @@ pnpm --filter @ourkit/worker exec wrangler secret put KAKAO_REST_API_KEY
 pnpm --filter @ourkit/worker exec wrangler secret put KAKAO_CLIENT_SECRET
 ```
 - Neon URL 은 비밀 값입니다. 명령 기록에 남는 것이 싫으면 Neon 대시보드에서 비밀번호를 한 번 바꾸고 Hyperdrive 를 `wrangler hyperdrive update` 로 갱신합니다.
+- 만든 뒤 `pnpm --filter @ourkit/worker exec wrangler hyperdrive get <id>` 에서 `"caching": { "disabled": true }` 인지 확인합니다. false 면 `wrangler hyperdrive update <id> --caching-disabled true`.
+- PowerShell 에서 `pnpm` 이 실행 정책 오류로 막히면 `pnpm.cmd` 로 실행합니다. 연결 주소는 `$env:DATABASE_URL = Read-Host "Neon Direct URL"` 로 받아 명령 기록에 남기지 않습니다.
 - Hyperdrive id 는 비밀 값이 아니므로 `wrangler.jsonc` 에 커밋해도 됩니다.
 
 ## 배포

@@ -94,6 +94,7 @@
 - 2026-12-04 · 실시간 반영은 계속 재조회(10초 + 포커스). 쓰기가 끝나면 `ChangeFeed.publish(appId, spaceId, 대상, 이름)`을 부르고 지금은 아무 일도 하지 않음(`noopChangeFeed`). 나중에 앱마다 Durable Object 하나(이름 = appId)가 WebSocket을 받아 이 알림을 전달하고, 클라이언트는 알림을 받으면 기존 `after` 커서로 바뀐 것만 다시 받음 — 지금 비용 없이 확장 지점만 남김. Durable Objects는 무료 플랜에서도 쓸 수 있으나 도입할 때 한도를 다시 확인.
 - 2026-12-04 · 실행 위치(placement)는 서울 측정 뒤 정함. 예상: 기본값은 서울(ICN)에서 실행되어 쿼리마다 서울↔싱가포르 왕복(약 70~90ms)이 붙어 쓰기 1번에 0.5초 이상, `region: aws:ap-southeast-1` 힌트는 사용자↔싱가포르 1번 + DB 왕복 수 ms라 쓰기가 가장 빠를 것. Smart Placement는 이전에 실행된 위치들만 비교하므로 한국 트래픽만 있으면 옮겨지지 않을 수 있음 — 측정은 `apps/worker/scripts/measure.mjs`, 결과는 이 아래에 추가.
 - 2026-12-04 · 비용 가정: Workers Free(하루 10만 요청, 요청당 CPU 10ms, 정적 파일 요청은 무료·무제한), Hyperdrive(무료 플랜 하루 10만 쿼리), Rate Limiting 바인딩 무료, Neon Free(0.5GB 안팎, 월 100 CU-시간, 5분 쉬면 멈춤, 한도에서 청구 대신 제한). 돈이 나가는 지점은 Workers Paid(월 $5, 요청·쿼리 한도가 부족해질 때), Neon 유료, 도메인(.com 약 $11/년)이며 모두 직접 결제해야 일어남. 하루 활성 사용자 수천 명 전까지는 무료로 버틸 것으로 봄 — 가격은 가입·업그레이드 직전에 다시 확인.
+- 2026-12-04 · Hyperdrive `ourkit-db`(Neon 싱가포르 Direct 주소)를 만들고 id 를 `wrangler.jsonc` 에 넣음. 만든 직후 `caching.disabled` 가 false 로 확인되어 `wrangler hyperdrive update <id> --caching-disabled true` 로 껐음 — 만든 뒤에는 `wrangler hyperdrive get <id>` 로 캐시가 꺼졌는지 꼭 확인.
 - 2026-12-04 · 운영 구조와 같은 e2e(`pnpm --filter @ourkit/web e2e:worker`: 운영용 화면 빌드 + `wrangler dev` + 로컬 Postgres)를 둠 — Workers 전용 차이(정적 파일 경로, 같은 주소 쿠키, Hyperdrive 연결)를 배포 전에 잡기 위해.
 
 ## 출시 전 후보 (기획서 밖, 구현하지 않음)
