@@ -1,0 +1,49 @@
+import {
+  ENGINE_CONFIG,
+  type EngineId,
+  TEMPLATES,
+  findTemplate,
+  toTemplateSummary,
+} from "@ourkit/schema";
+import { Hono } from "hono";
+import { errors } from "../lib/http";
+import { findOpenLink } from "../services/app-access";
+import type { AppEnv, Deps } from "../types";
+
+const DEFAULT_DESCRIPTION: Record<EngineId, string> = {
+  qna: "질문에 답해 주세요!",
+  checklist: "함께 체크해요.",
+  quiz: "나를 얼마나 알까? 퀴즈를 풀어 보세요.",
+  message: "마음을 담아 한마디 남겨 주세요.",
+};
+
+/** 로그인 없이 읽는 공개 정보: 템플릿 목록과 공유 링크 미리보기(OG). */
+export function publicRoutes(deps: Deps) {
+  const r = new Hono<AppEnv>();
+
+  r.get("/templates", (c) => c.json({ templates: TEMPLATES.map(toTemplateSummary) }));
+  r.get("/templates/:id", (c) => {
+    const t = findTemplate(c.req.param("id"));
+    if (!t) throw errors.notFound();
+    return c.json(t);
+  });
+
+  /** 웹 서버가 /l/{token} 페이지의 OG 태그를 만들 때 호출. 제목·안내 문구·이모지만 돌려줍니다. */
+  r.get("/public/l/:token/preview", async (c) => {
+    const { app } = await findOpenLink(deps.db, c.req.param("token"));
+    const parsed = ENGINE_CONFIG[app.engine].config.safeParse(app.config);
+    const config = (parsed.success ? parsed.data : {}) as {
+      intro?: string;
+      theme?: { emoji?: string };
+    };
+    c.header("cache-control", "public, max-age=60");
+    return c.json({
+      title: app.title,
+      description: config.intro?.trim() || DEFAULT_DESCRIPTION[app.engine],
+      emoji: config.theme?.emoji ?? "✨",
+      engine: app.engine,
+    });
+  });
+
+  return r;
+}

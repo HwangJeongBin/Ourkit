@@ -26,6 +26,15 @@ export const QUIZ = {
   privateConfig: { answers: [1, 0] },
 };
 
+/** 테스트용 질문·답변 설정. 기존 테스트가 쓰는 질문 id(q1, q)를 담습니다. */
+export const QNA = {
+  intro: "답해 주세요",
+  questions: [
+    { id: "q1", text: "첫 질문" },
+    { id: "q", text: "둘째 질문" },
+  ],
+};
+
 export async function newApp(
   t: TestApp,
   who: Agent,
@@ -36,7 +45,9 @@ export async function newApp(
   const body =
     engine === "quiz"
       ? { engine, title: "퀴즈", ...QUIZ, ...extra }
-      : { engine, title: `${engine} 앱`, ...extra };
+      : engine === "qna"
+        ? { engine, title: `${engine} 앱`, config: QNA, ...extra }
+        : { engine, title: `${engine} 앱`, ...extra };
   const r = await call(t, who, "POST", `/v1/spaces/${spaceId}/apps`, body);
   expect(r.status, JSON.stringify(r.body)).toBe(201);
   return r.body.id as string;

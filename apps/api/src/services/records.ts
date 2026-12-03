@@ -93,6 +93,16 @@ interface Hooks {
 }
 
 const HOOKS: Record<string, Hooks> = {
+  "qna/answers": {
+    // 지금 있는 질문에만 답할 수 있습니다(질문이 지워진 뒤 남은 답은 그대로 둠).
+    add: (input, { a }) => {
+      const qs = (a.app.config as { questions?: { id: string }[] }).questions ?? [];
+      if (!qs.some((q) => q.id === input.questionId)) {
+        throw errors.badRequest("없는 질문입니다.");
+      }
+      return input;
+    },
+  },
   "checklist/items": {
     add: (input) => ({ ...input, done: false, checkedBy: null, checkedAt: null }),
     patch: async (current, input, ctx) => {

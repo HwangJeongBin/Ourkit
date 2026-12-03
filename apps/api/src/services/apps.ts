@@ -8,6 +8,7 @@ import {
   type EngineId,
   type UpdateAppInput,
   type UpdateLinkInput,
+  findTemplate,
   linkWriteNeedsNickname,
   webUrls,
 } from "@ourkit/schema";
@@ -143,6 +144,9 @@ export async function createApp(
   now: Date,
 ) {
   await requireMembership(db, spaceId, userId);
+  if (input.templateId !== undefined && findTemplate(input.templateId)?.engine !== input.engine) {
+    throw errors.badRequest("없는 템플릿이거나 엔진이 다릅니다.");
+  }
   const v = validateConfig(input.engine, input.config, input.privateConfig ?? {});
   checkQuizConsistency(input.engine, v.config, v.privateConfig);
   const [app] = await db
