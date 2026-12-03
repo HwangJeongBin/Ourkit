@@ -1,69 +1,79 @@
-# 배포 안내 (스테이징 → 운영)
+# 배포 안내 (Cloudflare Workers + Neon 싱가포르)
 
-Fly.io 도쿄(nrt) 리전에 앱 두 개(`api`, `web`)와 같은 리전의 Postgres를 둡니다.
-아직 도메인이 없어서 실제 배포는 하지 않았습니다. 아래 순서는 도메인과 Fly 계정이 준비되면 진행합니다.
-가격과 리전은 배포 직전에 다시 확인합니다.
+화면과 API를 **Worker 하나**(`apps/worker`)로 같은 주소에서 내보내고, DB는 **Neon Postgres(AWS 싱가포르)** 에 **Hyperdrive**(쿼리 캐시 끔)로 연결합니다.
+도메인 없이 `https://ourkit.<계정 서브도메인>.workers.dev` 로 시작할 수 있고, 도메인을 사면 주소만 바꿉니다.
+결정 이유는 `docs/decisions.md` 의 "운영 (2026-12-04 Workers 전환)" 을 봅니다.
 
-## 예상 비용 (2026-12-04 확인, 배포 직전에 다시 확인)
-| 항목 | 설정 | 월 비용(대략) |
+## 비용 (2026-12-04 기준 가정, 가입할 때 다시 확인)
+| 항목 | 무료 범위 | 넘으면 |
 |---|---|---|
-| api | shared-cpu-1x 512MB, 항상 1대 켜 둠, nrt(도쿄는 미국보다 약 1.3배) | 약 $4.8 |
-| web | shared-cpu-1x 256MB, 요청이 없으면 꺼짐 | $0 ~ $2.9 |
-| Postgres | Managed Postgres Developer(노드 2개, 하루 1회 백업, 15분 동안 연결이 없으면 멈춤) | $4 |
-| IPv4(공유)·인증서(10개까지) | | 무료 |
-| 합계 | Free 플랜은 카드를 등록하면 매달 $5만큼 무료 | 실제 청구는 약 $5 안팎 |
-- 리소스를 만들기 전에는 요금이 나가지 않습니다. 머신이 꺼져 있을 때는 디스크 값(1GB당 월 $0.15)만 나갑니다.
-- `fly deploy` 는 처음 배포할 때 머신을 2대 만들 수 있으므로, 스테이징에서는 `--ha=false` 를 붙여 1대만 만듭니다.
-- 도메인은 별도로 1년 단위로 결제합니다(.com 약 $11/년).
+| Workers Free | Worker 실행 하루 10만 요청, 요청당 CPU 10ms. 정적 파일 요청은 세지 않음 | 그날은 오류(429/1027). 청구는 없음. Workers Paid(월 $5)로 올려야 늘어남 |
+| Hyperdrive | 무료 플랜에서 하루 10만 쿼리 | 그날은 DB 쿼리 실패. Workers Paid 로 올리면 제한 없음 |
+| Rate Limiting 바인딩 | 무료 | — |
+| Neon Free | 저장 0.5GB 안팎, 월 100 CU-시간, 5분 동안 쓰지 않으면 멈춤(다음 요청에 수백 ms 깨어나는 시간) | 청구 대신 한도에 걸리면 멈추거나 쓰기가 막힘. 유료(Launch)는 사용량 과금 |
+| 도메인 | — | 선택. .com 약 $11/년 |
+- **카드 등록 없이 시작합니다.** Cloudflare·Neon 모두 무료 플랜은 결제 수단이 필요 없고, 한도를 넘어도 자동 청구가 되지 않습니다.
+- 돈이 나가는 시점은 ① Workers Paid($5/월)로 올릴 때, ② Neon 유료로 올릴 때, ③ 도메인을 살 때뿐이며, 모두 직접 결제해야 일어납니다.
+- 하루 10만 쿼리: 페이지 하나가 API 2~3개, 쓰기 하나가 쿼리 7~8개이므로 하루 수천 명 규모까지는 여유가 있다고 봅니다(측정 뒤 갱신).
 
-## 사용자가 준비할 것
-1. 도메인. 예: `ourkit.app`, API는 `api.ourkit.app`
-2. Fly.io 계정과 결제 수단. `flyctl` 설치 후 `fly auth login`
-   - Windows 설치: `powershell -Command "iwr https://fly.io/install.ps1 -useb | iex"`
-3. 카카오 디벨로퍼스에서 다음 항목을 추가합니다.
-   - Redirect URI: `https://api.<도메인>/v1/auth/kakao/callback`
-   - 사이트 도메인: `https://<도메인>`
+## 사용자가 준비할 것 (둘 다 무료)
+1. Cloudflare 계정 → 대시보드에서 Workers 의 `workers.dev` 서브도메인 정하기
+2. Neon 계정 → 프로젝트 만들기. **Region: AWS Asia Pacific (Singapore)**, Postgres 버전은 기본값
+   - Connection string 에서 **pooled 가 아닌 직접 연결(Direct)** 주소를 복사합니다(Hyperdrive 가 풀링을 맡음).
+3. 카카오 디벨로퍼스(첫 배포 뒤 주소가 정해지면)
+   - Redirect URI: `https://<주소>/v1/auth/kakao/callback`
+   - 사이트 도메인: `https://<주소>`
 
-## 처음 한 번
+## 처음 한 번 (저장소 루트에서)
 ```sh
-# 1) 앱 만들기(이름은 바꿔도 됩니다. 바꾸면 fly.toml 의 app 도 함께 바꿉니다)
-fly apps create ourkit-api-staging
-fly apps create ourkit-web-staging
+# 1) Cloudflare 로그인(브라우저가 열림)
+pnpm --filter @ourkit/worker exec wrangler login
 
-# 2) Postgres. Fly Managed Postgres 를 만들고 api 앱에 연결합니다(DATABASE_URL 시크릿이 생깁니다).
-#    명령은 Fly 문서에서 최신 방법을 확인합니다.
+# 2) DB 테이블 만들기: Neon 직접 연결 주소로 마이그레이션
+#    PowerShell:  $env:DATABASE_URL="<Neon 직접 연결 URL>"; pnpm --filter @ourkit/api db:migrate:deploy
+DATABASE_URL="<Neon 직접 연결 URL>" pnpm --filter @ourkit/api db:migrate:deploy
 
-# 3) 비밀 값은 파일에 쓰지 않고 시크릿으로 넣습니다.
-fly secrets set -a ourkit-api-staging KAKAO_REST_API_KEY=... KAKAO_CLIENT_SECRET=...
+# 3) Hyperdrive 만들기(캐시 끔). 출력되는 id 를 apps/worker/wrangler.jsonc 의 hyperdrive[0].id 에 넣습니다.
+pnpm --filter @ourkit/worker exec wrangler hyperdrive create ourkit-db --connection-string="<Neon 직접 연결 URL>" --caching-disabled
+
+# 4) 카카오 비밀 값은 파일에 쓰지 않고 시크릿으로 넣습니다(프롬프트에 붙여 넣기).
+pnpm --filter @ourkit/worker exec wrangler secret put KAKAO_REST_API_KEY
+pnpm --filter @ourkit/worker exec wrangler secret put KAKAO_CLIENT_SECRET
 ```
+- Neon URL 은 비밀 값입니다. 명령 기록에 남는 것이 싫으면 Neon 대시보드에서 비밀번호를 한 번 바꾸고 Hyperdrive 를 `wrangler hyperdrive update` 로 갱신합니다.
+- Hyperdrive id 는 비밀 값이 아니므로 `wrangler.jsonc` 에 커밋해도 됩니다.
 
-`fly.toml` 의 `[env]` 에 도메인 값을 채웁니다.
-- api: `API_ORIGIN=https://api.<도메인>`, `WEB_ORIGIN=https://<도메인>`, `COOKIE_DOMAIN=<도메인>`
-- web: `WEB_ORIGIN=https://<도메인>`, `API_INTERNAL_ORIGIN=https://api.<도메인>`
-
-## 배포 (저장소 루트에서)
+## 배포
 ```sh
-fly deploy . -c apps/api/fly.toml --dockerfile apps/api/Dockerfile --ha=false
-fly deploy . -c apps/web/fly.toml --dockerfile apps/web/Dockerfile --ha=false --build-arg VITE_API_ORIGIN=https://api.<도메인>
+pnpm --filter @ourkit/worker deploy
 ```
-- api는 새 버전을 띄우기 전에 `release_command` 로 DB 마이그레이션을 실행합니다.
-- 운영(`NODE_ENV=production`)에서는 `DEV_LOGIN=1` 이면 서버가 시작을 거부합니다. 웹 빌드에도 개발용 로그인을 넣지 않습니다.
-
-## 도메인 연결
-```sh
-fly certs add -a ourkit-web-staging <도메인>
-fly certs add -a ourkit-api-staging api.<도메인>
-```
-DNS에 Fly가 안내하는 A·AAAA(또는 CNAME) 레코드를 넣습니다.
+- 화면을 `VITE_API_ORIGIN=""`(같은 주소의 `/v1` 을 부름), 개발용 로그인 없이 빌드한 뒤 `wrangler deploy` 합니다.
+- 첫 배포 뒤 나온 주소로 `wrangler.jsonc` 의 `vars.API_ORIGIN`·`WEB_ORIGIN` 을 바꾸고 한 번 더 배포합니다.
+- 운영(`NODE_ENV=production`)에서 `DEV_LOGIN=1` 이면 Worker 가 요청을 거부합니다(설정 검증 실패).
+- 스키마를 바꾼 배포는 **마이그레이션을 먼저**(처음 한 번의 2번 명령) 하고 배포합니다. 마이그레이션은 이전 코드와도 동작하게(컬럼 추가 먼저, 삭제는 다음 배포) 씁니다.
 
 ## 배포 뒤 확인
-- `https://api.<도메인>/health` → `{"ok":true}`
-- `https://<도메인>/healthz` → `ok`
-- 카카오 로그인 → 내 공간 → 앱 만들기 → 링크 켜기 → 휴대폰 카카오톡으로 링크 보내기 → 미리보기 제목이 앱 제목인지 확인
-- 카카오톡 인앱 브라우저에서 로그인이 필요한 화면을 열었을 때 자동 로그인이 되는지 확인
+- `https://<주소>/health` → `{"ok":true}`, `https://<주소>/healthz` → `ok`
+- 카카오 로그인 → 내 공간 → 앱 만들기 → 링크 켜기 → 휴대폰 카카오톡으로 링크 보내기 → 미리보기 제목이 앱 제목인지
+- 카카오톡 인앱 브라우저에서 로그인이 필요한 화면을 열었을 때 자동 로그인이 되는지
 
-## 로컬에서 이미지 확인
+## 실행 위치(placement) 측정 — 서울에서
+질문·답변 앱을 하나 만들고 링크를 켠 뒤, 링크 토큰(`/l/` 뒤 22자)으로 잽니다.
 ```sh
-docker build -f apps/api/Dockerfile -t ourkit-api:local .
-docker build -f apps/web/Dockerfile --build-arg VITE_API_ORIGIN=http://localhost:8787 -t ourkit-web:local .
+pnpm --filter @ourkit/worker measure --base https://<주소> --link <링크 토큰> --label 기본
 ```
+1. `wrangler.jsonc` 에 placement 없음 → 측정(`--label 기본`)
+2. `"placement": { "mode": "smart" }` → 배포, 몇 분 동안 요청을 보낸 뒤 측정(`--label smart`). 응답 헤더 `cf-placement` 로 실제 위치 확인
+3. `"placement": { "region": "aws:ap-southeast-1" }` → 배포 뒤 측정(`--label region`)
+4. 결과 표를 `docs/decisions.md` 에 붙이고 가장 빠른 설정을 남깁니다.
+- 쓰기 측정은 답변을 쓰고 바로 지웁니다. 참여는 1번만 하고, 쓰기는 빈도 제한(분당 30회) 안에 들도록 기본 10회입니다.
+- Neon 이 멈춰 있으면 첫 요청이 느리므로 스크립트가 3번 데운 뒤 잽니다.
+
+## 로컬에서 운영과 같은 구조로 돌려 보기
+```sh
+pnpm --filter @ourkit/worker build:web     # 운영용 화면 빌드
+pnpm --filter @ourkit/worker dev           # wrangler dev, DB 는 docker Postgres(ourkit)
+pnpm --filter @ourkit/web e2e:worker       # 같은 구조로 Playwright(ourkit_e2e DB)
+```
+- `wrangler dev` 의 vars 는 운영 값이라 로컬에서는 `--var NODE_ENV:development --var API_ORIGIN:http://localhost:8787 --var WEB_ORIGIN:http://localhost:8787` 처럼 덮어씁니다. 개발용 로그인은 `--var DEV_LOGIN:1` 과 화면 빌드 `VITE_DEV_LOGIN=1` 이 함께 있어야 보입니다.
+- Node 로 돌리는 기존 방식(`pnpm dev`, `apps/api/src/server.ts`)도 그대로 씁니다. 같은 앱(`createApp`)을 Node 어댑터로 띄웁니다.
