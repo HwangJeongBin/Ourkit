@@ -15,3 +15,24 @@ export const PERSONAL_SPACE_NAME = "내 공간";
 
 /** 웹 쿠키 이름. 앱은 같은 토큰을 Authorization: Bearer 로 보냅니다. */
 export const SESSION_COOKIE = "ok_session";
+
+// ── 앱·앱 데이터 ─────────────────────────────────────────
+export const APP_TITLE_MAX = 40;
+/** 앱 설정(config, private_config) 각각의 최대 크기(바이트, JSON 기준) */
+export const APP_CONFIG_MAX_BYTES = 32 * 1024;
+/** 기록 하나의 최대 크기(바이트, JSON 기준) */
+export const RECORD_MAX_BYTES = 8 * 1024;
+/** kv 값 하나의 최대 크기(바이트, JSON 기준) */
+export const KV_VALUE_MAX_BYTES = 32 * 1024;
+/** 앱 하나에 남아 있을 수 있는 기록 수 */
+export const APP_RECORDS_MAX = 5000;
+/** 한 사람(또는 앱 공용)이 가질 수 있는 kv 키 수 */
+export const KV_KEYS_MAX = 100;
+/** 기록 목록 한 번에 돌려주는 최대 개수 */
+export const RECORDS_PAGE_MAX = 500;
+export const NICKNAME_MAX = 20;
+
+/** 링크 참여자 쿠키 이름. 경로를 /v1/l/{token} 으로 묶어 링크마다 따로 저장됩니다. */
+export const PARTICIPANT_COOKIE = "ok_participant";
+/** 앱·WebView 처럼 쿠키를 못 쓰는 곳에서 참여자 토큰을 보내는 헤더. 참여 전에는 "new" */
+export const PARTICIPANT_HEADER = "x-ourkit-participant";
