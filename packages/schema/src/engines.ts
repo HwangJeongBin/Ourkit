@@ -1,3 +1,4 @@
+import { ACCENT_IDS, THEME_IDS } from "@ourkit/tokens";
 import { z } from "zod";
 
 /**
@@ -123,6 +124,37 @@ export function linkWriteNeedsNickname(
 const text = (max: number) => z.string().trim().min(1).max(max);
 const anyConfig = z.record(z.unknown());
 
+/** 디자인 바꾸기: 테마 프리셋 + 강조색 + 대표 이모지(이미지 업로드 없음). 모든 엔진 공통. */
+export const AppTheme = z
+  .object({
+    preset: z.enum(THEME_IDS),
+    accent: z.enum(ACCENT_IDS),
+    emoji: z.string().trim().min(1).max(16),
+  })
+  .strict();
+export type AppTheme = z.infer<typeof AppTheme>;
+export const DEFAULT_THEME: AppTheme = { preset: "cream", accent: "coral", emoji: "✨" };
+
+/** 질문·답변 엔진의 질문 id. 답변이 이 id 로 질문을 가리키므로, 질문 문구를 고쳐도 답이 따라갑니다. */
+export const QNA_QUESTION_ID = /^[a-z0-9]{1,12}$/;
+export const QNA_QUESTIONS_MAX = 50;
+export const QNA_ANSWER_MAX = 1000;
+
+export const QnaConfig = z
+  .object({
+    /** 첫 화면 안내 문구 */
+    intro: z.string().trim().max(300).default(""),
+    questions: z
+      .array(z.object({ id: z.string().regex(QNA_QUESTION_ID), text: text(200) }).strict())
+      .min(1, "질문을 하나 이상 넣어 주세요.")
+      .max(QNA_QUESTIONS_MAX)
+      .refine((qs) => new Set(qs.map((q) => q.id)).size === qs.length, "질문 id 가 겹칩니다."),
+    theme: AppTheme.default(DEFAULT_THEME),
+  })
+  .strict();
+export type QnaConfig = z.infer<typeof QnaConfig>;
+export type QnaConfigInput = z.input<typeof QnaConfig>;
+
 export const QuizConfig = z
   .object({
     questions: z
@@ -141,7 +173,7 @@ export const ENGINE_CONFIG: Record<
   EngineId,
   { config: z.ZodTypeAny; privateConfig: z.ZodTypeAny | null }
 > = {
-  qna: { config: anyConfig, privateConfig: null },
+  qna: { config: QnaConfig, privateConfig: null },
   checklist: { config: anyConfig, privateConfig: null },
   quiz: { config: QuizConfig, privateConfig: QuizPrivateConfig },
   message: { config: anyConfig, privateConfig: null },
@@ -149,8 +181,8 @@ export const ENGINE_CONFIG: Record<
 
 export const RECORD_INPUT: Record<string, { add: z.ZodTypeAny; patch: z.ZodTypeAny | null }> = {
   "qna/answers": {
-    add: z.object({ questionId: text(64), text: text(1000) }).strict(),
-    patch: z.object({ text: text(1000) }).strict(),
+    add: z.object({ questionId: text(64), text: text(QNA_ANSWER_MAX) }).strict(),
+    patch: z.object({ text: text(QNA_ANSWER_MAX) }).strict(),
   },
   "checklist/items": {
     add: z.object({ text: text(100) }).strict(),
