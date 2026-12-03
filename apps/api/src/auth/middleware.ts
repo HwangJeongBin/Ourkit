@@ -1,4 +1,4 @@
-import { SESSION_COOKIE } from "@ourkit/schema";
+import { PARTICIPANT_HEADER, SESSION_COOKIE } from "@ourkit/schema";
 import type { MiddlewareHandler } from "hono";
 import { getCookie } from "hono/cookie";
 import { HttpError, errors } from "../lib/http";
@@ -45,12 +45,15 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
  * CSRF 방어. 브라우저가 자동으로 붙이는 것은 쿠키뿐이므로,
  * Bearer 헤더 없이 들어온 상태 변경 요청은 Origin 이 허용 목록에 있어야 합니다.
  * (로그인 전 요청도 포함 — 로그인 CSRF 방지)
+ * 링크 참여자 헤더(x-ourkit-participant)도 Bearer 와 같게 봅니다: 사용자 지정 헤더는
+ * CORS 사전 요청을 거치는데 CORS 는 웹 출처만 허용하므로, 다른 사이트가 붙여 보낼 수 없습니다.
  */
 export function csrfGuard(deps: Deps): MiddlewareHandler<AppEnv> {
   const allowed = new Set(deps.config.allowedOrigins);
   return async (c, next) => {
     if (SAFE_METHODS.has(c.req.method)) return next();
     if (readBearer(c.req.header("authorization"))) return next();
+    if (c.req.header(PARTICIPANT_HEADER)) return next();
     const origin = c.req.header("origin");
     if (!origin || !allowed.has(origin)) {
       throw new HttpError(403, "invalid_origin", "허용되지 않은 출처의 요청입니다.");

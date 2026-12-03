@@ -20,7 +20,17 @@ export const errors = {
   forbidden: (message = "권한이 없습니다.") => new HttpError(403, "forbidden", message),
   badRequest: (message = "요청 형식이 올바르지 않습니다.") =>
     new HttpError(400, "bad_request", message),
+  conflict: (message: string) => new HttpError(409, "conflict", message),
+  tooLarge: (message = "데이터가 너무 큽니다.") => new HttpError(413, "payload_too_large", message),
+  quota: (message: string) => new HttpError(409, "quota_exceeded", message),
+  rateLimited: () =>
+    new HttpError(429, "rate_limited", "요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요."),
+  participantRequired: () => new HttpError(401, "participant_required", "먼저 참여해 주세요."),
+  nicknameRequired: () => new HttpError(403, "nickname_required", "닉네임을 먼저 정해 주세요."),
 };
+
+/** JSON 으로 바꿨을 때의 바이트 수 */
+export const jsonBytes = (v: unknown) => Buffer.byteLength(JSON.stringify(v ?? null), "utf8");
 
 export async function parseJson<T>(
   c: Context,

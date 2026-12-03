@@ -4,6 +4,7 @@ import type { Db, DbOrTx } from "../db/client";
 import { spaceInvites, spaceMembers, spaces, users } from "../db/schema";
 import { HttpError, errors, iso } from "../lib/http";
 import { hashToken, isUuid, randomToken } from "../lib/tokens";
+import { onMemberLeft } from "./apps";
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -162,15 +163,24 @@ export async function leaveSpace(db: Db, spaceId: string, userId: string, now: D
       return { spaceDeleted: true, newOwnerId: null };
     }
 
+    let ownerId: string;
     if (role === "owner") {
       await tx.update(spaces).set({ ownerId: next.userId }).where(eq(spaces.id, spaceId));
       await tx
         .update(spaceMembers)
         .set({ role: "owner" })
         .where(activeMember(spaceId, next.userId));
-      return { spaceDeleted: false, newOwnerId: next.userId };
+      ownerId = next.userId;
+    } else {
+      const [sp] = await tx
+        .select({ ownerId: spaces.ownerId })
+        .from(spaces)
+        .where(eq(spaces.id, spaceId));
+      ownerId = sp?.ownerId ?? next.userId;
     }
-    return { spaceDeleted: false, newOwnerId: null };
+    // 나간 사람의 편집자 권한을 지우고, 그 사람이 만든 앱은 공간 소유자에게 넘깁니다.
+    await onMemberLeft(tx, spaceId, userId, ownerId);
+    return { spaceDeleted: false, newOwnerId: role === "owner" ? ownerId : null };
   });
 }
 

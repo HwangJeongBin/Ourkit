@@ -1,0 +1,391 @@
+import {
+  APP_CONFIG_MAX_BYTES,
+  type AppRole,
+  type CreateAppInput,
+  type CreateAppInput as CreateAppInputSchema,
+  ENGINES,
+  ENGINE_CONFIG,
+  type EngineId,
+  type UpdateAppInput,
+  type UpdateLinkInput,
+  linkWriteNeedsNickname,
+  webUrls,
+} from "@ourkit/schema";
+import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import type { z } from "zod";
+import type { Config } from "../config";
+import type { Db, DbOrTx } from "../db/client";
+import { appEditors, appLinks, apps, spaceMembers, users } from "../db/schema";
+import { errors, iso, jsonBytes } from "../lib/http";
+import { isUuid, randomToken } from "../lib/tokens";
+import {
+  type AppAccess,
+  type AppRow,
+  type MemberPrincipal,
+  resolveMemberAccess,
+} from "./app-access";
+import { requireMembership } from "./spaces";
+
+type Access = AppAccess<MemberPrincipal>;
+
+const onlyCreator = (a: Access, what: string) => {
+  if (a.principal.appRole !== "creator")
+    throw errors.forbidden(`${what}은(는) 만든 사람만 할 수 있습니다.`);
+};
+const onlyManager = (a: Access) => {
+  if (a.principal.appRole === "member") {
+    throw errors.forbidden("앱은 만든 사람과 편집자만 고칠 수 있습니다.");
+  }
+};
+
+function validateConfig(
+  engine: EngineId,
+  config: Record<string, unknown> | undefined,
+  privateConfig: Record<string, unknown> | undefined,
+) {
+  const spec = ENGINE_CONFIG[engine];
+  const check = (schema: z.ZodTypeAny, v: unknown, label: string) => {
+    if (jsonBytes(v) > APP_CONFIG_MAX_BYTES) throw errors.tooLarge(`${label}이(가) 너무 큽니다.`);
+    const r = schema.safeParse(v);
+    if (!r.success) {
+      throw errors.badRequest(
+        `${label}: ${r.error.issues.map((i) => `${i.path.join(".")} ${i.message}`).join(", ")}`,
+      );
+    }
+    return r.data as Record<string, unknown>;
+  };
+  const out: { config?: Record<string, unknown>; privateConfig?: Record<string, unknown> } = {};
+  if (config !== undefined) out.config = check(spec.config, config, "config");
+  if (privateConfig !== undefined) {
+    if (!spec.privateConfig) {
+      if (Object.keys(privateConfig).length > 0) {
+        throw errors.badRequest("이 엔진은 privateConfig 를 쓰지 않습니다.");
+      }
+      out.privateConfig = {};
+    } else {
+      out.privateConfig = check(spec.privateConfig, privateConfig, "privateConfig");
+    }
+  }
+  return out;
+}
+
+/** 퀴즈: 정답 수가 문제 수와 같아야 하고, 정답 번호가 선택지 안에 있어야 합니다. */
+function checkQuizConsistency(engine: EngineId, config: unknown, privateConfig: unknown) {
+  if (engine !== "quiz") return;
+  const qs = (config as { questions?: { choices: unknown[] }[] }).questions ?? [];
+  const ans = (privateConfig as { answers?: number[] }).answers;
+  if (!ans) throw errors.badRequest("퀴즈는 privateConfig.answers(정답)가 필요합니다.");
+  if (ans.length !== qs.length) throw errors.badRequest("정답 수가 문제 수와 다릅니다.");
+  ans.forEach((a, i) => {
+    if (a >= (qs[i]?.choices.length ?? 0))
+      throw errors.badRequest(`${i + 1}번 정답이 선택지 밖입니다.`);
+  });
+}
+
+function toSummary(app: AppRow, myRole: AppRole, linkEnabled: boolean) {
+  return {
+    id: app.id,
+    spaceId: app.spaceId,
+    engine: app.engine,
+    templateId: app.templateId,
+    title: app.title,
+    creatorId: app.creatorId,
+    myRole,
+    linkEnabled,
+    version: app.version,
+    createdAt: iso(app.createdAt),
+    updatedAt: iso(app.updatedAt),
+  };
+}
+
+async function linkEnabled(db: DbOrTx, appId: string) {
+  const [l] = await db
+    .select({ enabled: appLinks.enabled })
+    .from(appLinks)
+    .where(eq(appLinks.appId, appId))
+    .limit(1);
+  return l?.enabled ?? false;
+}
+
+function toDetail(a: Access, enabled: boolean) {
+  const manager = a.principal.appRole !== "member";
+  return {
+    ...toSummary(a.app, a.principal.appRole, enabled),
+    config: a.app.config,
+    // 퀴즈 정답 등은 만든 사람·편집자에게만
+    privateConfig: manager ? a.app.privateConfig : null,
+  };
+}
+
+export async function listApps(db: Db, spaceId: string, userId: string) {
+  await requireMembership(db, spaceId, userId);
+  const rows = await db
+    .select({ app: apps, editor: appEditors.userId, linkEnabled: appLinks.enabled })
+    .from(apps)
+    .leftJoin(appEditors, and(eq(appEditors.appId, apps.id), eq(appEditors.userId, userId)))
+    .leftJoin(appLinks, eq(appLinks.appId, apps.id))
+    .where(and(eq(apps.spaceId, spaceId), isNull(apps.deletedAt)))
+    .orderBy(desc(apps.createdAt), asc(apps.id));
+  return rows.map((r) =>
+    toSummary(
+      r.app,
+      r.app.creatorId === userId ? "creator" : r.editor ? "editor" : "member",
+      r.linkEnabled ?? false,
+    ),
+  );
+}
+
+export async function createApp(
+  db: Db,
+  spaceId: string,
+  userId: string,
+  input: z.output<typeof CreateAppInputSchema>,
+  now: Date,
+) {
+  await requireMembership(db, spaceId, userId);
+  const v = validateConfig(input.engine, input.config, input.privateConfig ?? {});
+  checkQuizConsistency(input.engine, v.config, v.privateConfig);
+  const [app] = await db
+    .insert(apps)
+    .values({
+      spaceId,
+      creatorId: userId,
+      templateId: input.templateId ?? null,
+      engine: input.engine,
+      title: input.title,
+      config: v.config ?? {},
+      privateConfig: v.privateConfig ?? {},
+      createdAt: now,
+      updatedAt: now,
+    })
+    .returning();
+  if (!app) throw new Error("앱 생성 실패");
+  return {
+    ...toSummary(app, "creator", false),
+    config: app.config,
+    privateConfig: app.privateConfig,
+  };
+}
+
+export async function getApp(db: Db, appId: string, userId: string) {
+  const a = await resolveMemberAccess(db, appId, userId);
+  return toDetail(a, await linkEnabled(db, a.appId));
+}
+
+/** 만든 사람·편집자가 수정. version 이 다르면 그사이 다른 사람이 고친 것이므로 409. */
+export async function updateApp(
+  db: Db,
+  appId: string,
+  userId: string,
+  input: UpdateAppInput,
+  now: Date,
+) {
+  const a = await resolveMemberAccess(db, appId, userId);
+  onlyManager(a);
+  const v = validateConfig(a.engine, input.config, input.privateConfig);
+  checkQuizConsistency(a.engine, v.config ?? a.app.config, v.privateConfig ?? a.app.privateConfig);
+  const [updated] = await db
+    .update(apps)
+    .set({
+      ...(input.title !== undefined && { title: input.title }),
+      ...(v.config !== undefined && { config: v.config }),
+      ...(v.privateConfig !== undefined && { privateConfig: v.privateConfig }),
+      version: sql`${apps.version} + 1`,
+      updatedAt: now,
+    })
+    .where(
+      and(
+        eq(apps.id, a.appId),
+        eq(apps.spaceId, a.spaceId),
+        eq(apps.version, input.version),
+        isNull(apps.deletedAt),
+      ),
+    )
+    .returning();
+  if (!updated) {
+    throw errors.conflict(
+      "그사이 다른 사람이 이 앱을 고쳤어요. 새로 불러온 뒤 다시 저장해 주세요.",
+    );
+  }
+  return toDetail({ ...a, app: updated }, await linkEnabled(db, a.appId));
+}
+
+export async function deleteApp(db: Db, appId: string, userId: string, now: Date) {
+  const a = await resolveMemberAccess(db, appId, userId);
+  onlyCreator(a, "앱 삭제");
+  await db.transaction(async (tx) => {
+    await tx
+      .update(apps)
+      .set({ deletedAt: now })
+      .where(and(eq(apps.id, a.appId), eq(apps.spaceId, a.spaceId)));
+    // 삭제된 앱의 링크는 바로 닫습니다(findOpenLink 도 앱 삭제를 확인하지만 이중으로).
+    await tx
+      .update(appLinks)
+      .set({ enabled: false, updatedAt: now })
+      .where(eq(appLinks.appId, a.appId));
+  });
+}
+
+// ── 편집자 ──────────────────────────────────────────────
+
+export async function listEditors(db: Db, appId: string, userId: string) {
+  const a = await resolveMemberAccess(db, appId, userId);
+  const rows = await db
+    .select({
+      userId: appEditors.userId,
+      displayName: users.displayName,
+      addedAt: appEditors.createdAt,
+    })
+    .from(appEditors)
+    .innerJoin(users, eq(users.id, appEditors.userId))
+    .where(eq(appEditors.appId, a.appId))
+    .orderBy(asc(appEditors.createdAt), asc(appEditors.userId));
+  return rows.map((r) => ({ ...r, addedAt: iso(r.addedAt) }));
+}
+
+/** 편집자 지정: 만든 사람만, 같은 공간의 현재 멤버만. */
+export async function addEditor(
+  db: Db,
+  appId: string,
+  userId: string,
+  targetId: string,
+  now: Date,
+) {
+  const a = await resolveMemberAccess(db, appId, userId);
+  onlyCreator(a, "편집자 지정");
+  if (!isUuid(targetId)) throw errors.notFound();
+  if (targetId === a.app.creatorId)
+    throw errors.badRequest("만든 사람은 이미 모든 권한이 있습니다.");
+  const [m] = await db
+    .select({ userId: spaceMembers.userId })
+    .from(spaceMembers)
+    .where(
+      and(
+        eq(spaceMembers.spaceId, a.spaceId),
+        eq(spaceMembers.userId, targetId),
+        isNull(spaceMembers.leftAt),
+      ),
+    )
+    .limit(1);
+  if (!m) throw errors.notFound();
+  await db
+    .insert(appEditors)
+    .values({ appId: a.appId, userId: targetId, createdAt: now })
+    .onConflictDoNothing();
+}
+
+export async function removeEditor(db: Db, appId: string, userId: string, targetId: string) {
+  const a = await resolveMemberAccess(db, appId, userId);
+  // 편집자는 스스로 그만둘 수 있습니다.
+  if (targetId !== userId) onlyCreator(a, "편집자 해제");
+  if (!isUuid(targetId)) throw errors.notFound();
+  await db
+    .delete(appEditors)
+    .where(and(eq(appEditors.appId, a.appId), eq(appEditors.userId, targetId)));
+}
+
+/**
+ * 공간을 나간 멤버의 앱 권한 정리(leaveSpace 트랜잭션 안에서 호출).
+ * - 그 사람의 편집자 권한을 지웁니다.
+ * - 그 사람이 만든 앱의 '만든 사람'은 현재 공간 소유자에게 넘깁니다.
+ */
+export async function onMemberLeft(tx: DbOrTx, spaceId: string, leaverId: string, ownerId: string) {
+  const spaceAppIds = tx.select({ id: apps.id }).from(apps).where(eq(apps.spaceId, spaceId));
+  await tx
+    .delete(appEditors)
+    .where(and(eq(appEditors.userId, leaverId), inArray(appEditors.appId, spaceAppIds)));
+  const moved = await tx
+    .update(apps)
+    .set({ creatorId: ownerId })
+    .where(and(eq(apps.spaceId, spaceId), eq(apps.creatorId, leaverId)))
+    .returning({ id: apps.id });
+  if (moved.length > 0) {
+    // 새 만든 사람이 편집자로도 들어가 있었다면 중복이므로 정리
+    await tx.delete(appEditors).where(
+      and(
+        eq(appEditors.userId, ownerId),
+        inArray(
+          appEditors.appId,
+          moved.map((m) => m.id),
+        ),
+      ),
+    );
+  }
+}
+
+// ── 링크 설정 ────────────────────────────────────────────
+
+function toLinkSettings(
+  engine: EngineId,
+  link: typeof appLinks.$inferSelect | null,
+  config: Config,
+) {
+  const levels = ENGINES[engine].linkLevels;
+  return {
+    enabled: link?.enabled ?? false,
+    visibility: link?.visibility ?? "group",
+    nicknameMode: link?.nicknameMode ?? ENGINES[engine].defaultNicknameMode,
+    level: levels ? (link?.level ?? "view") : null,
+    url: link ? webUrls.link(config.webOrigin, link.token) : null,
+    token: link?.token ?? null,
+  };
+}
+
+async function findLink(db: DbOrTx, appId: string) {
+  const [l] = await db.select().from(appLinks).where(eq(appLinks.appId, appId)).limit(1);
+  return l ?? null;
+}
+
+/** 링크 설정 보기: 공간 멤버 누구나(링크를 복사해 공유할 수 있도록). */
+export async function getLinkSettings(db: Db, appId: string, userId: string, config: Config) {
+  const a = await resolveMemberAccess(db, appId, userId);
+  return toLinkSettings(a.engine, await findLink(db, a.appId), config);
+}
+
+/** 링크 켜기/끄기·공개 범위·닉네임·권한 단계: 만든 사람만. 바꾸면 이미 퍼진 링크에도 바로 적용됩니다. */
+export async function updateLinkSettings(
+  db: Db,
+  appId: string,
+  userId: string,
+  input: UpdateLinkInput,
+  config: Config,
+  now: Date,
+) {
+  const a = await resolveMemberAccess(db, appId, userId);
+  onlyCreator(a, "링크 설정");
+  const manifest = ENGINES[a.engine];
+  if (input.level !== undefined && !manifest.linkLevels?.includes(input.level)) {
+    throw errors.badRequest("이 앱은 링크 참여자 권한 단계를 고를 수 없습니다.");
+  }
+  const current = await findLink(db, a.appId);
+  const next = {
+    enabled: input.enabled ?? current?.enabled ?? false,
+    visibility: input.visibility ?? current?.visibility ?? "group",
+    nicknameMode: input.nicknameMode ?? current?.nicknameMode ?? manifest.defaultNicknameMode,
+    level: input.level ?? current?.level ?? "view",
+  };
+  // 체크하기 이상이면 누가 체크했는지 보여야 하므로 닉네임 필수로 맞춥니다.
+  if (linkWriteNeedsNickname(a.engine, next)) next.nicknameMode = "required";
+
+  const [saved] = await db
+    .insert(appLinks)
+    .values({ appId: a.appId, token: randomToken(), ...next, updatedAt: now })
+    .onConflictDoUpdate({ target: appLinks.appId, set: { ...next, updatedAt: now } })
+    .returning();
+  return toLinkSettings(a.engine, saved ?? null, config);
+}
+
+/** 링크 재발급: 이전 링크와 이전 참여자 토큰을 모두 끊습니다(기록은 남음). 만든 사람만. */
+export async function rotateLink(db: Db, appId: string, userId: string, config: Config, now: Date) {
+  const a = await resolveMemberAccess(db, appId, userId);
+  onlyCreator(a, "링크 재발급");
+  const [saved] = await db
+    .update(appLinks)
+    .set({ token: randomToken(), generation: sql`${appLinks.generation} + 1`, updatedAt: now })
+    .where(eq(appLinks.appId, a.appId))
+    .returning();
+  if (!saved) throw errors.badRequest("아직 링크를 만든 적이 없습니다.");
+  return toLinkSettings(a.engine, saved, config);
+}
+
+export type { CreateAppInput };
