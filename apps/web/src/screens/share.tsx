@@ -27,9 +27,13 @@ const VISIBILITY = [
   {
     value: "group",
     label: "그룹에서만 보기",
-    hint: "링크로 들어온 사람은 자기 답만 봐요. 공간 멤버는 모두 볼 수 있어요.",
+    hint: "링크로 들어온 사람은 자기가 남긴 것만 봐요. 공간 멤버는 모두 볼 수 있어요.",
   },
-  { value: "public", label: "모두에게 공개", hint: "링크로 들어온 사람도 모든 답을 봐요." },
+  {
+    value: "public",
+    label: "모두에게 공개",
+    hint: "링크로 들어온 사람도 다른 사람이 남긴 것을 모두 봐요.",
+  },
 ] as const satisfies readonly { value: LinkVisibility; label: string; hint: string }[];
 
 const NICKNAME = [

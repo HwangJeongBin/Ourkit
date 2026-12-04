@@ -51,7 +51,8 @@ export function makeConfig(worker: boolean) {
 
   return defineConfig({
     testDir: "e2e",
-    timeout: 60_000,
+    // 두 사람(브라우저 2개)이 함께 쓰는 흐름이라 바쁜 PC 에서도 넉넉하게
+    timeout: 120_000,
     expect: { timeout: 10_000 },
     fullyParallel: false,
     workers: 1,
