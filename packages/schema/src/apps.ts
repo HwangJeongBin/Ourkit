@@ -45,6 +45,12 @@ export const CreateAppInput = z
     privateConfig: jsonObject.optional(),
     /** 앱과 함께 만들 처음 기록(컬렉션 → 기록 입력). 체크리스트의 처음 항목 등. 만든 사람이 쓴 기록이 됩니다. */
     seed: z.record(z.array(jsonObject)).optional(),
+    /** engine 이 html 일 때만: 올릴 HTML 한 파일(비밀 블록은 서버가 떼어 냄) */
+    html: z
+      .string()
+      .min(1)
+      .max(1024 * 1024)
+      .optional(),
   })
   .strict();
 export type CreateAppInput = z.input<typeof CreateAppInput>;

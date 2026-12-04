@@ -7,7 +7,8 @@ import { z } from "zod";
  * 서버(apps/api)가 매 요청마다 이 선언으로 권한을 확인하고, 웹·앱은 같은 선언으로 버튼을 숨깁니다.
  */
 
-export const EngineId = z.enum(["qna", "checklist", "quiz", "message"]);
+/** html: 사용자가 올린 HTML 한 파일(2단계). 나머지는 Ourkit이 만든 엔진입니다. */
+export const EngineId = z.enum(["qna", "checklist", "quiz", "message", "html"]);
 export type EngineId = z.infer<typeof EngineId>;
 
 /** 링크 참여자 권한 단계. 체크리스트에서만 고를 수 있고, 다른 엔진은 고정입니다. */
@@ -104,6 +105,13 @@ export const ENGINES: Record<EngineId, EngineManifest> = {
     collections: { messages: answersLike },
     linkLevels: null,
     defaultNicknameMode: "optional",
+  },
+  // HTML 앱의 컬렉션은 HTML이 이름을 정합니다. 연결 다리(2-3)에서 모든 이름에 같은 규칙을 적용합니다.
+  html: {
+    id: "html",
+    collections: {},
+    linkLevels: null,
+    defaultNicknameMode: "required",
   },
 };
 
@@ -232,6 +240,60 @@ export const MessageConfig = z
   .strict();
 export type MessageConfig = z.infer<typeof MessageConfig>;
 
+// ── HTML 앱 ──
+/** 비밀 정답·잠긴 내용의 키(HTML 에서 ourkit.secret.check("q1", ...) 처럼 씀) */
+export const HTML_SECRET_KEY = /^[A-Za-z0-9_-]{1,40}$/;
+const secretKey = z.string().regex(HTML_SECRET_KEY, "키는 영문·숫자·_·- 40자 이내여야 해요.");
+
+/**
+ * HTML 의 비밀 블록(<script type="application/ourkit-secrets">)에서 떼어 낸 값.
+ * apps.private_config 에 보관하고, 실행되는 HTML 에는 남기지 않습니다.
+ */
+export const HtmlSecrets = z
+  .object({
+    /** 정답(여러 개 허용). 비교할 때 공백·대소문자를 무시합니다. */
+    answers: z
+      .record(
+        secretKey,
+        z
+          .union([text(200), z.array(text(200)).min(1).max(20)])
+          .transform((v) => (Array.isArray(v) ? v : [v])),
+      )
+      .default({}),
+    /** 잠긴 내용: openAt 이 지나거나, or 에 적은 정답을 맞히면 열립니다. */
+    locked: z
+      .record(
+        secretKey,
+        z
+          .object({
+            content: text(8000),
+            openAt: z
+              .string()
+              .refine((v) => !Number.isNaN(Date.parse(v)), "날짜 형식이 아니에요.")
+              .optional(),
+            or: secretKey.optional(),
+          })
+          .strict(),
+      )
+      .default({}),
+  })
+  .strict();
+export type HtmlSecrets = z.infer<typeof HtmlSecrets>;
+
+/**
+ * HTML 앱 설정. versionId·source·usesLocalStorage 는 서버만 씁니다(PATCH 로 바꿀 수 없음).
+ * source: "user" = 사용자가 올린 HTML, "template:{id}" = 고치지 않은 기본 템플릿.
+ */
+export const HtmlConfig = z
+  .object({
+    versionId: z.string().uuid(),
+    source: z.string().regex(/^(user|template:[a-z0-9-]{1,64})$/),
+    usesLocalStorage: z.boolean(),
+    theme: AppTheme.default(DEFAULT_THEME),
+  })
+  .strict();
+export type HtmlConfig = z.infer<typeof HtmlConfig>;
+
 export const ENGINE_CONFIG: Record<
   EngineId,
   { config: z.ZodTypeAny; privateConfig: z.ZodTypeAny | null }
@@ -240,6 +302,7 @@ export const ENGINE_CONFIG: Record<
   checklist: { config: ChecklistConfig, privateConfig: null },
   quiz: { config: QuizConfig, privateConfig: QuizPrivateConfig },
   message: { config: MessageConfig, privateConfig: null },
+  html: { config: HtmlConfig, privateConfig: HtmlSecrets },
 };
 
 export const RECORD_INPUT: Record<string, { add: z.ZodTypeAny; patch: z.ZodTypeAny | null }> = {

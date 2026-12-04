@@ -1,0 +1,72 @@
+import { describe, expect, it } from "vitest";
+import { extractSecrets, usesLocalStorage, utf8Bytes } from "./html";
+
+const page = (block: string) =>
+  `<!doctype html><html><head><title>퀴즈</title></head><body><h1>안녕</h1>${block}<script>go()</script></body></html>`;
+
+describe("비밀 블록 떼어 내기", () => {
+  it("블록을 떼어 내고 정답을 배열로 맞춤", () => {
+    const r = extractSecrets(
+      page(`<script type="application/ourkit-secrets">
+        { "answers": { "q1": ["제주도", "제주"], "q2": "부산" },
+          "locked": { "letter": { "content": "사랑해", "openAt": "2027-05-01", "or": "q1" } } }
+      </script>`),
+    );
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.secrets).toEqual({
+      answers: { q1: ["제주도", "제주"], q2: ["부산"] },
+      locked: { letter: { content: "사랑해", openAt: "2027-05-01", or: "q1" } },
+    });
+    expect(r.html).not.toContain("제주");
+    expect(r.html).not.toContain("사랑해");
+    expect(r.html).not.toContain("ourkit-secrets");
+    expect(r.html).toContain("<script>go()</script>");
+  });
+
+  it("따옴표·대소문자·속성 순서가 달라도 떼어 냄", () => {
+    for (const open of [
+      "<script type='application/ourkit-secrets'>",
+      "<SCRIPT id=s TYPE=application/ourkit-secrets >",
+    ]) {
+      const r = extractSecrets(page(`${open}{"answers":{"a":"비밀"}}</script >`));
+      expect(r.ok, open).toBe(true);
+      if (r.ok) expect(r.html).not.toContain("비밀");
+    }
+  });
+
+  it("블록이 없으면 secrets=null, HTML 은 그대로", () => {
+    const html = page("");
+    expect(extractSecrets(html)).toEqual({ ok: true, html, secrets: null });
+  });
+
+  it("블록이 둘이거나, JSON 이 아니거나, 모양이 어긋나면 거절(정답이 새지 않게)", () => {
+    const b = `<script type="application/ourkit-secrets">{"answers":{"a":"x"}}</script>`;
+    expect(extractSecrets(page(b + b)).ok).toBe(false);
+    expect(
+      extractSecrets(page(`<script type="application/ourkit-secrets">{answers:}</script>`)).ok,
+    ).toBe(false);
+    // 닫는 태그가 없는 블록
+    expect(
+      extractSecrets(`<script type="application/ourkit-secrets">{"answers":{"a":"x"}}`).ok,
+    ).toBe(false);
+    // 형식에 맞지 않는 키·필드
+    expect(
+      extractSecrets(
+        page(`<script type="application/ourkit-secrets">{"answers":{"a b":"x"}}</script>`),
+      ).ok,
+    ).toBe(false);
+    expect(
+      extractSecrets(page(`<script type="application/ourkit-secrets">{"hint":"x"}</script>`)).ok,
+    ).toBe(false);
+  });
+});
+
+describe("올리기 전 검사 도우미", () => {
+  it("localStorage 사용 여부와 UTF-8 크기", () => {
+    expect(usesLocalStorage("localStorage.setItem('a','b')")).toBe(true);
+    expect(usesLocalStorage("ourkit.me.set('a', 1)")).toBe(false);
+    expect(utf8Bytes("가a")).toBe(4);
+    expect(utf8Bytes("é😀")).toBe(Buffer.byteLength("é😀"));
+  });
+});
