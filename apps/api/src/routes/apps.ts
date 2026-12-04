@@ -40,7 +40,14 @@ import {
   updateApp,
   updateLinkSettings,
 } from "../services/apps";
-import { getHtmlSource, listHtmlVersions, restoreHtmlVersion, uploadHtml } from "../services/html";
+import {
+  getHtmlSource,
+  issueRunTicket,
+  listHtmlVersions,
+  readRunTicket,
+  restoreHtmlVersion,
+  uploadHtml,
+} from "../services/html";
 import {
   addRecord,
   deleteRecord,
@@ -182,6 +189,28 @@ export function appRoutes(deps: Deps) {
     const appId = c.req.param("appId");
     await restoreHtmlVersion(c.var.db, appId, userId, c.req.param("versionId"), input, deps.now());
     return c.json(await getApp(c.var.db, appId, userId));
+  });
+
+  // ── HTML 앱 실행(2-2) ──
+  // 부모 화면이 실행 표를 받고, iframe 은 웹 서버의 /run/h/{ticket} 을 엽니다.
+  r.post("/apps/:appId/run", async (c) => {
+    const { userId } = requireUser(c);
+    return c.json(
+      await issueRunTicket(
+        c.var.db,
+        c.req.param("appId"),
+        userId,
+        config.runTicketSecret,
+        deps.now(),
+      ),
+    );
+  });
+  // 웹 서버(/run/h)가 부르는 경로. 로그인 대신 실행 표로 확인합니다.
+  r.get("/run/:ticket", async (c) => {
+    c.header("cache-control", "private, no-store");
+    return c.json(
+      await readRunTicket(c.var.db, c.req.param("ticket"), config.runTicketSecret, deps.now()),
+    );
   });
 
   // ── 편집자 ──

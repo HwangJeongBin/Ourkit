@@ -2,6 +2,7 @@ import {
   HTML_MAX_BYTES,
   HTML_VERSIONS_KEPT,
   type HtmlSecrets,
+  RUN_TICKET_TTL_MS,
   type RestoreHtmlInput,
   SPACE_HTML_MAX_BYTES,
   type UploadHtmlInput,
@@ -14,6 +15,7 @@ import type { Db, DbOrTx } from "../db/client";
 import { appHtmlVersions, appLinks, apps, users } from "../db/schema";
 import { gunzipText, gzipText } from "../lib/gzip";
 import { errors, iso } from "../lib/http";
+import { signRunTicket, verifyRunTicket } from "../lib/run-ticket";
 import { hashToken, isUuid } from "../lib/tokens";
 import { type AppAccess, type MemberPrincipal, isManager, resolveMemberAccess } from "./app-access";
 
@@ -276,3 +278,40 @@ export async function listHtmlVersions(db: Db, appId: string, userId: string) {
 }
 
 export { EMPTY_SECRETS };
+
+// ── 실행(2-2) ──────────────────────────────────────────────
+
+/** 공간 멤버에게 지금 버전의 실행 표를 줍니다. */
+export async function issueRunTicket(
+  db: Db,
+  appId: string,
+  userId: string,
+  secret: string,
+  now: Date,
+) {
+  const a = await resolveMemberAccess(db, appId, userId);
+  if (a.engine !== "html") throw errors.notFound();
+  const versionId = String(a.app.config.versionId ?? "");
+  const exp = now.getTime() + RUN_TICKET_TTL_MS;
+  const ticket = signRunTicket(secret, {
+    appId: a.appId,
+    spaceId: a.spaceId,
+    versionId,
+    viewer: { kind: "member", userId },
+    exp,
+  });
+  return { ticket, expiresAt: new Date(exp).toISOString() };
+}
+
+/**
+ * 실행 표로 HTML 을 읽습니다. 위조·만료·권한 없음은 모두 404 입니다.
+ * 표를 받은 뒤 공간을 나갔거나 앱이 지워졌으면 더는 열리지 않도록 접근 권한을 다시 확인합니다.
+ */
+export async function readRunTicket(db: Db, ticket: string, secret: string, now: Date) {
+  const claims = verifyRunTicket(secret, ticket, now);
+  if (!claims) throw errors.notFound();
+  const a = await resolveMemberAccess(db, claims.appId, claims.viewer.userId);
+  if (a.engine !== "html" || a.spaceId !== claims.spaceId) throw errors.notFound();
+  const html = await loadHtml(db, a, claims.versionId);
+  return { title: a.app.title, html };
+}

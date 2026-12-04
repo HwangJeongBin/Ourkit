@@ -10,6 +10,9 @@ import {
   CreatedInvite,
   type DevLoginInput,
   type ErrorCode,
+  HtmlSource,
+  HtmlUploadResult,
+  HtmlVersionList,
   InvitePreview,
   type JoinLinkInput,
   JoinLinkResult,
@@ -24,6 +27,8 @@ import {
   Ok,
   PARTICIPANT_HEADER,
   RecordPage,
+  type RestoreHtmlInput,
+  RunTicket,
   Space,
   SpaceList,
   SpaceMemberList,
@@ -33,6 +38,7 @@ import {
   type UpdateLinkInput,
   type UpdateMeInput,
   type UpdateSpaceInput,
+  type UploadHtmlInput,
 } from "@ourkit/schema";
 import type { ZodType, ZodTypeDef } from "zod";
 import type { FetchLike } from "./fetch-types";
@@ -251,6 +257,23 @@ export function createOurkitClient(options: OurkitClientOptions) {
       },
       /** 공간 멤버로서 앱 데이터에 접근 */
       data: (appId: string) => dataApi(`/apps/${seg(appId)}/data`),
+      /** HTML 앱(직접 만든 앱). 원문·버전은 만든 사람·편집자만 */
+      html: {
+        get: (appId: string) => request("GET", `/apps/${seg(appId)}/html`, HtmlSource),
+        upload: (appId: string, input: UploadHtmlInput) =>
+          request("PUT", `/apps/${seg(appId)}/html`, HtmlUploadResult, input),
+        versions: (appId: string) =>
+          request("GET", `/apps/${seg(appId)}/html/versions`, HtmlVersionList),
+        restore: (appId: string, versionId: string, input: RestoreHtmlInput) =>
+          request(
+            "POST",
+            `/apps/${seg(appId)}/html/versions/${seg(versionId)}/restore`,
+            AppDetail,
+            input,
+          ),
+      },
+      /** 실행 표 받기. iframe 은 웹의 /run/h/{ticket} 을 엽니다. */
+      run: (appId: string) => request("POST", `/apps/${seg(appId)}/run`, RunTicket, {}),
     },
     /** 공유 링크로 들어온 비회원(링크 참여자) */
     link(token: string, participant: ParticipantAdapter = { kind: "cookie" }) {

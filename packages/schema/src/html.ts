@@ -98,3 +98,23 @@ export const HtmlVersion = z.object({
 });
 export const HtmlVersionList = z.object({ versions: z.array(HtmlVersion) });
 export type HtmlVersionList = z.infer<typeof HtmlVersionList>;
+
+// ── 실행(2-2) ──────────────────────────────────────────────
+/** 실행 표 유효 시간. AI 앱이 location.reload() 로 다시 시작해도 되도록 이 시간 동안 여러 번 씁니다. */
+export const RUN_TICKET_TTL_MS = 10 * 60 * 1000;
+/** 실행 표 모양: base64url 내용 + "." + base64url 서명 */
+export const RUN_TICKET_PATTERN = /^[A-Za-z0-9_-]{16,1024}\.[A-Za-z0-9_-]{43}$/;
+
+/**
+ * 실행 칸 격리(iframe sandbox 와 응답 헤더 CSP 의 sandbox 에 같은 값).
+ * allow-same-origin·allow-top-navigation·allow-popups 는 넣지 않습니다.
+ */
+export const RUN_SANDBOX = "allow-scripts allow-forms allow-modals";
+
+/** 부모 화면이 받는 실행 표. iframe 은 /run/h/{ticket} 을 엽니다. */
+export const RunTicket = z.object({ ticket: z.string(), expiresAt: isoDate });
+export type RunTicket = z.infer<typeof RunTicket>;
+
+/** 실행 표로 읽는 HTML(웹 서버가 연결 코드를 끼워 넣어 내보냄) */
+export const RunPayload = z.object({ title: z.string(), html: z.string() });
+export type RunPayload = z.infer<typeof RunPayload>;
