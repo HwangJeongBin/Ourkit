@@ -31,6 +31,10 @@ export const KV_KEYS_MAX = 100;
 /** 기록 목록 한 번에 돌려주는 최대 개수 */
 export const RECORDS_PAGE_MAX = 500;
 export const NICKNAME_MAX = 20;
+/** HTML 앱의 localStorage 대체품: 사람·앱마다 저장할 수 있는 크기(바이트, JSON 기준) */
+export const LOCAL_STORAGE_MAX_BYTES = 256 * 1024;
+/** 점수판 순위를 한 번에 돌려주는 최대 수 */
+export const SCORES_TOP_MAX = 100;
 
 /** 링크 참여자 쿠키 이름. 경로를 /v1/l/{token} 으로 묶어 링크마다 따로 저장됩니다. */
 export const PARTICIPANT_COOKIE = "ok_participant";

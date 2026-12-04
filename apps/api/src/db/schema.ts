@@ -188,13 +188,18 @@ export const linkParticipants = pgTable(
   (t) => [unique("link_participants_app_seq").on(t.appId, t.seq)],
 );
 
-/** storage.get/set. owner_kind=app 은 앱 공용(owner_id ''), user/participant 는 사람마다. */
+/**
+ * storage.get/set. owner_kind=app 은 앱 공용(owner_id ''), user/participant 는 사람마다.
+ * local_user/local_participant 는 HTML 앱의 localStorage 대체품(사람마다 키 하나).
+ */
 export const appKv = pgTable(
   "app_kv",
   {
     appId: uuid("app_id").notNull(),
     spaceId: uuid("space_id").notNull(),
-    ownerKind: text("owner_kind").$type<"app" | "user" | "participant">().notNull(),
+    ownerKind: text("owner_kind")
+      .$type<"app" | "user" | "participant" | "local_user" | "local_participant">()
+      .notNull(),
     ownerId: text("owner_id").notNull(),
     key: text("key").notNull(),
     value: jsonb("value").notNull(),

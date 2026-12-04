@@ -115,6 +115,13 @@ export const RUN_SANDBOX = "allow-scripts allow-forms allow-modals";
 export const RunTicket = z.object({ ticket: z.string(), expiresAt: isoDate });
 export type RunTicket = z.infer<typeof RunTicket>;
 
-/** 실행 표로 읽는 HTML(웹 서버가 연결 코드를 끼워 넣어 내보냄) */
-export const RunPayload = z.object({ title: z.string(), html: z.string() });
+/**
+ * 실행 표로 읽는 HTML(웹 서버가 연결 코드를 끼워 넣어 내보냄).
+ * local: 표를 받은 사람 본인의 localStorage 대체품 첫 내용(설계 3.4)
+ */
+export const RunPayload = z.object({
+  title: z.string(),
+  html: z.string(),
+  local: z.record(z.string()).nullable().optional(),
+});
 export type RunPayload = z.infer<typeof RunPayload>;

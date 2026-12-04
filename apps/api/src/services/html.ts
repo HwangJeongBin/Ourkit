@@ -18,6 +18,7 @@ import { errors, iso } from "../lib/http";
 import { signRunTicket, verifyRunTicket } from "../lib/run-ticket";
 import { hashToken, isUuid } from "../lib/tokens";
 import { type AppAccess, type MemberPrincipal, isManager, resolveMemberAccess } from "./app-access";
+import { getLocal } from "./records";
 
 /**
  * HTML 앱(2단계)의 저장·버전 관리.
@@ -313,5 +314,7 @@ export async function readRunTicket(db: Db, ticket: string, secret: string, now:
   const a = await resolveMemberAccess(db, claims.appId, claims.viewer.userId);
   if (a.engine !== "html" || a.spaceId !== claims.spaceId) throw errors.notFound();
   const html = await loadHtml(db, a, claims.versionId);
-  return { title: a.app.title, html };
+  // 첫 내용은 표를 받은 사람 본인 것만 넣습니다(principal 은 표 안에 서명돼 있어 바꿀 수 없음).
+  const local = await getLocal(db, a);
+  return { title: a.app.title, html, local };
 }

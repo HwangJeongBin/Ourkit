@@ -6,7 +6,9 @@ import {
   PARTICIPANT_COOKIE,
   PARTICIPANT_HEADER,
   PutKvInput,
+  PutLocalInput,
   RestoreHtmlInput,
+  SubmitScoreInput,
   UpdateAppInput,
   UpdateLinkInput,
   UploadHtmlInput,
@@ -52,8 +54,13 @@ import {
   addRecord,
   deleteRecord,
   getKv,
+  getLocal,
+  listDataMembers,
   listRecords,
   putKv,
+  putLocal,
+  submitScore,
+  topScores,
   updateRecord,
 } from "../services/records";
 import type { AppEnv, Deps } from "../types";
@@ -131,6 +138,42 @@ function dataRoutes(deps: Deps, resolve: (c: Context<AppEnv>) => Promise<AppAcce
     await deleteRecord(c.var.db, a, name, c.req.param("recordId"), deps.now());
     changed(a, "records", name);
     return c.json({ ok: true as const });
+  });
+
+  // ── HTML 앱 연결 다리(2-3). HTML 앱이 아니면 404 ──
+  r.get("/local", async (c) => {
+    const a = await resolve(c);
+    return c.json({ items: await getLocal(c.var.db, a) });
+  });
+  r.put("/local", async (c) => {
+    const a = await resolve(c);
+    const { items } = await parseJson(c, PutLocalInput);
+    return c.json(await putLocal(c.var.db, a, items, deps.now()));
+  });
+  r.get("/members", async (c) => {
+    const a = await resolve(c);
+    return c.json(await listDataMembers(c.var.db, a));
+  });
+  r.get("/scores/:name", async (c) => {
+    const a = await resolve(c);
+    const order = c.req.query("order");
+    if (order !== undefined && order !== "asc" && order !== "desc") {
+      throw errors.badRequest("order 는 asc 또는 desc 입니다.");
+    }
+    return c.json(
+      await topScores(c.var.db, a, c.req.param("name"), {
+        n: parseLimit(c.req.query("n")),
+        lowerIsBetter: order === undefined ? undefined : order === "asc",
+      }),
+    );
+  });
+  r.post("/scores/:name", async (c) => {
+    const a = await resolve(c);
+    const input = await parseJson(c, SubmitScoreInput);
+    const name = c.req.param("name");
+    const out = await submitScore(c.var.db, a, name, input, deps.now());
+    changed(a, "records", `_scores:${name}`);
+    return c.json(out);
   });
   return r;
 }

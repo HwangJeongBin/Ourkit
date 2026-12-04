@@ -167,3 +167,36 @@ export type KvValue = z.infer<typeof KvValue>;
 
 export const PutKvInput = z.object({ value: z.unknown() }).strict();
 export type PutKvInput = z.infer<typeof PutKvInput>;
+
+// ── HTML 앱 연결 다리(2-3) ─────────────────────────────────
+/** localStorage 대체품의 저장 내용(사람마다 하나). 빈 객체를 넣으면 지웁니다. */
+export const LocalItems = z.record(z.string());
+export type LocalItems = z.infer<typeof LocalItems>;
+export const LocalValue = z.object({ items: LocalItems });
+export type LocalValue = z.infer<typeof LocalValue>;
+export const PutLocalInput = z.object({ items: LocalItems }).strict();
+export type PutLocalInput = z.infer<typeof PutLocalInput>;
+
+/** 앱을 쓰는 사람 이름(내부 id 는 HTML 에 넘기지 않음) */
+export const DataMember = z.object({ name: z.string(), isMe: z.boolean() });
+export const DataMemberList = z.object({ members: z.array(DataMember) });
+export type DataMemberList = z.infer<typeof DataMemberList>;
+
+export const SubmitScoreInput = z
+  .object({
+    score: z.number().finite().min(-1e12).max(1e12),
+    lowerIsBetter: z.boolean().default(false),
+  })
+  .strict();
+export type SubmitScoreInput = z.input<typeof SubmitScoreInput>;
+/** best: 남아 있는 내 최고 점수, improved: 이번 점수로 바뀌었는지 */
+export const ScoreSubmitResult = z.object({ best: z.number(), improved: z.boolean() });
+export type ScoreSubmitResult = z.infer<typeof ScoreSubmitResult>;
+export const ScoreEntry = z.object({
+  rank: z.number().int(),
+  name: z.string(),
+  score: z.number(),
+  isMe: z.boolean(),
+});
+export const ScoreBoard = z.object({ scores: z.array(ScoreEntry) });
+export type ScoreBoard = z.infer<typeof ScoreBoard>;

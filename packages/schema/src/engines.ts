@@ -106,7 +106,7 @@ export const ENGINES: Record<EngineId, EngineManifest> = {
     linkLevels: null,
     defaultNicknameMode: "optional",
   },
-  // HTML 앱의 컬렉션은 HTML이 이름을 정합니다. 연결 다리(2-3)에서 모든 이름에 같은 규칙을 적용합니다.
+  // HTML 앱의 컬렉션은 HTML이 이름을 정하고, 모든 이름에 HTML_COLLECTION 규칙을 씁니다.
   html: {
     id: "html",
     collections: {},
@@ -114,6 +114,19 @@ export const ENGINES: Record<EngineId, EngineManifest> = {
     defaultNicknameMode: "required",
   },
 };
+
+/**
+ * HTML 앱의 모든 컬렉션에 같은 규칙(설계 5장): 멤버는 모두 읽고 추가, 내가 쓴 것만 고치고 지움.
+ * 링크 참여자는 공개 범위만큼 읽고 추가, 내가 쓴 것만.
+ */
+export const HTML_COLLECTION: CollectionManifest = answersLike;
+/**
+ * HTML 이 고르는 컬렉션·점수판 이름. 글자나 숫자로 시작해야 합니다.
+ * _ 로 시작하는 이름은 Ourkit 이 씁니다(점수판은 _scores:{이름} 컬렉션).
+ */
+export const HTML_NAME_PATTERN = /^[\p{L}\p{N}][\p{L}\p{N}_-]{0,39}$/u;
+/** HTML 앱 기록 입력: JSON 객체면 무엇이든(크기는 RECORD_MAX_BYTES). 고칠 때는 받은 키만 덮어씀. */
+export const HTML_RECORD_INPUT = z.record(z.unknown());
 
 /** 링크 참여자가 쓰기를 하려면 닉네임이 꼭 있어야 하는지 */
 export function linkWriteNeedsNickname(

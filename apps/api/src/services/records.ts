@@ -4,17 +4,23 @@ import {
   type CollectionAccess,
   type CollectionManifest,
   ENGINES,
+  HTML_COLLECTION,
+  HTML_NAME_PATTERN,
+  HTML_RECORD_INPUT,
   KV_KEYS_MAX,
   KV_VALUE_MAX_BYTES,
   type KvScope,
+  LOCAL_STORAGE_MAX_BYTES,
+  LocalItems,
   QuizPrivateConfig,
   RECORDS_PAGE_MAX,
   RECORD_INPUT,
   RECORD_MAX_BYTES,
+  SCORES_TOP_MAX,
   gradeQuiz,
   linkWriteNeedsNickname,
 } from "@ourkit/schema";
-import { type SQL, and, asc, count, eq, gt, isNull, or, sql } from "drizzle-orm";
+import { type SQL, and, asc, count, desc, eq, gt, isNull, or, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client";
 import { appKv, appRecords, apps, linkParticipants, spaceMembers, users } from "../db/schema";
 import { errors, iso, jsonBytes } from "../lib/http";
@@ -42,10 +48,23 @@ function policyOf(
   a: AppAccess,
   collection: string,
 ): { m: CollectionManifest; acc: CollectionAccess } {
-  const m = ENGINES[a.engine].collections[collection];
-  if (!m) throw errors.notFound();
+  const m = manifestOf(a.engine, collection);
   const acc = a.principal.kind === "member" ? m.member : m.link(linkLevelOf(a.link));
   return { m, acc };
+}
+
+/**
+ * 컬렉션 규칙. HTML 앱은 이름을 HTML 이 정하므로 형식만 맞으면 모두 같은 규칙입니다.
+ * _ 로 시작하는 예약 이름(점수판 등)은 이 경로로 열 수 없습니다(전용 함수만 씀).
+ */
+function manifestOf(engine: AppAccess["engine"], collection: string): CollectionManifest {
+  if (engine === "html") {
+    if (!HTML_NAME_PATTERN.test(collection)) throw errors.notFound();
+    return HTML_COLLECTION;
+  }
+  const m = ENGINES[engine].collections[collection];
+  if (!m) throw errors.notFound();
+  return m;
 }
 
 function isOwn(a: AppAccess, r: Pick<RecordRow, "authorUserId" | "authorParticipantId">) {
@@ -64,9 +83,7 @@ function readsAll(a: AppAccess, acc: CollectionAccess) {
 /** 읽기 범위를 SQL 조건으로. 남의 것을 못 읽으면 내 기록만. */
 function readScope(a: AppAccess, acc: CollectionAccess): SQL | undefined {
   if (readsAll(a, acc)) return undefined;
-  return a.principal.kind === "member"
-    ? eq(appRecords.authorUserId, a.principal.userId)
-    : eq(appRecords.authorParticipantId, a.principal.participantId);
+  return ownCond(a);
 }
 
 function allowed(reach: "none" | "own" | "any", own: boolean) {
@@ -150,7 +167,10 @@ function parseInput(
   kind: "add" | "patch",
   body: unknown,
 ): Data {
-  const spec = RECORD_INPUT[`${engine}/${collection}`];
+  const spec =
+    engine === "html"
+      ? { add: HTML_RECORD_INPUT, patch: HTML_RECORD_INPUT }
+      : RECORD_INPUT[`${engine}/${collection}`];
   const schema = spec?.[kind];
   if (!schema) throw errors.forbidden("이 기록은 고칠 수 없습니다.");
   const r = schema.safeParse(body);
@@ -322,6 +342,42 @@ async function actorNameOf(db: DbOrTx, a: AppAccess) {
 
 // ── 쓰기 ────────────────────────────────────────────────
 
+async function lockApp(tx: DbOrTx, a: AppAccess) {
+  await tx
+    .select({ id: apps.id })
+    .from(apps)
+    .where(and(eq(apps.id, a.appId), eq(apps.spaceId, a.spaceId)))
+    .for("update");
+}
+
+async function checkRecordQuota(tx: DbOrTx, a: AppAccess) {
+  const [{ n } = { n: 0 }] = await tx
+    .select({ n: count() })
+    .from(appRecords)
+    .where(
+      and(
+        eq(appRecords.appId, a.appId),
+        eq(appRecords.spaceId, a.spaceId),
+        isNull(appRecords.deletedAt),
+      ),
+    );
+  if (n >= APP_RECORDS_MAX)
+    throw errors.quota(`앱 하나에는 기록을 ${APP_RECORDS_MAX}개까지 남길 수 있습니다.`);
+}
+
+function authorOf(a: AppAccess) {
+  return a.principal.kind === "member"
+    ? { authorUserId: a.principal.userId, authorParticipantId: null }
+    : { authorUserId: null, authorParticipantId: a.principal.participantId };
+}
+
+/** 내가 쓴 기록만 고르는 조건 */
+function ownCond(a: AppAccess) {
+  return a.principal.kind === "member"
+    ? eq(appRecords.authorUserId, a.principal.userId)
+    : eq(appRecords.authorParticipantId, a.principal.participantId);
+}
+
 export async function addRecord(
   db: Db,
   a: AppAccess,
@@ -336,29 +392,9 @@ export async function addRecord(
 
   return db.transaction(async (tx) => {
     // 앱 행을 잠가 개수 제한과 1인 1회를 동시 요청에서도 지킵니다.
-    await tx
-      .select({ id: apps.id })
-      .from(apps)
-      .where(and(eq(apps.id, a.appId), eq(apps.spaceId, a.spaceId)))
-      .for("update");
-
-    const [{ n } = { n: 0 }] = await tx
-      .select({ n: count() })
-      .from(appRecords)
-      .where(
-        and(
-          eq(appRecords.appId, a.appId),
-          eq(appRecords.spaceId, a.spaceId),
-          isNull(appRecords.deletedAt),
-        ),
-      );
-    if (n >= APP_RECORDS_MAX)
-      throw errors.quota(`앱 하나에는 기록을 ${APP_RECORDS_MAX}개까지 남길 수 있습니다.`);
-
-    const author =
-      a.principal.kind === "member"
-        ? { authorUserId: a.principal.userId, authorParticipantId: null }
-        : { authorUserId: null, authorParticipantId: a.principal.participantId };
+    await lockApp(tx, a);
+    await checkRecordQuota(tx, a);
+    const author = authorOf(a);
 
     if (m.onePerAuthor) {
       const [dup] = await tx
@@ -370,9 +406,7 @@ export async function addRecord(
             eq(appRecords.spaceId, a.spaceId),
             eq(appRecords.collection, collection),
             isNull(appRecords.deletedAt),
-            author.authorUserId
-              ? eq(appRecords.authorUserId, author.authorUserId)
-              : eq(appRecords.authorParticipantId, author.authorParticipantId as string),
+            ownCond(a),
           ),
         )
         .limit(1);
@@ -419,7 +453,7 @@ export async function seedRecords(
   const values: (typeof appRecords.$inferInsert)[] = [];
   const ctx = { a, now, actorName: () => actorNameOf(tx, a) };
   for (const [collection, list] of Object.entries(seed)) {
-    const m = ENGINES[a.engine].collections[collection];
+    const m = a.engine === "html" ? null : ENGINES[a.engine].collections[collection];
     if (!m || m.onePerAuthor)
       throw errors.badRequest(`${collection} 에는 처음 기록을 넣을 수 없습니다.`);
     const hook = HOOKS[`${a.engine}/${collection}`]?.add;
@@ -591,4 +625,198 @@ export async function putKv(
       });
     return { key, value };
   });
+}
+
+// ── HTML 앱 연결 다리(2-3) ───────────────────────────────
+// 아래는 HTML 앱에서만 열립니다. 다른 엔진이면 404 입니다.
+
+function requireHtml(a: AppAccess) {
+  if (a.engine !== "html") throw errors.notFound();
+}
+
+/**
+ * localStorage 대체품의 저장 위치(설계 3.4). 사람마다 하나이고 본인만 읽고 씁니다.
+ * app_kv 의 owner_kind 를 따로 두어 me 범위 키·개수 제한과 섞이지 않습니다.
+ */
+const LOCAL_KEY = "storage";
+function localWhere(a: AppAccess) {
+  const o =
+    a.principal.kind === "member"
+      ? { ownerKind: "local_user" as const, ownerId: a.principal.userId }
+      : { ownerKind: "local_participant" as const, ownerId: a.principal.participantId };
+  return {
+    o,
+    where: and(
+      eq(appKv.appId, a.appId),
+      eq(appKv.spaceId, a.spaceId),
+      eq(appKv.ownerKind, o.ownerKind),
+      eq(appKv.ownerId, o.ownerId),
+      eq(appKv.key, LOCAL_KEY),
+    ),
+  };
+}
+
+export async function getLocal(db: DbOrTx, a: AppAccess): Promise<LocalItems> {
+  requireHtml(a);
+  const [row] = await db
+    .select({ value: appKv.value })
+    .from(appKv)
+    .where(localWhere(a).where)
+    .limit(1);
+  const parsed = LocalItems.safeParse(row?.value ?? {});
+  return parsed.success ? parsed.data : {};
+}
+
+/** 통째로 바꿉니다(브라우저가 0.5초씩 모아 보냄). 빈 객체면 지웁니다. */
+export async function putLocal(db: Db, a: AppAccess, items: LocalItems, now: Date) {
+  requireHtml(a);
+  if (a.principal.kind === "participant") checkParticipantCanWrite(a);
+  const { o, where } = localWhere(a);
+  if (Object.keys(items).length === 0) {
+    await db.delete(appKv).where(where);
+    return { items: {} };
+  }
+  if (jsonBytes(items) > LOCAL_STORAGE_MAX_BYTES) throw errors.tooLarge();
+  const value = sql`${JSON.stringify(items)}::jsonb`;
+  await db
+    .insert(appKv)
+    .values({ appId: a.appId, spaceId: a.spaceId, ...o, key: LOCAL_KEY, value, updatedAt: now })
+    .onConflictDoUpdate({
+      target: [appKv.appId, appKv.ownerKind, appKv.ownerId, appKv.key],
+      set: { value, updatedAt: now },
+    });
+  return { items };
+}
+
+/** 앱을 쓰는 사람들의 이름. 멤버는 지금 공간 멤버, 링크 참여자는 자기만 봅니다. 내부 id 는 주지 않습니다. */
+export async function listDataMembers(db: Db, a: AppAccess) {
+  requireHtml(a);
+  if (a.principal.kind === "participant") {
+    return { members: [{ name: participantName(a.principal), isMe: true }] };
+  }
+  const me = a.principal.userId;
+  const rows = await db
+    .select({ userId: spaceMembers.userId, name: users.displayName })
+    .from(spaceMembers)
+    .innerJoin(users, eq(users.id, spaceMembers.userId))
+    .where(and(eq(spaceMembers.spaceId, a.spaceId), isNull(spaceMembers.leftAt)))
+    .orderBy(asc(spaceMembers.joinedAt), asc(spaceMembers.userId));
+  return { members: rows.map((r) => ({ name: r.name, isMe: r.userId === me })) };
+}
+
+/** 점수판은 예약 컬렉션 _scores:{이름} 에 사람마다 기록 하나(최고 점수)로 남깁니다. */
+function scoreCollection(a: AppAccess, board: string) {
+  requireHtml(a);
+  if (!HTML_NAME_PATTERN.test(board)) throw errors.notFound();
+  return `_scores:${board}`;
+}
+
+function scoreAccess(a: AppAccess) {
+  return a.principal.kind === "member"
+    ? HTML_COLLECTION.member
+    : HTML_COLLECTION.link(linkLevelOf(a.link));
+}
+
+/** 점수 제출. 이전 최고 점수보다 좋을 때만 바꿉니다(lowerIsBetter 면 낮을수록 좋음). */
+export async function submitScore(
+  db: Db,
+  a: AppAccess,
+  board: string,
+  input: { score: number; lowerIsBetter: boolean },
+  now: Date,
+) {
+  const collection = scoreCollection(a, board);
+  if (!scoreAccess(a).add) throw errors.forbidden("점수를 남길 수 없습니다.");
+  checkParticipantCanWrite(a);
+  const data = { score: input.score, lowerIsBetter: input.lowerIsBetter };
+  return db.transaction(async (tx) => {
+    await lockApp(tx, a);
+    const [mine] = await tx
+      .select({ id: appRecords.id, data: appRecords.data })
+      .from(appRecords)
+      .where(
+        and(
+          eq(appRecords.appId, a.appId),
+          eq(appRecords.spaceId, a.spaceId),
+          eq(appRecords.collection, collection),
+          isNull(appRecords.deletedAt),
+          ownCond(a),
+        ),
+      )
+      .limit(1);
+    if (mine) {
+      const cur = Number(mine.data.score);
+      const better =
+        !Number.isFinite(cur) || (input.lowerIsBetter ? input.score < cur : input.score > cur);
+      if (!better) return { best: cur, improved: false };
+      await tx
+        .update(appRecords)
+        .set({ data, updatedAt: now })
+        .where(
+          and(
+            eq(appRecords.id, mine.id),
+            eq(appRecords.appId, a.appId),
+            eq(appRecords.spaceId, a.spaceId),
+          ),
+        );
+      return { best: input.score, improved: true };
+    }
+    await checkRecordQuota(tx, a);
+    await tx.insert(appRecords).values({
+      appId: a.appId,
+      spaceId: a.spaceId,
+      collection,
+      ...authorOf(a),
+      data,
+      createdAt: now,
+      updatedAt: now,
+    });
+    return { best: input.score, improved: true };
+  });
+}
+
+/**
+ * 순위. 같은 점수는 같은 등수(1, 2, 2, 4)이고, 먼저 낸 사람이 위에 보입니다.
+ * lowerIsBetter 를 주지 않으면 가장 최근에 낸 점수의 방향을 따릅니다.
+ */
+export async function topScores(
+  db: Db,
+  a: AppAccess,
+  board: string,
+  q: { n?: number; lowerIsBetter?: boolean },
+) {
+  const collection = scoreCollection(a, board);
+  const n = Math.min(Math.max(q.n ?? 10, 1), SCORES_TOP_MAX);
+  const where = and(
+    eq(appRecords.appId, a.appId),
+    eq(appRecords.spaceId, a.spaceId),
+    eq(appRecords.collection, collection),
+    isNull(appRecords.deletedAt),
+    readScope(a, scoreAccess(a)),
+  );
+  let lower = q.lowerIsBetter;
+  if (lower === undefined) {
+    const [last] = await db
+      .select({ data: appRecords.data })
+      .from(appRecords)
+      .where(where)
+      .orderBy(desc(appRecords.updatedAt))
+      .limit(1);
+    lower = last?.data.lowerIsBetter === true;
+  }
+  const score = sql`(${appRecords.data}->>'score')::float8`;
+  const rows = await selectWithAuthors(db)
+    .where(where)
+    .orderBy(lower ? asc(score) : desc(score), asc(appRecords.updatedAt), asc(appRecords.id))
+    .limit(n);
+  let rank = 0;
+  let prev: number | null = null;
+  const scores = rows.map((j, i) => {
+    const s = Number(j.rec.data.score);
+    if (s !== prev) rank = i + 1;
+    prev = s;
+    const d = toDto(a, j);
+    return { rank, name: d.author.name, score: s, isMe: d.mine };
+  });
+  return { scores };
 }
