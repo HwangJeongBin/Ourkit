@@ -60,6 +60,7 @@ export function QnaEditor(props: EditorProps<QnaDraft>) {
                 aria-label={`질문 ${i + 1}`}
                 className="min-h-11 py-2.5"
                 rows={1}
+                autoGrow
                 value={q.text}
                 maxLength={200}
                 onChange={(e) =>

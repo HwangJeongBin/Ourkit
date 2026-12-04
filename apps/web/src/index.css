@@ -10,6 +10,9 @@
   body {
     @apply bg-bg font-sans text-ink antialiased;
     min-height: 100dvh;
+    /* 한국어는 어절 단위로 줄바꿈("있어/요"처럼 끊기지 않게), 긴 영문·주소는 넘치지 않게 */
+    word-break: keep-all;
+    overflow-wrap: break-word;
   }
   h1,
   h2,

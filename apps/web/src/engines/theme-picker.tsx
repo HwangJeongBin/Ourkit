@@ -67,7 +67,8 @@ export function ThemePicker(props: { value: AppTheme; onChange: (v: AppTheme) =>
       </div>
       <div>
         <p className="mb-1.5 text-sm font-semibold">강조색</p>
-        <div className="flex flex-wrap gap-2.5">
+        {/* 8개가 한 줄에 들어가도록 폭에 맞춰 원 크기를 줄임(작은 휴대폰에서 1개만 넘어가던 문제) */}
+        <div className="grid max-w-sm grid-cols-8 gap-2">
           {ACCENTS.map((a) => (
             <button
               key={a.id}
@@ -75,10 +76,10 @@ export function ThemePicker(props: { value: AppTheme; onChange: (v: AppTheme) =>
               aria-label={a.name}
               aria-pressed={v.accent === a.id}
               onClick={() => props.onChange({ ...v, accent: a.id })}
-              className="flex h-10 w-10 items-center justify-center rounded-full text-white ring-offset-2 ring-offset-bg"
+              className="flex aspect-square w-full items-center justify-center rounded-full text-white"
               style={{ background: `rgb(${a.rgb})` }}
             >
-              {v.accent === a.id && <Check size={20} weight="bold" />}
+              {v.accent === a.id && <Check size={18} weight="bold" />}
             </button>
           ))}
         </div>

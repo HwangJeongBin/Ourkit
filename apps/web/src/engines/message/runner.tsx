@@ -225,7 +225,7 @@ function MessageCard(props: {
             type="button"
             aria-label="메시지 고치기"
             onClick={() => setEditing(true)}
-            className="inline-flex h-8 w-8 items-center justify-center rounded opacity-70 hover:bg-black/5"
+            className="-my-1 inline-flex h-10 w-10 items-center justify-center rounded opacity-70 hover:bg-black/5"
           >
             <PencilSimple size={16} />
           </button>
@@ -236,7 +236,7 @@ function MessageCard(props: {
               <button
                 type="button"
                 aria-label="메시지 지우기"
-                className="inline-flex h-8 w-8 items-center justify-center rounded opacity-70 hover:bg-black/5"
+                className="-my-1 inline-flex h-10 w-10 items-center justify-center rounded opacity-70 hover:bg-black/5"
               >
                 <Trash size={16} />
               </button>

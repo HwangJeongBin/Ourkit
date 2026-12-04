@@ -88,6 +88,7 @@ export function QuizEditor(props: EditorProps<QuizDraft>) {
                   aria-label={`문제 ${i + 1}`}
                   className="min-h-11 py-2.5"
                   rows={1}
+                  autoGrow
                   value={q.text}
                   maxLength={200}
                   onChange={(e) => apply(setQuestion(edit, i, { ...q, text: e.target.value }))}
@@ -166,7 +167,7 @@ export function QuizEditor(props: EditorProps<QuizDraft>) {
                   <button
                     type="button"
                     onClick={() => apply(addChoice(edit, i))}
-                    className="flex h-9 items-center gap-1 rounded px-2 text-sm font-semibold text-muted hover:bg-ink/5"
+                    className="flex h-10 items-center gap-1 rounded px-2 text-sm font-semibold text-muted hover:bg-ink/5"
                   >
                     <Plus size={16} /> 선택지 추가
                   </button>
