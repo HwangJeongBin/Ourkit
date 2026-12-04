@@ -182,7 +182,9 @@ var ourkit = Object.freeze({
   }),
   shared: Object.freeze({ get: function (k) { return call("shared.get", [String(k)]); } }),
   collection: collection,
-  scores: scores
+  scores: scores,
+  secret: Object.freeze({ check: function (k, answer) { return call("secret.check", [String(k), String(answer)]); } }),
+  locked: Object.freeze({ open: function (k) { return call("locked.open", [String(k)]); } })
 });
 try { Object.defineProperty(window, "ourkit", { value: ourkit, enumerable: true }); } catch (e) {}
 

@@ -192,6 +192,14 @@ describe("연결 코드 동작(window.ourkit·localStorage)", () => {
       code: "too_large",
       message: "커요",
     });
+    // 비밀은 부모에게 묻기만(키·답을 문자열로)
+    void (b.win.ourkit as { secret: { check: (k: string, a: unknown) => unknown } }).secret.check(
+      "q1",
+      42,
+    );
+    expect(b.sent.at(-1)).toMatchObject({ method: "secret.check", args: ["q1", "42"] });
+    void (b.win.ourkit as { locked: { open: (k: string) => unknown } }).locked.open("letter");
+    expect(b.sent.at(-1)).toMatchObject({ method: "locked.open", args: ["letter"] });
     // JSON 으로 못 바꾸는 값은 보내지 않고 거절
     const cyc: Record<string, unknown> = {};
     cyc.self = cyc;

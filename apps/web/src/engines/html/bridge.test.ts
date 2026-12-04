@@ -70,6 +70,15 @@ function fakeApi() {
         submit: log(`submit:${name}`, { best: 3, improved: true }),
         top: log(`top:${name}`, { scores: [{ rank: 1, name: "하니", score: 3, isMe: true }] }),
       }),
+      secret: (key: string) => ({ check: log(`check:${key}`, { correct: true }) }),
+      locked: (key: string) => ({
+        open: log(
+          `open:${key}`,
+          key === "letter"
+            ? { open: true, content: "편지" }
+            : { open: false, until: null, needs: "q1" },
+        ),
+      }),
     },
   } as unknown as BridgeApi;
   return { api, calls };
@@ -120,6 +129,10 @@ describe("HTML 앱 연결 다리(부모 쪽)", () => {
       ["scores.top", ["s", 1000, null]],
       ["local.set", [{ a: 1 }]],
       ["me.get", []],
+      ["secret.check", ["q 1", "답"]],
+      ["secret.check", ["q1", 3]],
+      ["secret.check", ["q1", "x".repeat(501)]],
+      ["locked.open", ["../x"]],
     ] as [string, unknown[]][]) {
       const r = await h(m, args);
       expect(r.ok, m).toBe(false);
@@ -157,7 +170,8 @@ describe("HTML 앱 연결 다리(부모 쪽)", () => {
     const { api } = fakeApi();
     api.data.collection = () =>
       ({
-        add: () => Promise.reject(new OurkitApiError(413, "payload_too_large", "기록이 너무 커요.")),
+        add: () =>
+          Promise.reject(new OurkitApiError(413, "payload_too_large", "기록이 너무 커요.")),
         list: () => Promise.reject(new TypeError("secret detail")),
       }) as unknown as ReturnType<BridgeApi["data"]["collection"]>;
     const h = createBridge(api, { title: "t" });
@@ -191,6 +205,28 @@ describe("HTML 앱 연결 다리(부모 쪽)", () => {
       { ok: true, value: true },
       { ok: true, value: true },
       { ok: true, value: true },
+    ]);
+  });
+
+  it("비밀: 정답 확인은 맞았는지만, 잠긴 내용은 열렸으면 content, 아니면 비어 있는 조건은 빼고", async () => {
+    const { api, calls } = fakeApi();
+    const h = createBridge(api, { title: "t" });
+    expect(await h("secret.check", ["q1", "제주도"])).toEqual({
+      ok: true,
+      value: { correct: true },
+    });
+    expect(await h("locked.open", ["letter"])).toEqual({
+      ok: true,
+      value: { open: true, content: "편지" },
+    });
+    expect(await h("locked.open", ["hint"])).toEqual({
+      ok: true,
+      value: { open: false, needs: "q1" },
+    });
+    expect(calls).toEqual([
+      { fn: "check:q1", args: ["제주도"] },
+      { fn: "open:letter", args: [] },
+      { fn: "open:hint", args: [] },
     ]);
   });
 });

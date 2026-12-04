@@ -1,6 +1,6 @@
 import type { OurkitClient } from "@ourkit/client";
 import { OurkitApiError } from "@ourkit/client";
-import { type AppRecord, LocalItems } from "@ourkit/schema";
+import { type AppRecord, HTML_SECRET_KEY, LocalItems } from "@ourkit/schema";
 import { z } from "zod";
 
 /**
@@ -30,6 +30,7 @@ const name = z.string().min(1).max(40);
 const key = z.string().min(1).max(100);
 const obj = z.record(z.unknown());
 const id = z.string().min(1).max(64);
+const secretKey = z.string().regex(HTML_SECRET_KEY);
 
 const ARGS = {
   ready: z.tuple([]),
@@ -44,6 +45,8 @@ const ARGS = {
   "scores.submit": z.tuple([name, z.number().finite(), z.boolean()]),
   "scores.top": z.tuple([name, z.number().int().min(1).max(100), z.boolean().nullable()]),
   "local.set": z.tuple([LocalItems]),
+  "secret.check": z.tuple([secretKey, z.string().max(500)]),
+  "locked.open": z.tuple([secretKey]),
 } as const;
 
 type Method = keyof typeof ARGS;
@@ -150,6 +153,19 @@ export function createBridge(api: BridgeApi, app: { title: string }) {
       case "local.set": {
         const [items] = ARGS["local.set"].parse(args);
         return saveLocal(items);
+      }
+      case "secret.check": {
+        const [k, answer] = ARGS["secret.check"].parse(args);
+        return api.html.secret(k).check(answer);
+      }
+      case "locked.open": {
+        const [k] = ARGS["locked.open"].parse(args);
+        const r = await api.html.locked(k).open();
+        if (r.open) return { open: true, content: r.content };
+        const out: { open: false; until?: string; needs?: string } = { open: false };
+        if (r.until) out.until = r.until;
+        if (r.needs) out.needs = r.needs;
+        return out;
       }
     }
   }
