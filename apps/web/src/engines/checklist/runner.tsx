@@ -229,9 +229,7 @@ function ItemRow(props: {
           {done && <Check size={16} weight="bold" />}
         </span>
         <span className="min-w-0 py-1.5">
-          <span
-            className={cn("block break-words text-[15px]", done && "text-muted line-through")}
-          >
+          <span className={cn("block break-words text-[15px]", done && "text-muted line-through")}>
             {item.text}
           </span>
           {item.done && item.checkedBy && (
