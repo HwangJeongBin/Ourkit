@@ -13,6 +13,8 @@ MIT·Apache-2.0·OFL은 저작권 고지를 함께 배포해야 하므로, 앱 �
 | Phosphor Icons (@phosphor-icons/react) | 2.1.7 | MIT, © 2020 Phosphor Icons | https://github.com/phosphor-icons/react | 아이콘 |
 | Fluent Emoji Flat (@iconify-json/fluent-emoji-flat) | 1.2.6 | MIT, © Microsoft Corporation | https://github.com/microsoft/fluentui-emoji · https://github.com/iconify/icon-sets | 공유 미리보기(OG) 이미지의 이모지 그림(`apps/web/public/og/*.png`, 빌드 전에 미리 그림) |
 
+| Kakao SDK for JavaScript | 2.8.5 | Apache-2.0, © 2017 Kakao Corp. | https://developers.kakao.com/docs/latest/ko/javascript/download · `https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js` | 카카오톡 공유 버튼. 번들에 넣지 않고 공유 화면에서 카카오 CDN으로 불러옴(SRI 해시 고정). 이용은 카카오 개발자 이용약관을 따름 |
+
 - OFL 글꼴은 글꼴 파일만 따로 판매하는 것 외에는 상업적 이용·번들 배포가 가능합니다. 글꼴 이름을 바꾸거나 고치지 않았습니다.
 - 화면의 이모지는 이미지 파일을 넣지 않고 기기(OS)의 이모지 글꼴로 그립니다. 배포하는 이미지(OG)에는 기기 글꼴 대신 Fluent Emoji Flat을 씁니다. OG 이미지의 "Ourkit" 글자는 Jua입니다. Open Peeps·DiceBear는 아직 쓰지 않았고, 도입할 때 이 표에 추가합니다.
 

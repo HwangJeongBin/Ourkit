@@ -17,6 +17,7 @@ import { Link, navigate } from "../router";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Confirm } from "../ui/confirm";
+import { KakaoShareButton } from "../ui/kakao-share-button";
 import { ErrorNote, Loading, Page, TopBar } from "../ui/page";
 import { useToast } from "../ui/toast";
 
@@ -134,7 +135,8 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
               {inviteUrl}
             </p>
             <p className="mt-0.5 text-xs text-muted">7일 동안 쓸 수 있어요.</p>
-            <div className="mt-3 grid grid-cols-2 gap-2">
+            <KakaoShareButton url={inviteUrl} className="mt-3" />
+            <div className="mt-2 grid grid-cols-2 gap-2">
               <Button
                 variant="secondary"
                 onClick={async () => {

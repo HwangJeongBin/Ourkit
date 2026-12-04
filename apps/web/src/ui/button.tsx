@@ -13,6 +13,8 @@ const buttonVariants = cva(
         secondary: "border border-line bg-surface text-ink hover:bg-bg",
         ghost: "text-ink hover:bg-ink/5",
         danger: "bg-red-600 text-white hover:bg-red-600/90",
+        // 카카오 디자인 가이드의 카카오톡 버튼 색(노란 바탕 + 검은 85% 글자)
+        kakao: "bg-[#FEE500] text-black/85 hover:bg-[#FEE500]/90",
       },
       size: {
         default: "h-11 px-4 text-[15px]",

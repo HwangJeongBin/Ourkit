@@ -19,6 +19,7 @@ import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Choice } from "../ui/choice";
 import { Confirm } from "../ui/confirm";
+import { KakaoShareButton } from "../ui/kakao-share-button";
 import { ErrorNote, Loading, Page, TopBar } from "../ui/page";
 import { Switch } from "../ui/switch";
 import { useToast } from "../ui/toast";
@@ -155,6 +156,7 @@ export function ShareScreen(props: { appId: string }) {
             >
               {link.url}
             </p>
+            <KakaoShareButton url={link.url} className="mt-2" />
             <div className="mt-2 grid grid-cols-2 gap-2">
               <Button variant="secondary" onClick={copy}>
                 <Copy size={18} /> 복사
