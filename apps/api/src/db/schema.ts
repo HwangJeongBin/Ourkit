@@ -3,6 +3,7 @@ import { sql } from "drizzle-orm";
 import {
   boolean,
   check,
+  customType,
   foreignKey,
   index,
   integer,
@@ -237,5 +238,44 @@ export const appRecords = pgTable(
       sql`num_nonnulls(${t.authorUserId}, ${t.authorParticipantId}) <= 1`,
     ),
     index("app_records_list_idx").on(t.appId, t.collection, t.updatedAt, t.id),
+  ],
+);
+
+/** bytea ↔ Uint8Array (Node·Workers 공용) */
+const bytea = customType<{ data: Uint8Array; driverData: Uint8Array }>({
+  dataType: () => "bytea",
+  toDriver: (v) => Buffer.from(v.buffer, v.byteOffset, v.byteLength),
+  fromDriver: (v) => new Uint8Array(v),
+});
+
+/**
+ * 사용자가 올린 HTML(2단계). 비밀 블록을 떼어 낸 HTML 을 gzip 으로 저장합니다.
+ * 앱마다 최근 HTML_VERSIONS_KEPT 개만 남기고, (app_id, space_id) 로 다른 공간의 앱을 가리킬 수 없게 합니다.
+ */
+export const appHtmlVersions = pgTable(
+  "app_html_versions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    appId: uuid("app_id").notNull(),
+    spaceId: uuid("space_id").notNull(),
+    html: bytea("html").notNull(),
+    /** 압축 전 UTF-8 바이트 수 */
+    size: integer("size").notNull(),
+    /** 저장된(압축한) 바이트 수. 공간 총량 계산에 씁니다. */
+    storedSize: integer("stored_size").notNull(),
+    sha256: text("sha256").notNull(),
+    /** 이 버전을 올릴 때 떼어 낸 비밀(없었으면 null). 되돌릴 때 함께 되돌립니다. */
+    secrets: jsonb("secrets").$type<Record<string, unknown>>(),
+    createdBy: uuid("created_by").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    foreignKey({
+      name: "app_html_versions_app_space_fk",
+      columns: [t.appId, t.spaceId],
+      foreignColumns: [apps.id, apps.spaceId],
+    }).onDelete("cascade"),
+    index("app_html_versions_app_idx").on(t.appId, t.createdAt),
+    index("app_html_versions_space_idx").on(t.spaceId),
   ],
 );

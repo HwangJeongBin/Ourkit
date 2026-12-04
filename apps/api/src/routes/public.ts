@@ -15,6 +15,7 @@ const DEFAULT_DESCRIPTION: Record<EngineId, string> = {
   checklist: "함께 체크해요.",
   quiz: "나를 얼마나 알까? 퀴즈를 풀어 보세요.",
   message: "마음을 담아 한마디 남겨 주세요.",
+  html: "함께 쓰는 우리만의 앱이에요.",
 };
 
 /** 로그인 없이 읽는 공개 정보: 템플릿 목록과 공유 링크 미리보기(OG). */

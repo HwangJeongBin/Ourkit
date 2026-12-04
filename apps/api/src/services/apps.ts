@@ -16,7 +16,7 @@ import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config";
 import type { Db, DbOrTx } from "../db/client";
-import { appEditors, appLinks, apps, spaceMembers, users } from "../db/schema";
+import { appEditors, appHtmlVersions, appLinks, apps, spaceMembers, users } from "../db/schema";
 import { errors, iso, jsonBytes } from "../lib/http";
 import { isUuid, randomToken } from "../lib/tokens";
 import {
@@ -25,6 +25,7 @@ import {
   type MemberPrincipal,
   resolveMemberAccess,
 } from "./app-access";
+import { EMPTY_SECRETS, insertHtmlVersion, prepareHtml } from "./html";
 import { seedRecords } from "./records";
 import { requireMembership } from "./spaces";
 
@@ -148,7 +149,27 @@ export async function createApp(
   if (input.templateId !== undefined && findTemplate(input.templateId)?.engine !== input.engine) {
     throw errors.badRequest("없는 템플릿이거나 엔진이 다릅니다.");
   }
-  const v = validateConfig(input.engine, input.config, input.privateConfig ?? {});
+  if ((input.engine === "html") !== (input.html !== undefined)) {
+    throw errors.badRequest("html 은 HTML 앱에만, HTML 앱에는 꼭 넣어 주세요.");
+  }
+  // HTML 앱: 비밀은 HTML 의 비밀 블록으로만 받고, 설정은 서버가 채웁니다(사용자는 테마만).
+  const html = input.html === undefined ? null : await prepareHtml(input.html);
+  if (html && (input.privateConfig !== undefined || input.seed !== undefined)) {
+    throw errors.badRequest("HTML 앱은 privateConfig·seed 를 쓰지 않습니다.");
+  }
+  const versionId = html ? crypto.randomUUID() : null;
+  const v = html
+    ? validateConfig(
+        "html",
+        {
+          theme: input.config.theme,
+          versionId,
+          source: input.templateId ? `template:${input.templateId}` : "user",
+          usesLocalStorage: html.usesLocalStorage,
+        },
+        html.secrets ?? EMPTY_SECRETS,
+      )
+    : validateConfig(input.engine, input.config, input.privateConfig ?? {});
   checkQuizConsistency(input.engine, v.config, v.privateConfig);
   const app = await db.transaction(async (tx) => {
     const [row] = await tx
@@ -166,6 +187,9 @@ export async function createApp(
       })
       .returning();
     if (!row) throw new Error("앱 생성 실패");
+    if (html && versionId) {
+      await insertHtmlVersion(tx, { appId: row.id, spaceId }, userId, html, now, versionId);
+    }
     if (input.seed) {
       const principal: MemberPrincipal = { kind: "member", userId, appRole: "creator" };
       const access = {
@@ -202,7 +226,12 @@ export async function updateApp(
 ) {
   const a = await resolveMemberAccess(db, appId, userId);
   onlyManager(a);
-  const v = validateConfig(a.engine, input.config, input.privateConfig);
+  // HTML 앱의 versionId·source 등은 서버만 바꿉니다. 사용자는 테마만 고칠 수 있습니다.
+  const config =
+    a.engine === "html" && input.config !== undefined
+      ? { ...a.app.config, theme: input.config.theme ?? a.app.config.theme }
+      : input.config;
+  const v = validateConfig(a.engine, config, input.privateConfig);
   checkQuizConsistency(a.engine, v.config ?? a.app.config, v.privateConfig ?? a.app.privateConfig);
   const [updated] = await db
     .update(apps)
@@ -243,6 +272,10 @@ export async function deleteApp(db: Db, appId: string, userId: string, now: Date
       .update(appLinks)
       .set({ enabled: false, updatedAt: now })
       .where(eq(appLinks.appId, a.appId));
+    // HTML 은 크기가 커서 앱을 지우면 바로 비웁니다(공간 총량에서도 빠짐).
+    await tx
+      .delete(appHtmlVersions)
+      .where(and(eq(appHtmlVersions.appId, a.appId), eq(appHtmlVersions.spaceId, a.spaceId)));
   });
 }
 
@@ -374,6 +407,12 @@ export async function updateLinkSettings(
   const a = await resolveMemberAccess(db, appId, userId);
   onlyCreator(a, "링크 설정");
   const manifest = ENGINES[a.engine];
+  // 사용자가 올린 HTML 은 별도 실행 주소(도메인)를 마련하기 전까지 링크로 공개하지 않습니다.
+  if (input.enabled && a.engine === "html" && a.app.config.source === "user") {
+    throw errors.forbidden(
+      "직접 올린 HTML 앱은 아직 링크로 공개할 수 없어요. 공간 멤버끼리만 쓸 수 있어요.",
+    );
+  }
   if (input.level !== undefined && !manifest.linkLevels?.includes(input.level)) {
     throw errors.badRequest("이 앱은 링크 참여자 권한 단계를 고를 수 없습니다.");
   }

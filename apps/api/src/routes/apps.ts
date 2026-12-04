@@ -6,8 +6,10 @@ import {
   PARTICIPANT_COOKIE,
   PARTICIPANT_HEADER,
   PutKvInput,
+  RestoreHtmlInput,
   UpdateAppInput,
   UpdateLinkInput,
+  UploadHtmlInput,
   linkWriteNeedsNickname,
 } from "@ourkit/schema";
 import { and, eq, sql } from "drizzle-orm";
@@ -38,6 +40,7 @@ import {
   updateApp,
   updateLinkSettings,
 } from "../services/apps";
+import { getHtmlSource, listHtmlVersions, restoreHtmlVersion, uploadHtml } from "../services/html";
 import {
   addRecord,
   deleteRecord,
@@ -155,6 +158,30 @@ export function appRoutes(deps: Deps) {
     const { userId } = requireUser(c);
     await deleteApp(c.var.db, c.req.param("appId"), userId, deps.now());
     return c.json({ ok: true as const });
+  });
+
+  // ── HTML 앱(만든 사람·편집자) ──
+  r.get("/apps/:appId/html", async (c) => {
+    const { userId } = requireUser(c);
+    return c.json(await getHtmlSource(c.var.db, c.req.param("appId"), userId));
+  });
+  r.put("/apps/:appId/html", async (c) => {
+    const { userId } = requireUser(c);
+    const input = await parseJson(c, UploadHtmlInput);
+    const res = await uploadHtml(c.var.db, c.req.param("appId"), userId, input, deps.now());
+    const app = await getApp(c.var.db, res.app.id, userId);
+    return c.json({ ...res, app });
+  });
+  r.get("/apps/:appId/html/versions", async (c) => {
+    const { userId } = requireUser(c);
+    return c.json({ versions: await listHtmlVersions(c.var.db, c.req.param("appId"), userId) });
+  });
+  r.post("/apps/:appId/html/versions/:versionId/restore", async (c) => {
+    const { userId } = requireUser(c);
+    const input = await parseJson(c, RestoreHtmlInput);
+    const appId = c.req.param("appId");
+    await restoreHtmlVersion(c.var.db, appId, userId, c.req.param("versionId"), input, deps.now());
+    return c.json(await getApp(c.var.db, appId, userId));
   });
 
   // ── 편집자 ──
