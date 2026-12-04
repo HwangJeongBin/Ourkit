@@ -161,3 +161,32 @@ describe("앱 데이터 SDK 표면", () => {
     expect(f.calls[0]?.init.credentials).toBe("omit");
   });
 });
+
+describe("HTML 앱 연결 다리 표면", () => {
+  it("점수판·local 경로와 순위 방향", async () => {
+    const f = fakeFetch(200, { scores: [] });
+    const c = createOurkitClient({
+      baseUrl: "http://api.test",
+      auth: { kind: "cookie" },
+      fetch: f.fn,
+    });
+    const h = c.apps.htmlData("a1");
+    await h.scores("반응 속도").top({ n: 5, lowerIsBetter: true });
+    await h.scores("x").top();
+    expect(f.calls.map((x) => x.url)).toEqual([
+      "http://api.test/v1/apps/a1/data/scores/%EB%B0%98%EC%9D%91%20%EC%86%8D%EB%8F%84?n=5&order=asc",
+      "http://api.test/v1/apps/a1/data/scores/x",
+    ]);
+
+    const f2 = fakeFetch(200, { items: { k: "v" } });
+    const c2 = createOurkitClient({
+      baseUrl: "http://api.test",
+      auth: { kind: "cookie" },
+      fetch: f2.fn,
+    });
+    await c2.apps.htmlData("a1").local.set({ k: "v" });
+    expect(f2.calls[0]?.init.method).toBe("PUT");
+    expect(f2.calls[0]?.url).toBe("http://api.test/v1/apps/a1/data/local");
+    expect(JSON.parse(String(f2.calls[0]?.init.body))).toEqual({ items: { k: "v" } });
+  });
+});

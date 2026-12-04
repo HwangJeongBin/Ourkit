@@ -8,6 +8,7 @@ import {
   type CreateAppInput,
   type CreateSpaceInput,
   CreatedInvite,
+  DataMemberList,
   type DevLoginInput,
   type ErrorCode,
   HtmlSource,
@@ -22,6 +23,8 @@ import {
   LinkAppInfo,
   LinkPreview,
   LinkSettings,
+  type LocalItems,
+  LocalValue,
   LoginResult,
   Me,
   Ok,
@@ -29,9 +32,12 @@ import {
   RecordPage,
   type RestoreHtmlInput,
   RunTicket,
+  ScoreBoard,
+  ScoreSubmitResult,
   Space,
   SpaceList,
   SpaceMemberList,
+  type SubmitScoreInput,
   Template,
   TemplateList,
   type UpdateAppInput,
@@ -191,6 +197,33 @@ export function createOurkitClient(options: OurkitClientOptions) {
     };
   }
 
+  /** HTML 앱 연결 다리(2-3)가 쓰는 표면. HTML 앱이 아니면 404 입니다. */
+  function htmlDataApi(prefix: string, opts: RequestOpts = {}) {
+    return {
+      /** localStorage 대체품(사람마다 하나). 통째로 바꾸고, 빈 객체면 지웁니다. */
+      local: {
+        get: () => request("GET", `${prefix}/local`, LocalValue, undefined, opts),
+        set: (items: LocalItems) => request("PUT", `${prefix}/local`, LocalValue, { items }, opts),
+      },
+      members: () => request("GET", `${prefix}/members`, DataMemberList, undefined, opts),
+      scores: (name: string) => {
+        const p = `${prefix}/scores/${seg(name)}`;
+        return {
+          submit: (input: SubmitScoreInput) => request("POST", p, ScoreSubmitResult, input, opts),
+          /** lowerIsBetter 를 주지 않으면 최근 제출의 방향을 따릅니다. */
+          top: (q: { n?: number; lowerIsBetter?: boolean } = {}) => {
+            const params: string[] = [];
+            if (q.n !== undefined) params.push(`n=${q.n}`);
+            if (q.lowerIsBetter !== undefined)
+              params.push(`order=${q.lowerIsBetter ? "asc" : "desc"}`);
+            const qs = params.length ? `?${params.join("&")}` : "";
+            return request("GET", `${p}${qs}`, ScoreBoard, undefined, opts);
+          },
+        };
+      },
+    };
+  }
+
   return {
     auth: {
       /** 웹 전용: 카카오 로그인 시작 URL. auto=true 면 카카오톡 인앱 자동 로그인(prompt=none) 시도. */
@@ -257,6 +290,8 @@ export function createOurkitClient(options: OurkitClientOptions) {
       },
       /** 공간 멤버로서 앱 데이터에 접근 */
       data: (appId: string) => dataApi(`/apps/${seg(appId)}/data`),
+      /** HTML 앱 연결 다리용(localStorage 대체품, 멤버 이름, 점수판) */
+      htmlData: (appId: string) => htmlDataApi(`/apps/${seg(appId)}/data`),
       /** HTML 앱(직접 만든 앱). 원문·버전은 만든 사람·편집자만 */
       html: {
         get: (appId: string) => request("GET", `/apps/${seg(appId)}/html`, HtmlSource),
@@ -288,6 +323,7 @@ export function createOurkitClient(options: OurkitClientOptions) {
           return r;
         },
         data: dataApi(`${p}/data`, opts),
+        htmlData: htmlDataApi(`${p}/data`, opts),
       };
     },
     /** 공유 링크 미리보기(OG). 로그인·참여 없이 제목·안내·이모지만. */
