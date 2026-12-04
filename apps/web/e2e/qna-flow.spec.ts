@@ -1,17 +1,5 @@
-import { type Page, expect, test } from "@playwright/test";
-
-/** E2E_SHOTS=폴더 를 주면 주요 화면을 찍어 둡니다(눈으로 확인용). */
-async function shot(page: Page, name: string) {
-  const dir = process.env.E2E_SHOTS;
-  if (dir) await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
-}
-
-async function devLogin(page: Page, name: string) {
-  await page.goto("/");
-  await page.getByLabel("개발용 이름").fill(name);
-  await page.getByRole("button", { name: "로그인", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "내 공간" })).toBeVisible();
-}
+import { expect, test } from "@playwright/test";
+import { devLogin, shot } from "./helpers";
 
 test("템플릿으로 앱을 만들고, 비회원이 링크로 답하면 만든 사람이 본다", async ({
   browser,

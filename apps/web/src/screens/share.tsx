@@ -1,9 +1,12 @@
-import type {
-  AppDetail,
-  LinkSettings,
-  LinkVisibility,
-  NicknameMode,
-  UpdateLinkInput,
+import {
+  type AppDetail,
+  ENGINES,
+  type LinkLevel,
+  type LinkSettings,
+  type LinkVisibility,
+  type NicknameMode,
+  type UpdateLinkInput,
+  linkWriteNeedsNickname,
 } from "@ourkit/schema";
 import { ArrowsClockwise, Copy, ShareNetwork } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
@@ -34,6 +37,20 @@ const NICKNAME = [
   { value: "optional", label: "닉네임은 선택", hint: "안 쓰면 '익명 1'처럼 보여요." },
   { value: "off", label: "닉네임 받지 않기", hint: "모두 '익명 1'처럼 보여요." },
 ] as const satisfies readonly { value: NicknameMode; label: string; hint?: string }[];
+
+const LEVEL = [
+  { value: "view", label: "보기만", hint: "링크로 들어온 사람은 목록만 봐요." },
+  {
+    value: "check",
+    label: "체크하기",
+    hint: "체크하고 해제할 수 있어요. 누가 체크했는지 보이도록 닉네임을 꼭 받아요.",
+  },
+  {
+    value: "check_add",
+    label: "체크하기 + 항목 추가",
+    hint: "항목도 추가하고, 자기가 추가한 항목은 고치거나 지울 수 있어요.",
+  },
+] as const satisfies readonly { value: LinkLevel; label: string; hint: string }[];
 
 /** 공유 링크 설정. 바꾸는 건 앱을 만든 사람만, 다른 멤버는 보고 복사만 할 수 있어요. */
 export function ShareScreen(props: { appId: string }) {
@@ -86,6 +103,13 @@ export function ShareScreen(props: { appId: string }) {
     if (!(await shareUrl(link.url, app.title))) await copy();
   };
   const disabled = !canEdit || busy;
+  const level = link.level ?? "view";
+  const manifest = ENGINES[app.engine];
+  // 링크 참여자가 공개 범위와 상관없이 모두 보는 엔진(체크리스트)은 공개 범위를 고를 필요가 없음
+  const visibilityMatters = Object.values(manifest.collections).some(
+    (c) => c.link(level).read === "visibility",
+  );
+  const nicknameForced = linkWriteNeedsNickname(app.engine, { nicknameMode: "off", level });
 
   return (
     <Page>
@@ -138,25 +162,46 @@ export function ShareScreen(props: { appId: string }) {
         )}
       </Card>
 
-      <section className="mt-6">
-        <h2 className="mb-2 font-sans text-[15px] font-semibold">공개 범위</h2>
-        <Choice
-          name="공개 범위"
-          value={link.visibility}
-          options={VISIBILITY}
-          disabled={disabled}
-          onChange={(visibility) => update({ visibility })}
-        />
-      </section>
+      {manifest.linkLevels && (
+        <section className="mt-6">
+          <h2 className="mb-2 font-sans text-[15px] font-semibold">
+            링크로 들어온 사람이 할 수 있는 일
+          </h2>
+          <Choice
+            name="링크 권한"
+            value={level}
+            options={LEVEL.filter((o) => manifest.linkLevels?.includes(o.value))}
+            disabled={disabled}
+            onChange={(next) => update({ level: next })}
+          />
+        </section>
+      )}
+      {visibilityMatters && (
+        <section className="mt-6">
+          <h2 className="mb-2 font-sans text-[15px] font-semibold">공개 범위</h2>
+          <Choice
+            name="공개 범위"
+            value={link.visibility}
+            options={VISIBILITY}
+            disabled={disabled}
+            onChange={(visibility) => update({ visibility })}
+          />
+        </section>
+      )}
       <section className="mt-6">
         <h2 className="mb-2 font-sans text-[15px] font-semibold">닉네임</h2>
         <Choice
           name="닉네임"
           value={link.nicknameMode}
           options={NICKNAME}
-          disabled={disabled}
+          disabled={disabled || nicknameForced}
           onChange={(nicknameMode) => update({ nicknameMode })}
         />
+        {nicknameForced && (
+          <p className="mt-2 text-xs text-muted">
+            체크를 허용하면 누가 체크했는지 보여야 해서 닉네임을 꼭 받아요.
+          </p>
+        )}
       </section>
 
       {canEdit && link.url && (

@@ -1,4 +1,5 @@
 import { AppTheme, type EngineId } from "@ourkit/schema";
+import { checklistUi } from "./checklist";
 import { qnaUi } from "./qna";
 import type { EngineDraft, EngineUi } from "./types";
 
@@ -8,6 +9,7 @@ import type { EngineDraft, EngineUi } from "./types";
  */
 export const ENGINE_UI: Partial<Record<EngineId, EngineUi<EngineDraft>>> = {
   qna: qnaUi as unknown as EngineUi<EngineDraft>,
+  checklist: checklistUi as unknown as EngineUi<EngineDraft>,
 };
 
 export const ENGINE_LABEL: Record<EngineId, string> = {
