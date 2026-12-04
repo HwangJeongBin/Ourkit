@@ -43,9 +43,13 @@ export const CreateAppInput = z
     title,
     config: jsonObject.default({}),
     privateConfig: jsonObject.optional(),
+    /** 앱과 함께 만들 처음 기록(컬렉션 → 기록 입력). 체크리스트의 처음 항목 등. 만든 사람이 쓴 기록이 됩니다. */
+    seed: z.record(z.array(jsonObject)).optional(),
   })
   .strict();
 export type CreateAppInput = z.input<typeof CreateAppInput>;
+/** 앱을 만들 때 함께 넣을 수 있는 처음 기록 수(모든 컬렉션 합) */
+export const APP_SEED_MAX = 30;
 
 export const UpdateAppInput = z
   .object({

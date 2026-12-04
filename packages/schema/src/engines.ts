@@ -5,7 +5,6 @@ import { z } from "zod";
  * 엔진 매니페스트.
  * 컬렉션마다 누가(멤버 / 링크 참여자) 무엇을(읽기·추가·수정·삭제) 할 수 있는지 선언합니다.
  * 서버(apps/api)가 매 요청마다 이 선언으로 권한을 확인하고, 웹·앱은 같은 선언으로 버튼을 숨깁니다.
- * 세부 화면 설정(config) 스키마는 엔진을 만드는 3·4단계에서 채웁니다.
  */
 
 export const EngineId = z.enum(["qna", "checklist", "quiz", "message"]);
@@ -122,7 +121,6 @@ export function linkWriteNeedsNickname(
 // 기록 형식은 서버가 저장 전에 검사합니다. 서버가 채우는 필드(체크한 사람, 점수 등)는 입력에 없습니다.
 
 const text = (max: number) => z.string().trim().min(1).max(max);
-const anyConfig = z.record(z.unknown());
 
 /** 디자인 바꾸기: 테마 프리셋 + 강조색 + 대표 이모지(이미지 업로드 없음). 모든 엔진 공통. */
 export const AppTheme = z
@@ -155,28 +153,93 @@ export const QnaConfig = z
 export type QnaConfig = z.infer<typeof QnaConfig>;
 export type QnaConfigInput = z.input<typeof QnaConfig>;
 
+// ── 체크리스트 ──
+export const CHECKLIST_ITEM_MAX = 100;
+/** 템플릿·편집기에서 앱을 만들 때 함께 넣는 처음 항목 수 */
+export const CHECKLIST_SEED_MAX = 30;
+
+export const ChecklistConfig = z
+  .object({
+    intro: z.string().trim().max(300).default(""),
+    theme: AppTheme.default(DEFAULT_THEME),
+  })
+  .strict();
+export type ChecklistConfig = z.infer<typeof ChecklistConfig>;
+
+// ── 퀴즈 ──
+export const QUIZ_QUESTIONS_MAX = 30;
+export const QUIZ_CHOICES_MIN = 2;
+export const QUIZ_CHOICES_MAX = 6;
+
 export const QuizConfig = z
   .object({
+    intro: z.string().trim().max(300).default(""),
     questions: z
-      .array(z.object({ text: text(200), choices: z.array(text(100)).min(2).max(6) }).strict())
-      .min(1)
-      .max(30),
+      .array(
+        z
+          .object({
+            text: text(200),
+            choices: z
+              .array(text(100))
+              .min(QUIZ_CHOICES_MIN, "선택지는 2개 이상이어야 해요.")
+              .max(QUIZ_CHOICES_MAX),
+          })
+          .strict(),
+      )
+      .min(1, "문제를 하나 이상 넣어 주세요.")
+      .max(QUIZ_QUESTIONS_MAX),
+    theme: AppTheme.default(DEFAULT_THEME),
   })
-  .passthrough();
+  .strict();
 export type QuizConfig = z.infer<typeof QuizConfig>;
 
 /** 퀴즈 정답. 만든 사람·편집자만 볼 수 있고, 참여자에게는 제출한 뒤에만 공개합니다. */
 export const QuizPrivateConfig = z.object({ answers: z.array(z.number().int().min(0)) }).strict();
 export type QuizPrivateConfig = z.infer<typeof QuizPrivateConfig>;
 
+/** 서버가 채점해 저장하는 제출 기록. 남의 제출은 score·total 만 보입니다. */
+export const QuizSubmission = z.object({
+  choices: z.array(z.number().int()).optional(),
+  correct: z.array(z.boolean()).optional(),
+  score: z.number().int(),
+  total: z.number().int(),
+});
+export type QuizSubmission = z.infer<typeof QuizSubmission>;
+
+/** 서버 채점과 같은 규칙(편집기 미리보기에서도 씀) */
+export function gradeQuiz(answers: readonly number[], choices: readonly number[]) {
+  const correct = answers.map((a, i) => choices[i] === a);
+  return {
+    choices: [...choices],
+    correct,
+    score: correct.filter(Boolean).length,
+    total: answers.length,
+  };
+}
+
+// ── 메시지 모으기 ──
+export const MESSAGE_MAX = 1000;
+/** 메시지 카드 색 */
+export const MESSAGE_STYLES = ["yellow", "pink", "blue", "green", "purple"] as const;
+export const MessageStyle = z.enum(MESSAGE_STYLES);
+export type MessageStyle = z.infer<typeof MessageStyle>;
+
+export const MessageConfig = z
+  .object({
+    intro: z.string().trim().max(300).default(""),
+    theme: AppTheme.default(DEFAULT_THEME),
+  })
+  .strict();
+export type MessageConfig = z.infer<typeof MessageConfig>;
+
 export const ENGINE_CONFIG: Record<
   EngineId,
   { config: z.ZodTypeAny; privateConfig: z.ZodTypeAny | null }
 > = {
   qna: { config: QnaConfig, privateConfig: null },
-  checklist: { config: anyConfig, privateConfig: null },
+  checklist: { config: ChecklistConfig, privateConfig: null },
   quiz: { config: QuizConfig, privateConfig: QuizPrivateConfig },
-  message: { config: anyConfig, privateConfig: null },
+  message: { config: MessageConfig, privateConfig: null },
 };
 
 export const RECORD_INPUT: Record<string, { add: z.ZodTypeAny; patch: z.ZodTypeAny | null }> = {
@@ -185,20 +248,32 @@ export const RECORD_INPUT: Record<string, { add: z.ZodTypeAny; patch: z.ZodTypeA
     patch: z.object({ text: text(QNA_ANSWER_MAX) }).strict(),
   },
   "checklist/items": {
-    add: z.object({ text: text(100) }).strict(),
+    add: z.object({ text: text(CHECKLIST_ITEM_MAX) }).strict(),
     patch: z
-      .object({ text: text(100).optional(), done: z.boolean().optional() })
+      .object({ text: text(CHECKLIST_ITEM_MAX).optional(), done: z.boolean().optional() })
       .strict()
       .refine((v) => v.text !== undefined || v.done !== undefined, "바꿀 값이 없습니다."),
   },
   "quiz/submissions": {
-    add: z.object({ choices: z.array(z.number().int().min(0).max(5)).max(30) }).strict(),
+    add: z
+      .object({
+        choices: z
+          .array(
+            z
+              .number()
+              .int()
+              .min(0)
+              .max(QUIZ_CHOICES_MAX - 1),
+          )
+          .max(QUIZ_QUESTIONS_MAX),
+      })
+      .strict(),
     patch: null,
   },
   "message/messages": {
-    add: z.object({ text: text(1000), style: z.string().max(20).optional() }).strict(),
+    add: z.object({ text: text(MESSAGE_MAX), style: MessageStyle.optional() }).strict(),
     patch: z
-      .object({ text: text(1000).optional(), style: z.string().max(20).optional() })
+      .object({ text: text(MESSAGE_MAX).optional(), style: MessageStyle.optional() })
       .strict()
       .refine((v) => Object.keys(v).length > 0, "바꿀 값이 없습니다."),
   },

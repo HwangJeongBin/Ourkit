@@ -1,10 +1,17 @@
 import { z } from "zod";
 import { APP_TITLE_MAX } from "./constants";
-import { AppTheme, EngineId, type QnaConfigInput } from "./engines";
+import {
+  AppTheme,
+  type ChecklistConfig,
+  EngineId,
+  type MessageConfig,
+  type QnaConfigInput,
+  type QuizConfig,
+} from "./engines";
 
 /**
  * 템플릿 = 엔진 + 기본 설정(JSON). 사용자는 템플릿을 골라 문구·질문·디자인만 바꿉니다.
- * 3단계는 질문·답변 템플릿 2개, 나머지 4개는 엔진과 함께 4단계에서 추가합니다.
+ * 기획서의 MVP 템플릿 6개(엔진 4개).
  */
 
 export const TemplateCategory = z.enum(["couple", "friends", "family"]);
@@ -30,6 +37,10 @@ export const Template = TemplateSummary.extend({
   /** 앱을 만들 때 제목 기본값 */
   title: z.string().max(APP_TITLE_MAX),
   config: z.record(z.unknown()),
+  /** 퀴즈 정답 예시처럼 만든 사람이 바꿔 쓸 기본값. 템플릿 자체는 공개 정보입니다. */
+  privateConfig: z.record(z.unknown()).optional(),
+  /** 앱과 함께 만들 처음 기록(CreateAppInput.seed 와 같은 모양) */
+  seed: z.record(z.array(z.record(z.unknown()))).optional(),
   theme: AppTheme,
 });
 export type Template = z.infer<typeof Template>;
@@ -38,9 +49,17 @@ export const TemplateList = z.object({ templates: z.array(TemplateSummary) });
 export type TemplateList = z.infer<typeof TemplateList>;
 
 const qnaConfig = (c: QnaConfigInput) => c as Record<string, unknown>;
+const checklistConfig = (c: ChecklistConfig) => c as Record<string, unknown>;
+const quizConfig = (c: QuizConfig) => c as Record<string, unknown>;
+const messageConfig = (c: MessageConfig) => c as Record<string, unknown>;
+const items = (...texts: string[]) => ({ items: texts.map((text) => ({ text })) });
 
 const coupleTheme: AppTheme = { preset: "blossom", accent: "rose", emoji: "💞" };
 const aboutMeTheme: AppTheme = { preset: "lemon", accent: "orange", emoji: "🙋" };
+const bucketTheme: AppTheme = { preset: "sky", accent: "blue", emoji: "🎈" };
+const quizTheme: AppTheme = { preset: "lavender", accent: "violet", emoji: "🧠" };
+const rollingTheme: AppTheme = { preset: "peach", accent: "coral", emoji: "💌" };
+const groceryTheme: AppTheme = { preset: "mint", accent: "green", emoji: "🛒" };
 
 export const TEMPLATES: readonly Template[] = [
   {
@@ -65,6 +84,52 @@ export const TEMPLATES: readonly Template[] = [
     }),
   },
   {
+    id: "bucket-list",
+    engine: "checklist",
+    category: "couple",
+    name: "버킷리스트",
+    description: "둘이 꼭 해 보고 싶은 일을 적고 하나씩 체크해요.",
+    emoji: bucketTheme.emoji,
+    title: "우리 둘의 버킷리스트",
+    theme: bucketTheme,
+    config: checklistConfig({
+      intro: "우리 둘이 꼭 해 보고 싶은 것들. 하나씩 이뤄 가요!",
+      theme: bucketTheme,
+    }),
+    seed: items(
+      "바다에서 해돋이 보기",
+      "둘이서 1박 2일 여행",
+      "인생네컷 100장 채우기",
+      "같이 요리 클래스 듣기",
+      "놀이공원에서 교복 입기",
+    ),
+  },
+  {
+    id: "know-me-quiz",
+    engine: "quiz",
+    category: "friends",
+    name: "나를 얼마나 알까 퀴즈",
+    description: "나에 대한 퀴즈를 내고 친구들의 점수와 순위를 봐요.",
+    emoji: quizTheme.emoji,
+    title: "나를 얼마나 알까?",
+    theme: quizTheme,
+    config: quizConfig({
+      intro: "나에 대해 얼마나 알고 있어? 다 풀면 점수와 정답, 순위를 볼 수 있어.",
+      theme: quizTheme,
+      questions: [
+        { text: "내가 제일 좋아하는 음식은?", choices: ["떡볶이", "치킨", "초밥", "마라탕"] },
+        {
+          text: "쉬는 날 나는 주로 뭘 할까?",
+          choices: ["집에서 뒹굴기", "카페 가기", "운동하기", "친구 만나기"],
+        },
+        { text: "내 MBTI 첫 글자는?", choices: ["E", "I"] },
+        { text: "내가 제일 무서워하는 것은?", choices: ["벌레", "높은 곳", "귀신", "치과"] },
+        { text: "내가 가장 가 보고 싶은 여행지는?", choices: ["일본", "유럽", "제주도", "동남아"] },
+      ],
+    }),
+    privateConfig: { answers: [0, 0, 0, 0, 0] },
+  },
+  {
     id: "about-me",
     engine: "qna",
     category: "friends",
@@ -84,6 +149,35 @@ export const TEMPLATES: readonly Template[] = [
         { id: "q5", text: "나에게 하고 싶은 말 한마디" },
       ],
     }),
+  },
+  {
+    id: "rolling-paper",
+    engine: "message",
+    category: "family",
+    name: "롤링페이퍼",
+    description: "가족·친구의 마음을 카드 한 장씩 모아 전해요.",
+    emoji: rollingTheme.emoji,
+    title: "고마운 마음을 모아요",
+    theme: rollingTheme,
+    config: messageConfig({
+      intro: "축하와 고마운 마음을 한마디씩 남겨 주세요.",
+      theme: rollingTheme,
+    }),
+  },
+  {
+    id: "grocery-list",
+    engine: "checklist",
+    category: "family",
+    name: "장보기 리스트",
+    description: "필요한 걸 적어 두면 장 보는 사람이 체크해요.",
+    emoji: groceryTheme.emoji,
+    title: "우리 집 장보기",
+    theme: groceryTheme,
+    config: checklistConfig({
+      intro: "필요한 걸 적어 두면 장 보는 사람이 하나씩 체크해요.",
+      theme: groceryTheme,
+    }),
+    seed: items("우유", "계란", "두부"),
   },
 ];
 
