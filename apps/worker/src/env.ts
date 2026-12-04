@@ -1,4 +1,4 @@
-/** wrangler.jsonc 의 바인딩·변수와 맞춥니다. 비밀 값(KAKAO_*)은 `wrangler secret put` 으로 넣습니다. */
+/** wrangler.jsonc 의 바인딩·변수와 맞춥니다. 비밀 값(KAKAO_*, RUN_TICKET_SECRET)은 `wrangler secret put` 으로 넣습니다. */
 export interface Env {
   ASSETS: Fetcher;
   HYPERDRIVE: Hyperdrive;
@@ -14,4 +14,6 @@ export interface Env {
   DEV_LOGIN?: string;
   KAKAO_REST_API_KEY?: string;
   KAKAO_CLIENT_SECRET?: string;
+  /** HTML 앱 실행 표 서명 키(운영 필수, 32자 이상) */
+  RUN_TICKET_SECRET?: string;
 }

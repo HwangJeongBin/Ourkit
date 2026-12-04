@@ -39,7 +39,11 @@ pnpm --filter @ourkit/worker exec wrangler hyperdrive create ourkit-db --connect
 # 4) 카카오 비밀 값은 파일에 쓰지 않고 시크릿으로 넣습니다(프롬프트에 붙여 넣기).
 pnpm --filter @ourkit/worker exec wrangler secret put KAKAO_REST_API_KEY
 pnpm --filter @ourkit/worker exec wrangler secret put KAKAO_CLIENT_SECRET
+
+# 5) HTML 앱 실행 표 서명 키(32자 이상 무작위). 없으면 Worker 가 시작하지 않습니다. 값은 화면에 내지 않습니다.
+openssl rand -base64 48 | pnpm --filter @ourkit/worker exec wrangler secret put RUN_TICKET_SECRET
 ```
+- 실행 표 키를 바꾸면 이미 열려 있던 HTML 앱은 다음 새로고침 때 새 표를 받아 다시 열립니다(최대 10분짜리 표만 무효가 됨).
 - Neon URL 은 비밀 값입니다. 명령 기록에 남는 것이 싫으면 Neon 대시보드에서 비밀번호를 한 번 바꾸고 Hyperdrive 를 `wrangler hyperdrive update` 로 갱신합니다.
 - 만든 뒤 `pnpm --filter @ourkit/worker exec wrangler hyperdrive get <id>` 에서 `"caching": { "disabled": true }` 인지 확인합니다. false 면 `wrangler hyperdrive update <id> --caching-disabled true`.
 - PowerShell 에서 `pnpm` 이 실행 정책 오류로 막히면 `pnpm.cmd` 로 실행합니다. 연결 주소는 `$env:DATABASE_URL = Read-Host "Neon Direct URL"` 로 받아 명령 기록에 남기지 않습니다.

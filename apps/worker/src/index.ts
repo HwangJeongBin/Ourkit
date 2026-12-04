@@ -2,7 +2,6 @@ import { createApp, createKakaoClient, loadConfig, noopChangeFeed } from "@ourki
 import { createWebCore } from "@ourkit/web/server/core";
 import { bindingRateLimiter, cfClientIp, hyperdriveDatabase } from "./adapters";
 import type { Env } from "./env";
-import { labResponse } from "./lab";
 
 /**
  * Cloudflare Workers 어댑터. 화면과 API 를 한 주소에서 함께 내보냅니다.
@@ -28,6 +27,7 @@ function apiFor(env: Env) {
     DEV_LOGIN: env.DEV_LOGIN,
     KAKAO_REST_API_KEY: env.KAKAO_REST_API_KEY,
     KAKAO_CLIENT_SECRET: env.KAKAO_CLIENT_SECRET,
+    RUN_TICKET_SECRET: env.RUN_TICKET_SECRET,
   });
   const now = () => new Date();
   const api = createApp({
@@ -62,9 +62,6 @@ const isWeb = (path: string) => path === "/healthz" || /^\/(l|i|run)\//.test(pat
 export default {
   async fetch(req, env, ctx): Promise<Response> {
     const url = new URL(req.url);
-    // 2-0 확인 실험(임시, 2-2 에서 지움)
-    const lab = labResponse(url.pathname);
-    if (lab) return lab;
     const { api, origin } = apiFor(env);
     if (isApi(url.pathname)) return api.fetch(req, env, ctx);
     if (isWeb(url.pathname)) {
