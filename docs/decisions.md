@@ -101,6 +101,7 @@
 - 2026-12-04 · 비용 가정: Workers Free(하루 10만 요청, 요청당 CPU 10ms, 정적 파일 요청은 무료·무제한), Hyperdrive(무료 플랜 하루 10만 쿼리), Rate Limiting 바인딩 무료, Neon Free(0.5GB 안팎, 월 100 CU-시간, 5분 쉬면 멈춤, 한도에서 청구 대신 제한). 돈이 나가는 지점은 Workers Paid(월 $5, 요청·쿼리 한도가 부족해질 때), Neon 유료, 도메인(.com 약 $11/년)이며 모두 직접 결제해야 일어남. 하루 활성 사용자 수천 명 전까지는 무료로 버틸 것으로 봄 — 가격은 가입·업그레이드 직전에 다시 확인.
 - 2026-12-04 · Hyperdrive `ourkit-db`(Neon 싱가포르 Direct 주소)를 만들고 id 를 `wrangler.jsonc` 에 넣음. 만든 직후 `caching.disabled` 가 false 로 확인되어 `wrangler hyperdrive update <id> --caching-disabled true` 로 껐음 — 만든 뒤에는 `wrangler hyperdrive get <id>` 로 캐시가 꺼졌는지 꼭 확인.
 - 2026-12-04 · 운영 구조와 같은 e2e(`pnpm --filter @ourkit/web e2e:worker`: 운영용 화면 빌드 + `wrangler dev` + 로컬 Postgres)를 둠 — Workers 전용 차이(정적 파일 경로, 같은 주소 쿠키, Hyperdrive 연결)를 배포 전에 잡기 위해.
+- 2026-12-04 · (사용자 결정) 베타까지는 `ourkit.ourkit-dev.workers.dev`로 운영하고, 자체 도메인은 5단계 뒤 공개 출시 전에 삼(.com 약 $11/년, Cloudflare Registrar). 늦어도 네이티브 앱 전에 사야 함 — 공유된 `/l`·`/i` 링크가 퍼지기 전에 옮겨야 정리가 쉽고, 앱 링크(유니버설 링크) 도메인은 앱에 박혀서 나중에 바꾸기 어려움. 옮길 때는 workers.dev에서 새 도메인으로 넘겨 주고, 카카오 사이트 도메인·Redirect URI도 추가.
 
 ## 출시 전 후보 (기획서 밖, 구현하지 않음)
 - 2026-12-03 · 사용자가 다음 후보로 표시: 회원 탈퇴(계정 삭제, 네이티브 앱 심사에 필요), 공개 답변 신고·숨기기, 오픈소스 라이선스 고지 화면. 범위와 시점은 별도로 정함.
