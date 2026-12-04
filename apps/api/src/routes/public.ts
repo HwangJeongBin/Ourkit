@@ -34,7 +34,7 @@ export function publicRoutes(deps: Deps) {
     const parsed = ENGINE_CONFIG[app.engine].config.safeParse(app.config);
     const config = (parsed.success ? parsed.data : {}) as {
       intro?: string;
-      theme?: { emoji?: string };
+      theme?: { emoji?: string; preset?: string };
     };
     c.header("cache-control", "public, max-age=60");
     return c.json({
@@ -42,6 +42,7 @@ export function publicRoutes(deps: Deps) {
       description: config.intro?.trim() || DEFAULT_DESCRIPTION[app.engine],
       emoji: config.theme?.emoji ?? "✨",
       engine: app.engine,
+      theme: config.theme?.preset ?? "cream",
     });
   });
 

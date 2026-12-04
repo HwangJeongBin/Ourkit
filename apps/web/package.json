@@ -14,7 +14,8 @@
     "test": "vitest run",
     "start": "tsx server/main.ts",
     "e2e": "playwright test",
-    "e2e:worker": "playwright test -c playwright.worker.config.ts"
+    "e2e:worker": "playwright test -c playwright.worker.config.ts",
+    "og:images": "tsx scripts/og-images.ts"
   },
   "dependencies": {
     "@fontsource/jua": "5.1.1",
@@ -35,6 +36,7 @@
     "tailwind-merge": "2.6.0"
   },
   "devDependencies": {
+    "@iconify-json/fluent-emoji-flat": "1.2.6",
     "@playwright/test": "1.49.1",
     "@types/node": "22.10.2",
     "@types/react": "^18.3.12",

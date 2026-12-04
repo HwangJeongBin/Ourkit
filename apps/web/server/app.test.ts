@@ -1,9 +1,11 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { THEMES } from "@ourkit/tokens";
 import { describe, expect, it } from "vitest";
 import { createWebServer } from "./app";
-import { escapeHtml } from "./og";
+import { OG_EMOJIS, emojiSlug, escapeHtml, ogImageFile } from "./og";
 
 const TOKEN = "AAAAAAAAAAAAAAAAAAAAAA";
 const dist = mkdtempSync(join(tmpdir(), "ourkit-web-"));
@@ -41,6 +43,7 @@ describe("웹 서버 OG", () => {
           description: "답해 주세요 & 고마워요",
           emoji: "🐰",
           engine: "qna",
+          theme: "mint",
         },
       },
     });
@@ -54,6 +57,11 @@ describe("웹 서버 OG", () => {
     expect(html).toContain(`content="답해 주세요 &amp; 고마워요"`);
     expect(html).toContain(`<meta property="og:url" content="https://ourkit.test/l/${TOKEN}" />`);
     expect(html).toContain(`<meta name="robots" content="noindex" />`);
+    expect(html).toContain(
+      `<meta property="og:image" content="https://ourkit.test/og/mint-1f430.png?v=1" />`,
+    );
+    expect(html).toContain(`<meta property="og:image:width" content="1200" />`);
+    expect(html).toContain(`<meta name="twitter:card" content="summary_large_image" />`);
     // 기본 description 은 하나만 남음
     expect(html.match(/name="description"/g)).toHaveLength(1);
     expect(html).toContain(`<div id="root">`);
@@ -63,6 +71,7 @@ describe("웹 서버 OG", () => {
     const { app, calls } = server({});
     const off = await (await app.request(`/l/${TOKEN}`)).text();
     expect(off).toContain(`<meta property="og:title" content="Ourkit" />`);
+    expect(off).toContain(`content="https://ourkit.test/og/cream-2728.png?v=1"`);
     const bad = await app.request("/l/..%2F..%2Fv1%2Fme");
     expect(bad.status).toBe(200);
     expect(calls).toEqual([`http://api.test/v1/public/l/${TOKEN}/preview`]);
@@ -96,6 +105,27 @@ describe("웹 서버 OG", () => {
     expect(await spa.text()).toContain("<title>Ourkit</title>");
     const run = await app.request("/run/a/123");
     expect(run.headers.get("x-robots-tag")).toBe("noindex");
+  });
+
+  it("OG 이미지: 목록에 없는 이모지는 ✨, 모르는 테마는 크림", async () => {
+    const { app } = server({
+      [`/v1/public/l/${TOKEN}/preview`]: {
+        status: 200,
+        body: { title: "t", description: "d", emoji: "🦄", engine: "quiz", theme: "unknown" },
+      },
+    });
+    const html = await (await app.request(`/l/${TOKEN}`)).text();
+    expect(html).toContain(`content="https://ourkit.test/og/cream-2728.png?v=1"`);
+    expect(html).toContain(`<meta property="og:title" content="🦄 t" />`);
+  });
+
+  it("OG 이미지: 모든 테마 × 이모지 조합의 파일이 public/og 에 있음(scripts/og-images.ts)", () => {
+    expect(emojiSlug("☕️")).toBe("2615");
+    const publicDir = fileURLToPath(new URL("../public", import.meta.url));
+    const missing = THEMES.flatMap((t) => OG_EMOJIS.map((e) => ogImageFile(t.id, e))).filter(
+      (f) => !existsSync(join(publicDir, f)),
+    );
+    expect(missing).toEqual([]);
   });
 
   it("escapeHtml", () => {

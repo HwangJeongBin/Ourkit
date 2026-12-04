@@ -11,9 +11,10 @@ MIT·Apache-2.0·OFL은 저작권 고지를 함께 배포해야 하므로, 앱 �
 | Pretendard | 1.3.9 | SIL OFL 1.1, © 2021 Kil Hyung-jin | https://github.com/orioncactus/pretendard | 본문 글꼴(가변, 다이나믹 서브셋) |
 | Jua (@fontsource/jua) | 5.1.1 | SIL OFL 1.1, © The Jua Project Authors | https://github.com/google/fonts/tree/main/ofl/jua · https://fontsource.org/fonts/jua | 제목·템플릿 이름 글꼴 |
 | Phosphor Icons (@phosphor-icons/react) | 2.1.7 | MIT, © 2020 Phosphor Icons | https://github.com/phosphor-icons/react | 아이콘 |
+| Fluent Emoji Flat (@iconify-json/fluent-emoji-flat) | 1.2.6 | MIT, © Microsoft Corporation | https://github.com/microsoft/fluentui-emoji · https://github.com/iconify/icon-sets | 공유 미리보기(OG) 이미지의 이모지 그림(`apps/web/public/og/*.png`, 빌드 전에 미리 그림) |
 
 - OFL 글꼴은 글꼴 파일만 따로 판매하는 것 외에는 상업적 이용·번들 배포가 가능합니다. 글꼴 이름을 바꾸거나 고치지 않았습니다.
-- 이모지는 이미지 파일을 넣지 않고 기기(OS)의 이모지 글꼴로 그립니다. Fluent Emoji·Open Peeps·DiceBear는 아직 쓰지 않았고, 도입할 때 이 표에 추가합니다.
+- 화면의 이모지는 이미지 파일을 넣지 않고 기기(OS)의 이모지 글꼴로 그립니다. 배포하는 이미지(OG)에는 기기 글꼴 대신 Fluent Emoji Flat을 씁니다. OG 이미지의 "Ourkit" 글자는 Jua입니다. Open Peeps·DiceBear는 아직 쓰지 않았고, 도입할 때 이 표에 추가합니다.
 
 ## UI 코드
 

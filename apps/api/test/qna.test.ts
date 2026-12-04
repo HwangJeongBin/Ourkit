@@ -64,6 +64,7 @@ describe("템플릿·공개 미리보기", () => {
       description: "답해 주세요",
       emoji: "🐰",
       engine: "qna",
+      theme: "mint",
     });
     expect(JSON.stringify(r.body)).not.toContain("비밀 답변");
 

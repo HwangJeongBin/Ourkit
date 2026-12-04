@@ -1,3 +1,4 @@
+import { THEME_IDS } from "@ourkit/tokens";
 import { z } from "zod";
 import { APP_TITLE_MAX } from "./constants";
 import {
@@ -203,5 +204,7 @@ export const LinkPreview = z.object({
   description: z.string(),
   emoji: z.string(),
   engine: EngineId,
+  /** OG 이미지 배경을 고르는 테마 프리셋 */
+  theme: z.enum(THEME_IDS).catch("cream"),
 });
 export type LinkPreview = z.infer<typeof LinkPreview>;

@@ -1,6 +1,6 @@
 import { InvitePreview, LinkPreview, TOKEN_PATTERN } from "@ourkit/schema";
 import { Hono } from "hono";
-import { type OgMeta, renderOg } from "./og";
+import { type OgMeta, ogImageUrl, renderOg } from "./og";
 
 /**
  * 웹의 동적 경로(OG 미리보기, /run noindex). 런타임에 기대는 두 가지는 주입받습니다.
@@ -40,6 +40,7 @@ export async function spaPage(indexHtml: () => Promise<string>, path: string) {
 /** 웹 서버는 DB 에 접근하지 않고 API 의 공개 미리보기만 부릅니다. 실패하면 기본 문구로 내려 줍니다. */
 export function createWebCore(opts: WebCoreOptions) {
   const site = opts.publicOrigin.replace(/\/$/, "");
+  const defaultImage = ogImageUrl(site, "cream", "✨");
 
   async function getJson<T>(path: string, schema: Parser<T>): Promise<T | null> {
     try {
@@ -71,8 +72,14 @@ export function createWebCore(opts: WebCoreOptions) {
       ? await getJson(`/v1/public/l/${token}/preview`, LinkPreview)
       : null;
     const meta: OgMeta = p
-      ? { title: `${p.emoji} ${p.title}`, description: p.description, url, noindex: true }
-      : { ...DEFAULT_META, url, noindex: true };
+      ? {
+          title: `${p.emoji} ${p.title}`,
+          description: p.description,
+          url,
+          image: ogImageUrl(site, p.theme, p.emoji),
+          noindex: true,
+        }
+      : { ...DEFAULT_META, url, image: defaultImage, noindex: true };
     // 미리보기 내용이 바뀔 수 있어 짧게만 캐시합니다.
     return page(meta, "public, max-age=60");
   });
@@ -88,9 +95,10 @@ export function createWebCore(opts: WebCoreOptions) {
           title: `💌 ${p.spaceName}에 초대받았어요`,
           description: `${p.invitedBy}님이 Ourkit 공간에 초대했어요. (${p.memberCount}/${p.maxMembers}명)`,
           url,
+          image: ogImageUrl(site, "cream", "💌"),
           noindex: true,
         }
-      : { ...DEFAULT_META, url, noindex: true };
+      : { ...DEFAULT_META, url, image: defaultImage, noindex: true };
     return page(meta, "private, max-age=60");
   });
 
