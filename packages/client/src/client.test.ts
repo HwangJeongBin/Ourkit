@@ -189,4 +189,26 @@ describe("HTML 앱 연결 다리 표면", () => {
     expect(f2.calls[0]?.url).toBe("http://api.test/v1/apps/a1/data/local");
     expect(JSON.parse(String(f2.calls[0]?.init.body))).toEqual({ items: { k: "v" } });
   });
+
+  it("비밀 정답 확인·잠긴 내용 경로", async () => {
+    const f = fakeFetch(200, { correct: true });
+    const c = createOurkitClient({
+      baseUrl: "http://api.test",
+      auth: { kind: "cookie" },
+      fetch: f.fn,
+    });
+    expect(await c.apps.htmlData("a1").secret("q1").check("제주도")).toEqual({ correct: true });
+    expect(f.calls[0]?.init.method).toBe("POST");
+    expect(f.calls[0]?.url).toBe("http://api.test/v1/apps/a1/data/secrets/q1/check");
+    expect(JSON.parse(String(f.calls[0]?.init.body))).toEqual({ answer: "제주도" });
+
+    const f2 = fakeFetch(200, { open: false, until: "2027-01-01T00:00:00.000Z", needs: null });
+    const c2 = createOurkitClient({
+      baseUrl: "http://api.test",
+      auth: { kind: "cookie" },
+      fetch: f2.fn,
+    });
+    expect((await c2.link("tok").htmlData.locked("letter").open()).open).toBe(false);
+    expect(f2.calls[0]?.url).toBe("http://api.test/v1/l/tok/data/locked/letter");
+  });
 });

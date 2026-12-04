@@ -25,6 +25,7 @@ import {
   LinkSettings,
   type LocalItems,
   LocalValue,
+  LockedResult,
   LoginResult,
   Me,
   Ok,
@@ -34,6 +35,7 @@ import {
   RunTicket,
   ScoreBoard,
   ScoreSubmitResult,
+  SecretCheckResult,
   Space,
   SpaceList,
   SpaceMemberList,
@@ -221,6 +223,21 @@ export function createOurkitClient(options: OurkitClientOptions) {
           },
         };
       },
+      /** 비밀 정답 확인(맞았는지만). 사람·키마다 분당 10회. */
+      secret: (key: string) => ({
+        check: (answer: string) =>
+          request(
+            "POST",
+            `${prefix}/secrets/${seg(key)}/check`,
+            SecretCheckResult,
+            { answer },
+            opts,
+          ),
+      }),
+      /** 잠긴 내용. 조건(날짜·정답)이 맞으면 content, 아니면 언제·무엇이 필요한지 */
+      locked: (key: string) => ({
+        open: () => request("GET", `${prefix}/locked/${seg(key)}`, LockedResult, undefined, opts),
+      }),
     };
   }
 
