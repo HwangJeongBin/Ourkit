@@ -12,8 +12,9 @@ import { ArrowsClockwise, Copy, ShareNetwork } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { themeOf } from "../engines";
+import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
-import { copyText, shareOrCopy } from "../lib/share";
+import { canNativeShare, copyText, shareOrCopy } from "../lib/share";
 import { useAppTheme } from "../lib/theme";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -108,6 +109,7 @@ export function ShareScreen(props: { appId: string }) {
     const note = await shareOrCopy(link.url, app.title);
     if (note) toast(note);
   };
+  const nativeShare = canNativeShare();
   const disabled = !canEdit || busy;
   const level = link.level ?? "view";
   const manifest = ENGINES[app.engine];
@@ -157,13 +159,16 @@ export function ShareScreen(props: { appId: string }) {
               {link.url}
             </p>
             <KakaoShareButton url={link.url} className="mt-2" />
-            <div className="mt-2 grid grid-cols-2 gap-2">
+            {/* 공유 시트를 못 여는 브라우저(카카오톡 인앱 등)에선 공유하기를 숨기고 복사만 */}
+            <div className={cn("mt-2 grid gap-2", nativeShare && "grid-cols-2")}>
               <Button variant="secondary" onClick={copy}>
                 <Copy size={18} /> 복사
               </Button>
-              <Button onClick={share}>
-                <ShareNetwork size={18} /> 공유하기
-              </Button>
+              {nativeShare && (
+                <Button onClick={share}>
+                  <ShareNetwork size={18} /> 공유하기
+                </Button>
+              )}
             </div>
           </div>
         )}

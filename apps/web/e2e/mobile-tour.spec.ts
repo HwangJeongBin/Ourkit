@@ -19,6 +19,12 @@ async function noHorizontalScroll(page: import("@playwright/test").Page, where: 
 
 test("작은 휴대폰 화면 둘러보기", async ({ page, browser }) => {
   test.setTimeout(600_000);
+  // 테스트용 크롬엔 공유 시트가 없어 휴대폰처럼 흉내 냄. E2E_NO_SHARE=1 이면 없는 그대로(카카오톡 인앱 등)
+  if (!process.env.E2E_NO_SHARE) {
+    await page.addInitScript(() => {
+      if (!navigator.share) Object.assign(Navigator.prototype, { share: async () => {} });
+    });
+  }
   await page.goto("/");
   await shot(page, "t00-login");
   await devLogin(page, "민지");
@@ -62,7 +68,7 @@ test("작은 휴대폰 화면 둘러보기", async ({ page, browser }) => {
   await shot(page, "t03-space");
   await page.getByRole("button", { name: "초대 링크 만들기" }).click();
   await expect(page.getByTestId("invite-url")).toContainText("/i/");
-  await expect(page.getByRole("button", { name: "공유하기" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "복사" })).toBeVisible();
   await noHorizontalScroll(page, "초대 링크");
   await shot(page, "t04-space-invite");
 

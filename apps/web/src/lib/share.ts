@@ -8,6 +8,11 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
+/** 이 브라우저가 휴대폰 공유 시트를 열 수 있는지(카카오톡 안드로이드 인앱 브라우저 등은 false) */
+export function canNativeShare(): boolean {
+  return typeof navigator !== "undefined" && typeof navigator.share === "function";
+}
+
 /**
  * 휴대폰 공유 시트(카카오톡·인스타그램·문자 등 설치된 앱 목록).
  * - shared: 공유 시트를 열었음(사용자가 그냥 닫은 경우 포함)
@@ -18,7 +23,7 @@ export async function shareUrl(
   url: string,
   title: string,
 ): Promise<"shared" | "unsupported" | "failed"> {
-  if (typeof navigator.share !== "function") return "unsupported";
+  if (!canNativeShare()) return "unsupported";
   try {
     await navigator.share({ url, title });
     return "shared";

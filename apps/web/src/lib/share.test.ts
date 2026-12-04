@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { shareOrCopy } from "./share";
+import { canNativeShare, shareOrCopy } from "./share";
 
 function stubNavigator(opts: { share?: () => Promise<void>; clipboardOk?: boolean }) {
   const writeText = vi.fn(async () => {
@@ -50,5 +50,14 @@ describe("shareOrCopy", () => {
   it("복사도 안 되면 직접 복사하라고 안내", async () => {
     stubNavigator({ clipboardOk: false });
     expect(await shareOrCopy("u", "t")).toMatch(/길게 눌러 복사/);
+  });
+});
+
+describe("canNativeShare", () => {
+  it("navigator.share 가 있을 때만 공유하기 버튼을 보임", () => {
+    stubNavigator({ share: async () => {} });
+    expect(canNativeShare()).toBe(true);
+    stubNavigator({});
+    expect(canNativeShare()).toBe(false);
   });
 });

@@ -11,8 +11,9 @@ import {
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { ENGINE_LABEL } from "../engines";
+import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
-import { copyText, shareOrCopy } from "../lib/share";
+import { canNativeShare, copyText, shareOrCopy } from "../lib/share";
 import { Link, navigate } from "../router";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -136,7 +137,7 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
             </p>
             <p className="mt-0.5 text-xs text-muted">7일 동안 쓸 수 있어요.</p>
             <KakaoShareButton url={inviteUrl} className="mt-3" />
-            <div className="mt-2 grid grid-cols-2 gap-2">
+            <div className={cn("mt-2 grid gap-2", canNativeShare() && "grid-cols-2")}>
               <Button
                 variant="secondary"
                 onClick={async () => {
@@ -145,14 +146,16 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
               >
                 <Copy size={18} /> 복사
               </Button>
-              <Button
-                onClick={async () => {
-                  const note = await shareOrCopy(inviteUrl, `${space.name}에 초대할게요`);
-                  if (note) toast(note);
-                }}
-              >
-                <ShareNetwork size={18} /> 공유하기
-              </Button>
+              {canNativeShare() && (
+                <Button
+                  onClick={async () => {
+                    const note = await shareOrCopy(inviteUrl, `${space.name}에 초대할게요`);
+                    if (note) toast(note);
+                  }}
+                >
+                  <ShareNetwork size={18} /> 공유하기
+                </Button>
+              )}
             </div>
           </div>
         ) : (
