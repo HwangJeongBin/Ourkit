@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { createWebCore } from "./core";
 import { bootstrapScript, injectBootstrap, runCsp, scriptJson } from "./run";
 
@@ -36,7 +36,7 @@ describe("HTML 앱 실행 칸 /run/h", () => {
     const paths: string[] = [];
     const res = await core(async (path) => {
       paths.push(path);
-      return Response.json({ title: "우리 게임", html: USER_HTML });
+      return Response.json({ title: "우리 게임", html: USER_HTML, local: { best: "</script>" } });
     }).request(`/run/h/${TICKET}`);
     expect(paths).toEqual([`/v1/run/${TICKET}`]);
     expect(res.status).toBe(200);
@@ -46,11 +46,13 @@ describe("HTML 앱 실행 칸 /run/h", () => {
     expect(res.headers.get("cache-control")).toBe("private, no-store");
     const html = await res.text();
     expect(html.startsWith("<!doctype html>")).toBe(true);
-    const boot = html.indexOf('install("localStorage")');
+    const boot = html.indexOf('install("localStorage"');
     expect(boot).toBeGreaterThan(html.indexOf("<head>"));
     expect(boot).toBeLessThan(html.indexOf("window.mine = 1"));
     // 부모 출처로만 메시지를 보냄
     expect(html).toContain('"parentOrigin":"https://ourkit.test"');
+    // 본인 localStorage 첫 내용이 연결 코드 안에(</script> 로 새지 않게)
+    expect(html).toContain('"local":{"best":"\\u003c/script\\u003e"}');
     // 이미 viewport 가 있으면 더 넣지 않음
     expect(html.match(/name="viewport"/g)).toHaveLength(1);
   });
@@ -123,5 +125,120 @@ describe("연결 코드 끼워 넣기", () => {
     const script = bootstrapScript({ title: evil, parentOrigin: "https://ourkit.test" });
     expect(script).not.toContain("</script>");
     expect(script).not.toContain("`");
+  });
+});
+
+/** 연결 코드를 가짜 창에서 돌려 봄(브라우저 없이 동작 확인) */
+function boot(local: Record<string, string> = {}) {
+  const listeners = new Map<string, ((e: unknown) => void)[]>();
+  const on = (t: string, f: (e: unknown) => void) =>
+    listeners.set(t, [...(listeners.get(t) ?? []), f]);
+  const sent: Record<string, unknown>[] = [];
+  const parent = {
+    postMessage: (m: Record<string, unknown>, origin: string) => sent.push({ ...m, origin }),
+  };
+  const win: Record<string, unknown> = { parent, addEventListener: on };
+  const doc = { visibilityState: "visible", addEventListener: on, removeEventListener: () => {} };
+  const script = bootstrapScript({ title: "t", parentOrigin: "https://ourkit.test", local });
+  new Function("window", "document", script)(win, doc);
+  const fire = (t: string, e: unknown) => {
+    for (const f of listeners.get(t) ?? []) f(e);
+  };
+  const reply = (
+    data: Record<string, unknown>,
+    source: unknown = parent,
+    origin = "https://ourkit.test",
+  ) =>
+    fire("message", {
+      source,
+      origin,
+      data: { __ourkit: 1, type: "result", ...data },
+      stopImmediatePropagation() {},
+    });
+  return { win, sent, fire, reply };
+}
+
+describe("연결 코드 동작(window.ourkit·localStorage)", () => {
+  it("window.ourkit 은 바꿀 수 없고, 호출은 부모 출처로만 보내며 부모 창의 답만 받음", async () => {
+    const b = boot();
+    const ourkit = b.win.ourkit as {
+      members: () => Promise<unknown>;
+      collection: (n: string) => { add: (d: unknown) => Promise<unknown> };
+    };
+    expect(Object.isFrozen(ourkit)).toBe(true);
+    expect(() => {
+      b.win.ourkit = null;
+    }).toThrow(TypeError);
+    expect(b.win.ourkit).toBe(ourkit);
+
+    const p = ourkit.members();
+    expect(b.sent.at(-1)).toMatchObject({
+      type: "call",
+      method: "members",
+      args: [],
+      origin: "https://ourkit.test",
+    });
+    const id = b.sent.at(-1)?.id;
+    // 다른 창·다른 출처가 보낸 가짜 답은 무시
+    b.reply({ id, ok: true, value: "fake" }, {});
+    b.reply({ id, ok: true, value: "fake" }, b.win.parent, "null");
+    b.reply({ id, ok: true, value: [{ name: "민지", isMe: true }] });
+    expect(await p).toEqual([{ name: "민지", isMe: true }]);
+
+    const q = ourkit.collection("votes").add({ a: 1 });
+    b.reply({ id: b.sent.at(-1)?.id, ok: false, error: { code: "too_large", message: "커요" } });
+    await expect(q).rejects.toMatchObject({
+      name: "OurkitError",
+      code: "too_large",
+      message: "커요",
+    });
+    // JSON 으로 못 바꾸는 값은 보내지 않고 거절
+    const cyc: Record<string, unknown> = {};
+    cyc.self = cyc;
+    await expect(ourkit.collection("votes").add(cyc)).rejects.toMatchObject({
+      code: "bad_request",
+    });
+  });
+
+  it("localStorage 는 첫 내용을 갖고 시작해 0.5초 모아 부모에게 저장을 맡김, 256KB 를 넘으면 QuotaExceededError", () => {
+    vi.useFakeTimers();
+    try {
+      const b = boot({ best: "12" });
+      const ls = b.win.localStorage as Storage;
+      expect(ls.getItem("best")).toBe("12");
+      expect(ls.length).toBe(1);
+      ls.setItem("a", "1");
+      ls.b = "2";
+      ls.removeItem("best");
+      expect(b.sent.filter((m) => m.type === "call")).toHaveLength(0);
+      vi.advanceTimersByTime(500);
+      const calls = b.sent.filter((m) => m.type === "call");
+      expect(calls).toHaveLength(1);
+      expect(calls[0]).toMatchObject({ method: "local.set", args: [{ a: "1", b: "2" }] });
+
+      // 한도: 저장 내용 JSON 의 UTF-8 바이트(서버 계산과 같음)
+      ls.clear();
+      const room = 256 * 1024 - JSON.stringify({ k: "" }).length;
+      ls.setItem("k", "x".repeat(room));
+      expect(() => ls.setItem("j", "y")).toThrow(
+        expect.objectContaining({ name: "QuotaExceededError" }),
+      );
+      expect(ls.getItem("j")).toBeNull();
+      expect(() => ls.setItem("k", "가")).not.toThrow();
+
+      // 화면을 떠날 때는 기다리지 않고 바로 보냄
+      b.fire("pagehide", {});
+      expect(b.sent.filter((m) => m.type === "call").at(-1)).toMatchObject({
+        method: "local.set",
+        args: [{ k: "가" }],
+      });
+      // sessionStorage 는 메모리만(부모에게 보내지 않음)
+      const before = b.sent.length;
+      (b.win.sessionStorage as Storage).setItem("s", "1");
+      vi.advanceTimersByTime(1000);
+      expect(b.sent.length).toBe(before);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

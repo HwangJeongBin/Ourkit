@@ -30,3 +30,27 @@ describe("실행 칸 메시지 검사", () => {
     expect(m).toEqual({ type: "error", kind: "error", message: "x".repeat(1000), where: "" });
   });
 });
+
+describe("연결 다리 호출 메시지", () => {
+  it("번호·함수 이름·인자 배열이 맞을 때만 받음", () => {
+    expect(
+      readRunMessage(ev({ __ourkit: 1, type: "call", id: 3, method: "members", args: [] }), frame),
+    ).toEqual({ type: "call", id: 3, method: "members", args: [] });
+    for (const bad of [
+      { id: "3", method: "members", args: [] },
+      { id: 1.5, method: "members", args: [] },
+      { id: 1, method: 7, args: [] },
+      { id: 1, method: "m".repeat(41), args: [] },
+      { id: 1, method: "members", args: {} },
+    ]) {
+      expect(readRunMessage(ev({ __ourkit: 1, type: "call", ...bad }), frame)).toBeNull();
+    }
+    // 다른 창이 흉내 낸 호출
+    expect(
+      readRunMessage(
+        ev({ __ourkit: 1, type: "call", id: 1, method: "members", args: [] }, "null", other),
+        frame,
+      ),
+    ).toBeNull();
+  });
+});

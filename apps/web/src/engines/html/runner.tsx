@@ -1,9 +1,10 @@
 import { RUN_SANDBOX } from "@ourkit/schema";
 import { WarningCircle } from "@phosphor-icons/react";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api";
 import { errorText } from "../../lib/errors";
 import { Button } from "../../ui/button";
+import { createBridge } from "./bridge";
 import { type RunError, readRunMessage } from "./messages";
 
 /** 표가 만료돼 새로 받는 일을 화면이 그려지기 전까지 몇 번까지 할지(무한 반복 방지) */
@@ -16,6 +17,7 @@ const MAX_ERRORS = 30;
  * - 메시지는 우리 iframe 창의 출처 없는 칸에서 온 것만 받습니다(readRunMessage).
  * - 표가 만료되면(앱이 오래 열려 있다 새로고침한 경우 등) 새 표로 다시 엽니다.
  * - 오류는 만든 사람·편집자에게만 개수와 내용을 보여 줍니다(복사·AI 수정 요청은 2-6).
+ * - 연결 다리(window.ourkit) 호출은 bridge.ts 가 이 앱·이 사람으로 고정해 처리합니다.
  */
 export function HtmlRunner(props: { appId: string; title: string; showErrors: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -25,6 +27,14 @@ export function HtmlRunner(props: { appId: string; title: string; showErrors: bo
   const [failure, setFailure] = useState<string | null>(null);
   const [errors, setErrors] = useState<RunError[]>([]);
   const [openErrors, setOpenErrors] = useState(false);
+  const bridge = useMemo(
+    () =>
+      createBridge(
+        { data: api.apps.data(props.appId), html: api.apps.htmlData(props.appId) },
+        { title: props.title },
+      ),
+    [props.appId, props.title],
+  );
 
   const open = useCallback(async () => {
     setState("loading");
@@ -62,6 +72,12 @@ export function HtmlRunner(props: { appId: string; title: string; showErrors: bo
       } else if (m.type === "failed") {
         setFailure("앱을 불러오지 못했어요. 잠시 뒤에 다시 열어 주세요.");
         setState("failed");
+      } else if (m.type === "call") {
+        // 결과는 물어본 그 창에만 돌려줍니다(출처 없는 칸이라 targetOrigin 은 "*" 만 가능).
+        const win = e.source as Window;
+        void bridge(m.method, m.args).then((r) => {
+          win.postMessage({ __ourkit: 1, type: "result", id: m.id, ...r }, "*");
+        });
       } else {
         const { kind, message, where } = m;
         setErrors((xs) => (xs.length >= MAX_ERRORS ? xs : [...xs, { kind, message, where }]));
@@ -69,7 +85,7 @@ export function HtmlRunner(props: { appId: string; title: string; showErrors: bo
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [open]);
+  }, [open, bridge]);
 
   if (state === "failed") {
     return (

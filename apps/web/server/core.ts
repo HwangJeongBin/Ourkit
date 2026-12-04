@@ -124,7 +124,11 @@ export function createWebCore(opts: WebCoreOptions) {
     if (res.status === 404) return fail("expired", 404);
     const parsed = res.ok ? RunPayload.safeParse(await res.json().catch(() => null)) : null;
     if (!parsed?.success) return fail("failed", 502);
-    const script = bootstrapScript({ title: parsed.data.title, parentOrigin: site });
+    const script = bootstrapScript({
+      title: parsed.data.title,
+      parentOrigin: site,
+      local: parsed.data.local,
+    });
     return new Response(injectBootstrap(parsed.data.html, script), { headers: runHeaders() });
   });
 

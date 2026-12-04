@@ -15,7 +15,9 @@ export type RunMessage =
   | { type: "loaded" }
   | { type: "expired" }
   | { type: "failed" }
-  | ({ type: "error" } & RunError);
+  | ({ type: "error" } & RunError)
+  /** 연결 다리 호출(window.ourkit). 인자 검사는 bridge.ts 가 합니다. */
+  | { type: "call"; id: number; method: string; args: unknown[] };
 
 const KINDS: readonly string[] = ["error", "resource", "rejection", "blocked", "console"];
 
@@ -39,6 +41,17 @@ export function readRunMessage(
         message: typeof d.message === "string" ? d.message.slice(0, 1000) : "",
         where: typeof d.where === "string" ? d.where.slice(0, 50) : "",
       };
+    case "call":
+      if (
+        typeof d.id !== "number" ||
+        !Number.isSafeInteger(d.id) ||
+        typeof d.method !== "string" ||
+        d.method.length > 40 ||
+        !Array.isArray(d.args)
+      ) {
+        return null;
+      }
+      return { type: "call", id: d.id, method: d.method, args: d.args };
     default:
       return null;
   }

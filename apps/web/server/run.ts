@@ -56,62 +56,226 @@ export interface RunBoot {
   title: string;
   /** 부모 화면의 출처. 연결 코드는 이 출처로만 메시지를 보냅니다. */
   parentOrigin: string;
+  /** 보는 사람 본인의 localStorage 첫 내용(설계 3.4) */
+  local?: Record<string, string> | null;
 }
 
+/** localStorage 대체품 한도(LOCAL_STORAGE_MAX_BYTES 와 같은 계산: 저장 내용 JSON 의 UTF-8 바이트) */
+const LOCAL_MAX = 256 * 1024;
+
 /**
- * 끼워 넣는 연결 코드(사용자 스크립트보다 먼저 실행). 2-2 에서는 다음을 합니다.
- * 1) localStorage·sessionStorage 를 같은 모양의 메모리 대체품으로 바꿔 끼움(격리 칸에서 원래 것은 오류).
- *    서버 저장과 첫 내용은 2-3 연결 다리에서 붙입니다.
- * 2) 스크립트 오류·처리 안 된 Promise 거절·console.error·불러오기 실패·보안 규칙 차단을 부모에게 전달
- * 3) 화면이 그려지면 부모에게 알림
+ * 끼워 넣는 연결 코드(사용자 스크립트보다 먼저 실행). 하는 일:
+ * 1) window.ourkit 연결 다리(설계 4장): 부모에게 call 메시지를 보내고 result 를 기다림(20초 제한).
+ *    부모 창·부모 출처에서 온 result 만 받습니다. 어느 앱의 누구인지는 부모가 정합니다.
+ * 2) localStorage 를 서버에 저장되는 대체품으로(첫 내용은 BOOT.local, 쓰기는 0.5초 모아 보내고
+ *    화면을 떠날 때도 보냄, 256KB 넘으면 QuotaExceededError). sessionStorage 는 메모리만.
+ * 3) 스크립트 오류·처리 안 된 Promise 거절·console.error·불러오기 실패·보안 규칙 차단을 부모에게 전달
+ * 4) 화면이 그려지면 부모에게 알림
  * 문자열 안에 백틱과 ${ 를 쓰지 않습니다. 한 줄로 합쳐 넣으므로(사용자 HTML 의 줄 번호 유지)
  * 문장마다 세미콜론을 붙이고 // 주석을 쓰지 않습니다.
  */
 export function bootstrapScript(boot: RunBoot): string {
+  const b = { title: boot.title, parentOrigin: boot.parentOrigin, local: boot.local ?? {} };
   return `(function () {
 "use strict";
-var BOOT = ${scriptJson(boot)};
+var BOOT = ${scriptJson(b)};
+var LOCAL_MAX = ${LOCAL_MAX};
 var parentWin = window.parent !== window ? window.parent : null;
 function post(m) {
-  if (!parentWin) return;
+  if (!parentWin) return false;
   m.__ourkit = 1;
-  try { parentWin.postMessage(m, BOOT.parentOrigin); } catch (e) {}
+  try { parentWin.postMessage(m, BOOT.parentOrigin); return true; } catch (e) { return false; }
 }
 window.__ourkitBoot = { title: BOOT.title };
 
-function makeStorage() {
+var seq = 0;
+var waiting = new Map();
+function bridgeError(code, message) {
+  var e = new Error(message);
+  e.name = "OurkitError";
+  e.code = code;
+  return e;
+}
+function call(method, args) {
+  return new Promise(function (resolve, reject) {
+    var payload;
+    try { payload = JSON.parse(JSON.stringify(args)); } catch (e) {
+      reject(bridgeError("bad_request", "JSON으로 바꿀 수 없는 값이에요."));
+      return;
+    }
+    seq++;
+    var id = seq;
+    var timer = setTimeout(function () {
+      waiting.delete(id);
+      reject(bridgeError("timeout", "Ourkit이 응답하지 않아요. 잠시 뒤 다시 해 주세요."));
+    }, 20000);
+    waiting.set(id, { resolve: resolve, reject: reject, timer: timer });
+    if (!post({ type: "call", id: id, method: method, args: payload })) {
+      clearTimeout(timer);
+      waiting.delete(id);
+      reject(bridgeError("unavailable", "Ourkit 앱 화면 안에서만 쓸 수 있어요."));
+    }
+  });
+}
+window.addEventListener("message", function (e) {
+  if (!parentWin || e.source !== parentWin || e.origin !== BOOT.parentOrigin) return;
+  var m = e.data;
+  if (!m || m.__ourkit !== 1 || m.type !== "result") return;
+  e.stopImmediatePropagation();
+  var w = waiting.get(m.id);
+  if (!w) return;
+  waiting.delete(m.id);
+  clearTimeout(w.timer);
+  if (m.ok) { w.resolve(m.value); return; }
+  var err = m.error || {};
+  w.reject(bridgeError(String(err.code || "error"), String(err.message || "요청을 처리하지 못했어요.")));
+});
+
+function collection(name) {
+  name = String(name);
+  return Object.freeze({
+    add: function (data) { return call("collection.add", [name, data]); },
+    list: function () { return call("collection.list", [name]); },
+    update: function (id, data) { return call("collection.update", [name, String(id), data]); },
+    remove: function (id) { return call("collection.remove", [name, String(id)]); },
+    watch: function (cb) {
+      var stopped = false;
+      var busy = false;
+      function load() {
+        if (stopped || busy || document.visibilityState === "hidden") return;
+        busy = true;
+        call("collection.list", [name]).then(function (list) {
+          busy = false;
+          if (!stopped) cb(list);
+        }, function (e) {
+          busy = false;
+          report("rejection", text(e), "watch " + name);
+        });
+      }
+      var timer = setInterval(load, 10000);
+      function onShow() { if (document.visibilityState === "visible") load(); }
+      document.addEventListener("visibilitychange", onShow);
+      load();
+      return function () {
+        stopped = true;
+        clearInterval(timer);
+        document.removeEventListener("visibilitychange", onShow);
+      };
+    }
+  });
+}
+function scores(name) {
+  name = String(name);
+  return Object.freeze({
+    submit: function (score, o) { return call("scores.submit", [name, Number(score), !!(o && o.lowerIsBetter)]); },
+    top: function (n, o) {
+      return call("scores.top", [name, n === undefined || n === null ? 10 : Number(n), o && typeof o.lowerIsBetter === "boolean" ? o.lowerIsBetter : null]);
+    }
+  });
+}
+var ourkit = Object.freeze({
+  ready: function () { return call("ready", []); },
+  members: function () { return call("members", []); },
+  me: Object.freeze({
+    get: function (k) { return call("me.get", [String(k)]); },
+    set: function (k, v) { return call("me.set", [String(k), v === undefined ? null : v]); }
+  }),
+  shared: Object.freeze({ get: function (k) { return call("shared.get", [String(k)]); } }),
+  collection: collection,
+  scores: scores
+});
+try { Object.defineProperty(window, "ourkit", { value: ourkit, enumerable: true }); } catch (e) {}
+
+var encoder = new TextEncoder();
+function entrySize(k, v) { return encoder.encode(JSON.stringify(k)).length + 1 + encoder.encode(JSON.stringify(v)).length; }
+function makeStorage(initial, limit, onChange) {
   var data = new Map();
+  var sum = 0;
+  function bytes(nextSum, n) { return 2 + nextSum + (n > 1 ? n - 1 : 0); }
+  Object.keys(initial || {}).forEach(function (k) {
+    var v = initial[k];
+    if (typeof v !== "string") return;
+    data.set(k, v);
+    if (limit) sum += entrySize(k, v);
+  });
+  function setItem(k, v) {
+    k = String(k);
+    v = String(v);
+    if (data.get(k) === v) return;
+    if (limit) {
+      var next = sum - (data.has(k) ? entrySize(k, data.get(k)) : 0) + entrySize(k, v);
+      if (bytes(next, data.size + (data.has(k) ? 0 : 1)) > limit) {
+        throw new DOMException("저장 공간(256KB)을 넘었어요.", "QuotaExceededError");
+      }
+      sum = next;
+    }
+    data.set(k, v);
+    if (onChange) onChange();
+  }
+  function removeItem(k) {
+    k = String(k);
+    if (!data.has(k)) return;
+    if (limit) sum -= entrySize(k, data.get(k));
+    data.delete(k);
+    if (onChange) onChange();
+  }
   var api = {
     getItem: function (k) { k = String(k); return data.has(k) ? data.get(k) : null; },
-    setItem: function (k, v) { data.set(String(k), String(v)); },
-    removeItem: function (k) { data.delete(String(k)); },
-    clear: function () { data.clear(); },
+    setItem: setItem,
+    removeItem: removeItem,
+    clear: function () {
+      if (data.size === 0) return;
+      data.clear();
+      sum = 0;
+      if (onChange) onChange();
+    },
     key: function (i) { var ks = Array.from(data.keys()); return i >= 0 && i < ks.length ? ks[i] : null; }
   };
-  return new Proxy(api, {
+  var proxy = new Proxy(api, {
     get: function (t, p) {
       if (p === "length") return data.size;
       if (p in t) return t[p];
       return typeof p === "string" && data.has(p) ? data.get(p) : undefined;
     },
-    set: function (t, p, v) { if (p in t) return false; data.set(String(p), String(v)); return true; },
-    deleteProperty: function (t, p) { data.delete(String(p)); return true; },
+    set: function (t, p, v) { if (p in t) return false; setItem(p, v); return true; },
+    deleteProperty: function (t, p) { removeItem(p); return true; },
     has: function (t, p) { return p in t || data.has(String(p)); },
     ownKeys: function () { return Array.from(data.keys()); },
     getOwnPropertyDescriptor: function (t, p) {
       return data.has(String(p)) ? { value: data.get(String(p)), enumerable: true, configurable: true, writable: true } : undefined;
     }
   });
+  function snapshot() {
+    var o = Object.create(null);
+    data.forEach(function (v, k) { o[k] = v; });
+    return o;
+  }
+  return { proxy: proxy, snapshot: snapshot };
 }
-function install(name) {
-  var s = makeStorage();
+function install(name, s) {
   try { Object.defineProperty(window, name, { value: s, configurable: true, enumerable: true, writable: false }); } catch (e) {}
   if (window[name] !== s) {
     try { Object.defineProperty(Object.getPrototypeOf(window), name, { get: function () { return s; }, configurable: true }); } catch (e) {}
   }
 }
-install("localStorage");
-install("sessionStorage");
+var flushTimer = 0;
+var dirty = false;
+function flushLocal() {
+  if (flushTimer) { clearTimeout(flushTimer); flushTimer = 0; }
+  if (!dirty) return;
+  dirty = false;
+  call("local.set", [local.snapshot()]).catch(function (e) {
+    report("rejection", "기기 저장 내용을 보내지 못했어요: " + text(e), "localStorage");
+  });
+}
+var local = makeStorage(BOOT.local, LOCAL_MAX, function () {
+  dirty = true;
+  if (!flushTimer) flushTimer = setTimeout(flushLocal, 500);
+});
+install("localStorage", local.proxy);
+install("sessionStorage", makeStorage(null, 0, null).proxy);
+window.addEventListener("pagehide", flushLocal);
+document.addEventListener("visibilitychange", function () { if (document.visibilityState === "hidden") flushLocal(); });
 
 var sent = 0;
 function text(v) {
@@ -124,7 +288,7 @@ function text(v) {
 function report(kind, message, where) {
   if (sent >= 30) return;
   sent++;
-  post({ type: "error", kind: kind, message: String(message).slice(0, 1000), where: where || "" });
+  post({ type: "error", kind: kind, message: String(message).slice(0, 1000), where: String(where || "").slice(0, 50) });
 }
 window.addEventListener("error", function (e) {
   var el = e.target;

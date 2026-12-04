@@ -1,0 +1,196 @@
+import { OurkitApiError } from "@ourkit/client";
+import type { AppRecord } from "@ourkit/schema";
+import { describe, expect, it, vi } from "vitest";
+import { type BridgeApi, createBridge } from "./bridge";
+
+const USER = "6f1c1c1e-1b1a-4c3e-9d1e-2b2b2b2b2b2b";
+
+function rec(id: string, createdAt: string, extra: Partial<AppRecord> = {}): AppRecord {
+  return {
+    id,
+    collection: "votes",
+    data: { v: id },
+    author: { kind: "member", userId: USER, name: "민지", left: false },
+    mine: true,
+    createdAt,
+    updatedAt: createdAt,
+    deleted: false,
+    reveal: null,
+    ...extra,
+  };
+}
+
+function fakeApi() {
+  const calls: { fn: string; args: unknown[] }[] = [];
+  const log =
+    (fn: string, value: unknown) =>
+    (...args: unknown[]) => {
+      calls.push({ fn, args });
+      return Promise.resolve(typeof value === "function" ? value(...args) : value);
+    };
+  const pages = [
+    {
+      records: [rec("b", "2026-12-05T00:00:02Z"), rec("a", "2026-12-05T00:00:01Z")],
+      cursor: "c1",
+      hasMore: true,
+    },
+    {
+      records: [
+        rec("a", "2026-12-05T00:00:01Z", { deleted: true }),
+        rec("c", "2026-12-05T00:00:03Z"),
+      ],
+      cursor: "c2",
+      hasMore: false,
+    },
+  ];
+  let page = 0;
+  const collection = (name: string) => ({
+    list: log(`list:${name}`, () => pages[page++]),
+    add: log(`add:${name}`, rec("n", "2026-12-05T00:00:09Z")),
+    update: log(`update:${name}`, rec("n", "2026-12-05T00:00:09Z")),
+    remove: log(`remove:${name}`, { ok: true }),
+  });
+  const api = {
+    data: {
+      storage: {
+        get: log("storage.get", { key: "k", value: null }),
+        set: log("storage.set", { key: "k", value: 1 }),
+      },
+      collection,
+    },
+    html: {
+      local: { get: log("local.get", { items: {} }), set: log("local.set", { items: {} }) },
+      members: log("members", {
+        members: [
+          { name: "민지", isMe: false },
+          { name: "하니", isMe: true },
+        ],
+      }),
+      scores: (name: string) => ({
+        submit: log(`submit:${name}`, { best: 3, improved: true }),
+        top: log(`top:${name}`, { scores: [{ rank: 1, name: "하니", score: 3, isMe: true }] }),
+      }),
+    },
+  } as unknown as BridgeApi;
+  return { api, calls };
+}
+
+describe("HTML 앱 연결 다리(부모 쪽)", () => {
+  it("ready 는 내 이름과 앱 제목, members 는 이름과 나인지만", async () => {
+    const { api } = fakeApi();
+    const h = createBridge(api, { title: "우리 게임" });
+    expect(await h("ready", [])).toEqual({
+      ok: true,
+      value: { me: { name: "하니" }, app: { title: "우리 게임" } },
+    });
+    expect(await h("members", [])).toEqual({
+      ok: true,
+      value: [
+        { name: "민지", isMe: false },
+        { name: "하니", isMe: true },
+      ],
+    });
+  });
+
+  it("목록은 모든 쪽을 받아 지운 것을 빼고 만든 순서로, 작성자 내부 id 는 숨김", async () => {
+    const { api, calls } = fakeApi();
+    const r = await createBridge(api, { title: "t" })("collection.list", ["votes"]);
+    expect(r.ok).toBe(true);
+    const list = (r as { value: { id: string; author: unknown }[] }).value;
+    expect(list.map((x) => x.id)).toEqual(["b", "c"]);
+    expect(list[0]?.author).toEqual({ name: "민지", isMe: true });
+    expect(JSON.stringify(list)).not.toContain(USER);
+    expect(calls.map((c) => c.args[0])).toEqual([
+      { after: null, limit: 100 },
+      { after: "c1", limit: 100 },
+    ]);
+  });
+
+  it("정해 둔 함수만, 인자 모양이 틀리면 서버를 부르지 않고 거절", async () => {
+    const { api, calls } = fakeApi();
+    const h = createBridge(api, { title: "t" });
+    for (const [m, args] of [
+      ["fetch", []],
+      ["constructor", []],
+      ["__proto__", []],
+      ["collection.add", ["votes", [1, 2]]],
+      ["collection.add", ["votes", "x"]],
+      ["collection.update", ["votes", 3, {}]],
+      ["scores.submit", ["s", "100", false]],
+      ["scores.top", ["s", 1000, null]],
+      ["local.set", [{ a: 1 }]],
+      ["me.get", []],
+    ] as [string, unknown[]][]) {
+      const r = await h(m, args);
+      expect(r.ok, m).toBe(false);
+    }
+    expect(calls).toEqual([]);
+    expect(await h("fetch", [])).toMatchObject({ error: { code: "unknown_method" } });
+  });
+
+  it("me·shared 는 범위를 부모가 정하고, 점수는 순위 배열로", async () => {
+    const { api, calls } = fakeApi();
+    const h = createBridge(api, { title: "t" });
+    expect(await h("me.get", ["diary"])).toEqual({ ok: true, value: null });
+    await h("me.set", ["diary", { a: 1 }]);
+    await h("shared.get", ["settings"]);
+    expect(await h("scores.submit", ["반응", 312, true])).toEqual({
+      ok: true,
+      value: { best: 3, improved: true },
+    });
+    expect(await h("scores.top", ["반응", 10, null])).toMatchObject({
+      ok: true,
+      value: [{ rank: 1 }],
+    });
+    await h("scores.top", ["반응", 5, true]);
+    expect(calls).toEqual([
+      { fn: "storage.get", args: ["diary", "me"] },
+      { fn: "storage.set", args: ["diary", { a: 1 }, "me"] },
+      { fn: "storage.get", args: ["settings", "shared"] },
+      { fn: "submit:반응", args: [{ score: 312, lowerIsBetter: true }] },
+      { fn: "top:반응", args: [{ n: 10 }] },
+      { fn: "top:반응", args: [{ n: 5, lowerIsBetter: true }] },
+    ]);
+  });
+
+  it("서버 오류는 코드와 안내문을 넘기고, 그 밖의 오류는 감춤", async () => {
+    const { api } = fakeApi();
+    api.data.collection = () =>
+      ({
+        add: () => Promise.reject(new OurkitApiError(413, "payload_too_large", "기록이 너무 커요.")),
+        list: () => Promise.reject(new TypeError("secret detail")),
+      }) as unknown as ReturnType<BridgeApi["data"]["collection"]>;
+    const h = createBridge(api, { title: "t" });
+    expect(await h("collection.add", ["votes", { a: 1 }])).toEqual({
+      ok: false,
+      error: { code: "payload_too_large", message: "기록이 너무 커요." },
+    });
+    const r = await h("collection.list", ["votes"]);
+    expect(JSON.stringify(r)).not.toContain("secret");
+  });
+
+  it("localStorage 저장은 한 번에 하나씩, 기다리는 동안 들어온 것은 마지막 것만", async () => {
+    const sent: unknown[] = [];
+    const gates: (() => void)[] = [];
+    const { api } = fakeApi();
+    api.html.local.set = vi.fn((items) => {
+      sent.push(items);
+      return new Promise((res) => gates.push(() => res({ items })));
+    }) as typeof api.html.local.set;
+    const h = createBridge(api, { title: "t" });
+    const p1 = h("local.set", [{ n: "1" }]);
+    const p2 = h("local.set", [{ n: "2" }]);
+    const p3 = h("local.set", [{ n: "3" }]);
+    await Promise.resolve();
+    expect(sent).toEqual([{ n: "1" }]);
+    gates.shift()?.();
+    await vi.waitFor(() => expect(sent).toHaveLength(2));
+    expect(sent[1]).toEqual({ n: "3" });
+    gates.shift()?.();
+    expect(await Promise.all([p1, p2, p3])).toEqual([
+      { ok: true, value: true },
+      { ok: true, value: true },
+      { ok: true, value: true },
+    ]);
+  });
+});
