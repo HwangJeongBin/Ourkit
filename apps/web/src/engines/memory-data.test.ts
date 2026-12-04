@@ -35,4 +35,27 @@ describe("createMemoryDataApi", () => {
     expect((await d.storage.get("k")).value).toEqual({ v: 1 });
     expect((await d.storage.get("k", "me")).value).toBeNull();
   });
+
+  it("처음 기록과 엔진 처리(추가·수정)를 거침", async () => {
+    const d = createMemoryDataApi({
+      authorName: "나",
+      seed: { items: [{ text: "우유" }, { text: "계란" }] },
+      hooks: {
+        items: {
+          add: (input) => ({ data: { ...input, done: false }, reveal: { n: 1 } }),
+          patch: (cur, input) => ({ ...cur, ...input, by: "나" }),
+        },
+      },
+    });
+    const col = d.collection("items");
+    const { records } = await col.list();
+    expect(records.map((r) => r.data)).toEqual([
+      { text: "우유", done: false },
+      { text: "계란", done: false },
+    ]);
+    expect(records[0]?.reveal).toEqual({ n: 1 });
+    expect(String(records[0]?.createdAt) < String(records[1]?.createdAt)).toBe(true);
+    const r = await col.update(String(records[0]?.id), { done: true });
+    expect(r.data).toEqual({ text: "우유", done: true, by: "나" });
+  });
 });

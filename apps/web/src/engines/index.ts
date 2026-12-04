@@ -1,11 +1,13 @@
 import { AppTheme, type EngineId } from "@ourkit/schema";
-import type { ComponentType } from "react";
-import { QnaRunner } from "./qna/runner";
-import type { RunnerProps } from "./types";
+import { qnaUi } from "./qna";
+import type { EngineDraft, EngineUi } from "./types";
 
-/** 엔진별 실행 화면. 4단계에서 체크리스트·퀴즈·메시지가 더해집니다. */
-export const RUNNERS: Partial<Record<EngineId, ComponentType<RunnerProps>>> = {
-  qna: QnaRunner,
+/**
+ * 엔진별 화면(실행·편집·미리보기). 4단계에서 체크리스트·퀴즈·메시지가 더해집니다.
+ * 엔진마다 편집기 값의 모양이 달라 여기서는 넓은 타입으로 묶습니다.
+ */
+export const ENGINE_UI: Partial<Record<EngineId, EngineUi<EngineDraft>>> = {
+  qna: qnaUi as unknown as EngineUi<EngineDraft>,
 };
 
 export const ENGINE_LABEL: Record<EngineId, string> = {

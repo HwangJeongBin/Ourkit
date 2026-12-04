@@ -1,7 +1,7 @@
 import { type LinkAppInfo, NICKNAME_MAX } from "@ourkit/schema";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../api";
-import { RUNNERS, themeOf } from "../engines";
+import { ENGINE_UI, themeOf } from "../engines";
 import { errorText, isNotFound } from "../lib/errors";
 import { useAppTheme } from "../lib/theme";
 import { Link } from "../router";
@@ -47,7 +47,7 @@ export function LinkScreen(props: { token: string; standalone: boolean }) {
     );
   }
 
-  const Runner = RUNNERS[info.engine];
+  const Runner = ENGINE_UI[info.engine]?.Runner;
   return (
     <Page>
       {info.me === null ? (
@@ -60,7 +60,12 @@ export function LinkScreen(props: { token: string; standalone: boolean }) {
               title={info.title}
               config={info.config}
               data={client.data}
-              viewer={{ kind: "participant", canManage: false, visibility: info.visibility }}
+              viewer={{
+                kind: "participant",
+                canManage: false,
+                visibility: info.visibility,
+                level: info.level,
+              }}
             />
           ) : (
             <p className="py-16 text-center text-muted">이 앱은 준비 중이에요.</p>
@@ -83,6 +88,7 @@ function JoinForm(props: {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const mode = info.nicknameMode;
+  const privacy = ENGINE_UI[info.engine]?.privacy ?? null;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -122,11 +128,7 @@ function JoinForm(props: {
         <Button type="submit" size="lg" disabled={busy}>
           참여하기
         </Button>
-        <p className="text-center text-xs text-muted">
-          {info.visibility === "group"
-            ? "내 답은 이 앱을 만든 그룹과 나만 볼 수 있어요."
-            : "내 답은 이 링크로 들어온 모두가 볼 수 있어요."}
-        </p>
+        {privacy && <p className="text-center text-xs text-muted">{privacy[info.visibility]}</p>}
       </div>
     </form>
   );

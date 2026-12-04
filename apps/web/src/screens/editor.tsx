@@ -1,10 +1,10 @@
-import { type EngineId, QnaConfig } from "@ourkit/schema";
+import type { EngineId } from "@ourkit/schema";
 import { Eye, PencilSimple } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
+import { ENGINE_UI } from "../engines";
 import { createMemoryDataApi } from "../engines/memory-data";
-import { type QnaDraft, QnaEditor, validateQnaDraft } from "../engines/qna/editor";
-import { QnaRunner } from "../engines/qna/runner";
+import type { DraftSource, EngineDraft } from "../engines/types";
 import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
 import { useAppTheme } from "../lib/theme";
@@ -19,7 +19,7 @@ type Target =
 
 interface Loaded {
   engine: EngineId;
-  draft: QnaDraft;
+  draft: EngineDraft;
   /** 수정일 때 마지막으로 읽은 버전 */
   version: number | null;
   back: string;
@@ -30,7 +30,7 @@ export function EditorScreen(props: { target: Target }) {
   const t = props.target;
   const toast = useToast();
   const [loaded, setLoaded] = useState<Loaded | null>(null);
-  const [draft, setDraft] = useState<QnaDraft | null>(null);
+  const [draft, setDraft] = useState<EngineDraft | null>(null);
   const [tab, setTab] = useState<"edit" | "preview">("edit");
   const [previewKey, setPreviewKey] = useState(0);
   const [busy, setBusy] = useState(false);
@@ -39,24 +39,37 @@ export function EditorScreen(props: { target: Target }) {
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: key 가 대상을 대표합니다
   useEffect(() => {
-    (async () => {
+    (async (): Promise<Loaded> => {
+      let engine: EngineId;
+      let src: DraftSource;
+      let version: number | null = null;
+      let back: string;
       if (t.mode === "create") {
         const tpl = await api.templates.get(t.templateId);
-        return {
-          engine: tpl.engine,
-          draft: { title: tpl.title, config: QnaConfig.parse({ ...tpl.config, theme: tpl.theme }) },
-          version: null,
-          back: `/s/${t.spaceId}/new`,
+        engine = tpl.engine;
+        src = {
+          title: tpl.title,
+          config: { ...tpl.config, theme: tpl.theme },
+          privateConfig: tpl.privateConfig ?? null,
+          seed: tpl.seed ?? null,
         };
+        back = `/s/${t.spaceId}/new`;
+      } else {
+        const app = await api.apps.get(t.appId);
+        if (app.myRole === "member") throw new Error("forbidden");
+        engine = app.engine;
+        src = {
+          title: app.title,
+          config: app.config,
+          privateConfig: app.privateConfig,
+          seed: null,
+        };
+        version = app.version;
+        back = `/a/${app.id}`;
       }
-      const app = await api.apps.get(t.appId);
-      if (app.myRole === "member") throw new Error("forbidden");
-      return {
-        engine: app.engine,
-        draft: { title: app.title, config: QnaConfig.parse(app.config) },
-        version: app.version,
-        back: `/a/${app.id}`,
-      };
+      const ui = ENGINE_UI[engine];
+      if (!ui) throw new Error("unsupported");
+      return { engine, draft: ui.toDraft(src), version, back };
     })()
       .then((l) => {
         setLoaded(l);
@@ -66,17 +79,27 @@ export function EditorScreen(props: { target: Target }) {
         setErr(
           e instanceof Error && e.message === "forbidden"
             ? "이 앱을 고칠 권한이 없어요. 만든 사람이나 편집자만 고칠 수 있어요."
-            : errorText(e),
+            : e instanceof Error && e.message === "unsupported"
+              ? "이 앱의 편집 화면은 준비 중이에요."
+              : errorText(e),
         ),
       );
   }, [key]);
 
   useAppTheme(draft?.config.theme);
-  // 미리보기 탭을 열 때마다 빈 메모리 저장소로 새로 시작
-  // biome-ignore lint/correctness/useExhaustiveDependencies: previewKey 가 바뀔 때 새로 만듭니다
-  const previewData = useMemo(() => createMemoryDataApi("나 (미리보기)"), [previewKey]);
+  const ui = loaded ? ENGINE_UI[loaded.engine] : undefined;
+  // 미리보기 탭을 열 때마다 메모리 저장소로 새로 시작(처음 기록·서버 처리 흉내 포함)
+  // biome-ignore lint/correctness/useExhaustiveDependencies: previewKey 가 바뀔 때만 새로 만듭니다
+  const previewData = useMemo(
+    () =>
+      createMemoryDataApi({
+        authorName: "나 (미리보기)",
+        ...(ui && draft ? ui.preview?.(draft) : {}),
+      }),
+    [previewKey],
+  );
 
-  if (!loaded || !draft) {
+  if (!loaded || !draft || !ui) {
     return err ? (
       <Page>
         <TopBar back={t.mode === "create" ? `/s/${t.spaceId}/new` : `/a/${t.appId}`} />
@@ -86,17 +109,10 @@ export function EditorScreen(props: { target: Target }) {
       <Loading />
     );
   }
-  if (loaded.engine !== "qna") {
-    return (
-      <Page>
-        <TopBar back={loaded.back} />
-        <p className="py-16 text-center text-muted">이 앱의 편집 화면은 준비 중이에요.</p>
-      </Page>
-    );
-  }
+  const { Editor, Runner } = ui;
 
   const save = async () => {
-    const problem = validateQnaDraft(draft);
+    const problem = ui.validate(draft);
     if (problem) {
       setErr(problem);
       setTab("edit");
@@ -104,7 +120,7 @@ export function EditorScreen(props: { target: Target }) {
     }
     setBusy(true);
     setErr(null);
-    const body = { title: draft.title.trim(), config: draft.config };
+    const body = { title: draft.title.trim(), ...ui.toBody(draft, t.mode) };
     try {
       if (t.mode === "create") {
         const app = await api.apps.create(t.spaceId, {
@@ -159,18 +175,18 @@ export function EditorScreen(props: { target: Target }) {
         </div>
       )}
       {tab === "edit" ? (
-        <QnaEditor value={draft} onChange={setDraft} />
+        <Editor value={draft} onChange={setDraft} mode={t.mode} />
       ) : (
         <div>
           <p className="mb-3 rounded-md bg-accent/10 px-3 py-2 text-sm text-ink">
-            미리보기예요. 여기서 쓴 답은 저장되지 않아요.
+            미리보기예요. 여기서 한 일은 저장되지 않아요.
           </p>
-          <QnaRunner
+          <Runner
             key={previewKey}
             title={draft.title || "제목 없음"}
             config={draft.config}
             data={previewData}
-            viewer={{ kind: "preview", canManage: true, visibility: null }}
+            viewer={{ kind: "preview", canManage: true, visibility: null, level: null }}
           />
         </div>
       )}

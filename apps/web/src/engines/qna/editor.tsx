@@ -1,17 +1,18 @@
+import { QNA_QUESTIONS_MAX, type QnaConfig, QnaConfig as QnaConfigSchema } from "@ourkit/schema";
+import { ArrowDown, ArrowUp, Trash } from "@phosphor-icons/react";
+import { Textarea } from "../../ui/input";
 import {
-  APP_TITLE_MAX,
-  QNA_QUESTIONS_MAX,
-  type QnaConfig,
-  QnaConfig as QnaConfigSchema,
-} from "@ourkit/schema";
-import { ArrowDown, ArrowUp, Plus, Trash } from "@phosphor-icons/react";
-import { Input, Label, Textarea } from "../../ui/input";
+  AddRowButton,
+  IconBtn,
+  SectionHead,
+  TitleIntro,
+  firstProblem,
+  moveItem,
+} from "../editor-parts";
 import { ThemePicker } from "../theme-picker";
+import type { EditorProps, EngineDraft } from "../types";
 
-export interface QnaDraft {
-  title: string;
-  config: QnaConfig;
-}
+export type QnaDraft = EngineDraft<QnaConfig, null>;
 
 /** 새 질문 id: 소문자·숫자 8자, 기존 id 와 겹치지 않게 */
 export function newQuestionId(taken: ReadonlySet<string>): string {
@@ -24,53 +25,31 @@ export function newQuestionId(taken: ReadonlySet<string>): string {
 }
 
 /** 저장 전 검사. 문제가 없으면 null */
-export function validateQnaDraft(d: QnaDraft): string | null {
-  if (!d.title.trim()) return "제목을 써 주세요.";
-  if (d.config.questions.some((q) => !q.text.trim())) return "비어 있는 질문이 있어요.";
-  const r = QnaConfigSchema.safeParse(d.config);
-  return r.success ? null : (r.error.issues[0]?.message ?? "설정을 확인해 주세요.");
+export function validateQnaDraft(d: Pick<QnaDraft, "title" | "config">): string | null {
+  return firstProblem(
+    d.title,
+    [d.config.questions.some((q) => !q.text.trim()) && "비어 있는 질문이 있어요."],
+    QnaConfigSchema.safeParse(d.config),
+  );
 }
 
-export function QnaEditor(props: { value: QnaDraft; onChange: (v: QnaDraft) => void }) {
-  const { title, config } = props.value;
+export function QnaEditor(props: EditorProps<QnaDraft>) {
+  const { value } = props;
+  const { config } = value;
   const set = (patch: Partial<QnaConfig>) =>
-    props.onChange({ title, config: { ...config, ...patch } });
+    props.onChange({ ...value, config: { ...config, ...patch } });
   const questions = config.questions;
-  const move = (i: number, d: -1 | 1) => {
-    const next = [...questions];
-    const [q] = next.splice(i, 1);
-    if (q) next.splice(i + d, 0, q);
-    set({ questions: next });
-  };
 
   return (
     <div className="space-y-6">
+      <TitleIntro
+        title={value.title}
+        intro={config.intro}
+        onTitle={(title) => props.onChange({ ...value, title })}
+        onIntro={(intro) => set({ intro })}
+      />
       <section>
-        <Label htmlFor="title">제목</Label>
-        <Input
-          id="title"
-          value={title}
-          maxLength={APP_TITLE_MAX}
-          onChange={(e) => props.onChange({ title: e.target.value, config })}
-        />
-      </section>
-      <section>
-        <Label htmlFor="intro">안내 문구</Label>
-        <Textarea
-          id="intro"
-          value={config.intro}
-          maxLength={300}
-          placeholder="참여하는 사람에게 보여 줄 한두 줄"
-          onChange={(e) => set({ intro: e.target.value })}
-        />
-      </section>
-      <section>
-        <div className="mb-1.5 flex items-baseline justify-between">
-          <span className="text-sm font-semibold">질문</span>
-          <span className="text-xs text-muted">
-            {questions.length} / {QNA_QUESTIONS_MAX}
-          </span>
-        </div>
+        <SectionHead title="질문" count={questions.length} max={QNA_QUESTIONS_MAX} />
         <ol className="space-y-2">
           {questions.map((q, i) => (
             <li key={q.id} className="flex items-start gap-1.5" data-testid="question-row">
@@ -92,13 +71,17 @@ export function QnaEditor(props: { value: QnaDraft; onChange: (v: QnaDraft) => v
                 }
               />
               <div className="flex shrink-0 flex-col">
-                <IconBtn label="위로" disabled={i === 0} onClick={() => move(i, -1)}>
+                <IconBtn
+                  label="위로"
+                  disabled={i === 0}
+                  onClick={() => set({ questions: moveItem(questions, i, -1) })}
+                >
                   <ArrowUp size={16} />
                 </IconBtn>
                 <IconBtn
                   label="아래로"
                   disabled={i === questions.length - 1}
-                  onClick={() => move(i, 1)}
+                  onClick={() => set({ questions: moveItem(questions, i, 1) })}
                 >
                   <ArrowDown size={16} />
                 </IconBtn>
@@ -113,8 +96,7 @@ export function QnaEditor(props: { value: QnaDraft; onChange: (v: QnaDraft) => v
             </li>
           ))}
         </ol>
-        <button
-          type="button"
+        <AddRowButton
           disabled={questions.length >= QNA_QUESTIONS_MAX}
           onClick={() =>
             set({
@@ -124,34 +106,14 @@ export function QnaEditor(props: { value: QnaDraft; onChange: (v: QnaDraft) => v
               ],
             })
           }
-          className="mt-2 flex h-11 w-full items-center justify-center gap-1.5 rounded-md border border-dashed border-line text-[15px] font-semibold text-muted hover:bg-surface disabled:opacity-50"
         >
-          <Plus size={18} /> 질문 추가
-        </button>
+          질문 추가
+        </AddRowButton>
         <p className="mt-2 text-xs text-muted">
           이미 답이 있는 질문을 지우면 그 질문의 답도 더 이상 보이지 않아요.
         </p>
       </section>
       <ThemePicker value={config.theme} onChange={(theme) => set({ theme })} />
     </div>
-  );
-}
-
-function IconBtn(props: {
-  label: string;
-  disabled?: boolean;
-  onClick: () => void;
-  children: React.ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      aria-label={props.label}
-      disabled={props.disabled}
-      onClick={props.onClick}
-      className="inline-flex h-[22px] w-9 items-center justify-center rounded text-muted hover:bg-ink/5 disabled:opacity-30 [&:only-child]:h-11"
-    >
-      {props.children}
-    </button>
   );
 }

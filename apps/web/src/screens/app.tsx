@@ -2,7 +2,7 @@ import type { AppDetail } from "@ourkit/schema";
 import { PencilSimple, ShareNetwork } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
-import { RUNNERS, themeOf } from "../engines";
+import { ENGINE_UI, themeOf } from "../engines";
 import { errorText } from "../lib/errors";
 import { useAppTheme } from "../lib/theme";
 import { Link } from "../router";
@@ -33,7 +33,7 @@ export function AppScreen(props: { appId: string; standalone: boolean }) {
       <Loading />
     );
   }
-  const Runner = RUNNERS[app.engine];
+  const Runner = ENGINE_UI[app.engine]?.Runner;
   const canManage = app.myRole !== "member";
   return (
     <Page>
@@ -67,7 +67,7 @@ export function AppScreen(props: { appId: string; standalone: boolean }) {
           title={app.title}
           config={app.config}
           data={data}
-          viewer={{ kind: "member", canManage, visibility: null }}
+          viewer={{ kind: "member", canManage, visibility: null, level: null }}
         />
       ) : (
         <p className="py-16 text-center text-muted">이 앱은 준비 중이에요.</p>
