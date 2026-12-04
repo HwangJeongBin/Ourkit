@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { extractSecrets, usesLocalStorage, utf8Bytes } from "./html";
+import { extractSecrets, normalizeAnswer, secretOpenAt, usesLocalStorage, utf8Bytes } from "./html";
 
 const page = (block: string) =>
   `<!doctype html><html><head><title>퀴즈</title></head><body><h1>안녕</h1>${block}<script>go()</script></body></html>`;
@@ -68,5 +68,18 @@ describe("올리기 전 검사 도우미", () => {
     expect(usesLocalStorage("ourkit.me.set('a', 1)")).toBe(false);
     expect(utf8Bytes("가a")).toBe(4);
     expect(utf8Bytes("é😀")).toBe(Buffer.byteLength("é😀"));
+  });
+});
+
+describe("비밀 도우미", () => {
+  it("정답 비교는 공백·대소문자·조합형 차이를 무시", () => {
+    expect(normalizeAnswer(" Jeju  Island ")).toBe("jejuisland");
+    expect(normalizeAnswer("제주 도")).toBe(normalizeAnswer("제주도".normalize("NFD")));
+  });
+  it("openAt 에 시간대가 없으면 한국 시간", () => {
+    expect(secretOpenAt("2027-05-01")?.toISOString()).toBe("2027-04-30T15:00:00.000Z");
+    expect(secretOpenAt("2027-05-01 09:30")?.toISOString()).toBe("2027-05-01T00:30:00.000Z");
+    expect(secretOpenAt("2027-05-01T09:30:00Z")?.toISOString()).toBe("2027-05-01T09:30:00.000Z");
+    expect(secretOpenAt("언젠가")).toBeNull();
   });
 });

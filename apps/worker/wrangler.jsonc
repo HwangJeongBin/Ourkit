@@ -36,7 +36,8 @@
       "namespace_id": "1002",
       "simple": { "limit": 30, "period": 60 }
     },
-    { "name": "RL_IP_WRITE", "namespace_id": "1003", "simple": { "limit": 120, "period": 60 } }
+    { "name": "RL_IP_WRITE", "namespace_id": "1003", "simple": { "limit": 120, "period": 60 } },
+    { "name": "RL_SECRET_TRY", "namespace_id": "1004", "simple": { "limit": 10, "period": 60 } }
   ],
 
   // 화면과 API 가 같은 주소라 쿠키 도메인은 비워 둡니다(호스트 전용 쿠키).

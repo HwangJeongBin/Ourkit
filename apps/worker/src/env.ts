@@ -6,6 +6,7 @@ export interface Env {
   RL_JOIN?: RateLimit;
   RL_PARTICIPANT_WRITE?: RateLimit;
   RL_IP_WRITE?: RateLimit;
+  RL_SECRET_TRY?: RateLimit;
 
   NODE_ENV: string;
   API_ORIGIN: string;

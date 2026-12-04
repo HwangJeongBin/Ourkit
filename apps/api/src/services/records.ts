@@ -630,7 +630,7 @@ export async function putKv(
 // ── HTML 앱 연결 다리(2-3) ───────────────────────────────
 // 아래는 HTML 앱에서만 열립니다. 다른 엔진이면 404 입니다.
 
-function requireHtml(a: AppAccess) {
+export function requireHtml(a: AppAccess) {
   if (a.engine !== "html") throw errors.notFound();
 }
 

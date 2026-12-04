@@ -8,6 +8,7 @@ import {
   PutKvInput,
   PutLocalInput,
   RestoreHtmlInput,
+  SecretCheckInput,
   SubmitScoreInput,
   UpdateAppInput,
   UpdateLinkInput,
@@ -63,6 +64,7 @@ import {
   topScores,
   updateRecord,
 } from "../services/records";
+import { checkSecret, openLocked, principalKey } from "../services/secrets";
 import type { AppEnv, Deps } from "../types";
 
 const WRITE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
@@ -89,6 +91,21 @@ function dataRoutes(deps: Deps, resolve: (c: Context<AppEnv>) => Promise<AppAcce
   /** 쓰기가 끝난 뒤 알립니다. 지금은 아무 일도 하지 않고, 나중에 실시간 전달에 씁니다. */
   const changed = (a: AppAccess, target: "records" | "kv", name: string) =>
     deps.changes.publish({ appId: a.appId, spaceId: a.spaceId, target, name, at: deps.now() });
+
+  // ── HTML 앱 비밀(2-4) ──
+  r.post("/secrets/:key/check", async (c) => {
+    const a = await resolve(c);
+    const key = c.req.param("key");
+    const { answer } = await parseJson(c, SecretCheckInput);
+    if (!(await deps.rateLimiter.take(`${a.appId}:${principalKey(a)}:${key}`, "secretTry"))) {
+      throw errors.rateLimited();
+    }
+    return c.json(await checkSecret(c.var.db, a, key, answer, deps.now()));
+  });
+  r.get("/locked/:key", async (c) => {
+    const a = await resolve(c);
+    return c.json(await openLocked(c.var.db, a, c.req.param("key"), deps.now()));
+  });
 
   r.get("/kv/:scope/:key", async (c) => {
     const a = await resolve(c);

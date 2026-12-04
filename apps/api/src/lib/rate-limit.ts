@@ -18,6 +18,8 @@ export const RATE_RULES = {
   participantWrite: { capacity: 30, windowMs: 60_000 },
   /** 링크 참여자 쓰기: 같은 링크·같은 IP 에서(참여자를 새로 만들어 우회하는 것 방지) */
   ipWrite: { capacity: 120, windowMs: 60_000 },
+  /** HTML 앱 비밀 정답 확인: 사람 한 명이 키 하나에(마구 넣어 보기 방지, 설계 4장) */
+  secretTry: { capacity: 10, windowMs: 60_000 },
 } satisfies Record<string, RateRule>;
 
 export type RateRuleName = keyof typeof RATE_RULES;

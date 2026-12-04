@@ -200,3 +200,16 @@ export const ScoreEntry = z.object({
 });
 export const ScoreBoard = z.object({ scores: z.array(ScoreEntry) });
 export type ScoreBoard = z.infer<typeof ScoreBoard>;
+
+// ── HTML 앱 비밀(2-4): 정답 확인·잠긴 내용 ─────────────
+export const SecretCheckInput = z.object({ answer: z.string().max(500) }).strict();
+export type SecretCheckInput = z.infer<typeof SecretCheckInput>;
+export const SecretCheckResult = z.object({ correct: z.boolean() });
+export type SecretCheckResult = z.infer<typeof SecretCheckResult>;
+
+/** 열렸으면 content, 아직이면 언제 열리는지(until)·어떤 정답을 맞히면 열리는지(needs) */
+export const LockedResult = z.union([
+  z.object({ open: z.literal(true), content: z.string() }),
+  z.object({ open: z.literal(false), until: z.string().nullable(), needs: z.string().nullable() }),
+]);
+export type LockedResult = z.infer<typeof LockedResult>;

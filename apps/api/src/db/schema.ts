@@ -191,6 +191,7 @@ export const linkParticipants = pgTable(
 /**
  * storage.get/set. owner_kind=app 은 앱 공용(owner_id ''), user/participant 는 사람마다.
  * local_user/local_participant 는 HTML 앱의 localStorage 대체품(사람마다 키 하나).
+ * solved_user/solved_participant 는 HTML 앱 비밀 정답을 맞힌 기록(키마다 한 줄, 값 true). 잠긴 내용 "or" 조건에 씁니다.
  */
 export const appKv = pgTable(
   "app_kv",
@@ -198,7 +199,15 @@ export const appKv = pgTable(
     appId: uuid("app_id").notNull(),
     spaceId: uuid("space_id").notNull(),
     ownerKind: text("owner_kind")
-      .$type<"app" | "user" | "participant" | "local_user" | "local_participant">()
+      .$type<
+        | "app"
+        | "user"
+        | "participant"
+        | "local_user"
+        | "local_participant"
+        | "solved_user"
+        | "solved_participant"
+      >()
       .notNull(),
     ownerId: text("owner_id").notNull(),
     key: text("key").notNull(),

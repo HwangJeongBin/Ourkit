@@ -32,6 +32,7 @@ export function bindingRateLimiter(env: Env, now: () => Date): RateLimiter {
     join: env.RL_JOIN,
     participantWrite: env.RL_PARTICIPANT_WRITE,
     ipWrite: env.RL_IP_WRITE,
+    secretTry: env.RL_SECRET_TRY,
   };
   return {
     async take(key, rule) {

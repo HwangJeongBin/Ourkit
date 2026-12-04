@@ -125,3 +125,25 @@ export const RunPayload = z.object({
   local: z.record(z.string()).nullable().optional(),
 });
 export type RunPayload = z.infer<typeof RunPayload>;
+
+/**
+ * 비밀 정답 비교용으로 다듬기: 유니코드 정규화(NFC), 모든 공백 제거, 소문자.
+ * "제주 도" 와 "제주도", "Seoul" 과 "seoul" 을 같게 봅니다.
+ */
+export function normalizeAnswer(s: string): string {
+  return s.normalize("NFC").replace(/\s+/gu, "").toLowerCase();
+}
+
+/**
+ * 잠긴 내용의 openAt 을 시각으로. 시간대를 적지 않으면 한국 시간으로 봅니다
+ * ("2027-05-01" → 2027-05-01 00:00 KST). 읽을 수 없으면 null.
+ */
+export function secretOpenAt(s: string): Date | null {
+  let v = s.trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(v)) v = `${v}T00:00:00+09:00`;
+  else if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(:\d{2}(\.\d+)?)?$/.test(v)) {
+    v = `${v.replace(" ", "T")}+09:00`;
+  }
+  const t = Date.parse(v);
+  return Number.isNaN(t) ? null : new Date(t);
+}
