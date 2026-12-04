@@ -22,6 +22,12 @@ export function escapeHtml(s: string): string {
     .replace(/'/g, "&#39;");
 }
 
+/** 홈과 미리보기를 못 가져왔을 때 쓰는 기본 문구 */
+export const DEFAULT_META = {
+  title: "Ourkit",
+  description: "친구·커플이 템플릿으로 만드는 작은 앱",
+} as const;
+
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 export function renderOg(html: string, m: OgMeta): string {
@@ -47,9 +53,24 @@ export function renderOg(html: string, m: OgMeta): string {
   ]
     .filter(Boolean)
     .join("\n    ");
+  // 빌드 때 홈용 태그가 이미 들어 있을 수 있어(homeOgHtml) 먼저 지우고 새로 넣습니다.
   return html
+    .replace(/<meta (?:property="og:|name="twitter:|name="robots")[^>]*>\s*/gi, "")
     .replace(/<meta name="description"[^>]*>\s*/i, "")
     .replace(/<title>[^<]*<\/title>/i, tags);
+}
+
+/**
+ * 홈("/")과 그 밖의 SPA 경로용 OG. 이 경로들은 Worker 를 거치지 않는 정적 파일이라
+ * 배포 빌드 때 dist/index.html 에 미리 넣습니다(scripts/home-og.ts).
+ */
+export function homeOgHtml(html: string, site: string): string {
+  const origin = site.replace(/\/$/, "");
+  return renderOg(html, {
+    ...DEFAULT_META,
+    url: `${origin}/`,
+    image: ogImageUrl(origin, "cream", OG_FALLBACK_EMOJI),
+  });
 }
 
 // ── OG 이미지 ─────────────────────────────────────────────

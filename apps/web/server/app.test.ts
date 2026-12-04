@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import { THEMES } from "@ourkit/tokens";
 import { describe, expect, it } from "vitest";
 import { createWebServer } from "./app";
-import { OG_EMOJIS, emojiSlug, escapeHtml, ogImageFile } from "./og";
+import { OG_EMOJIS, emojiSlug, escapeHtml, homeOgHtml, ogImageFile, renderOg } from "./og";
 
 const TOKEN = "AAAAAAAAAAAAAAAAAAAAAA";
 const dist = mkdtempSync(join(tmpdir(), "ourkit-web-"));
@@ -126,6 +126,30 @@ describe("웹 서버 OG", () => {
       (f) => !existsSync(join(publicDir, f)),
     );
     expect(missing).toEqual([]);
+  });
+
+  it("홈 OG 는 빌드 때 넣고, 공유 링크 페이지는 그 태그를 지우고 자기 태그만 넣음(중복 없음)", () => {
+    const raw = `<html><head><meta name="description" content="x" />
+<title>Ourkit</title></head></html>`;
+    const home = homeOgHtml(raw, "https://ourkit.test/");
+    expect(home).toContain(`<meta property="og:url" content="https://ourkit.test/" />`);
+    expect(home).toContain(`content="https://ourkit.test/og/cream-2728.png?v=1"`);
+    expect(home.match(/name="description"/g)).toHaveLength(1);
+
+    const link = renderOg(home, {
+      title: "퀴즈",
+      description: "풀어 봐",
+      url: "https://ourkit.test/l/abc",
+      image: "https://ourkit.test/og/mint-1f430.png?v=1",
+      noindex: true,
+    });
+    for (const tag of ["og:title", "og:url", "og:image", "og:image:width", "twitter:card"]) {
+      expect(link.match(new RegExp(`(property|name)="${tag}"`, "g")), tag).toHaveLength(1);
+    }
+    expect(link.match(/<title>/g)).toHaveLength(1);
+    expect(link.match(/name="description"/g)).toHaveLength(1);
+    expect(link).toContain(`content="https://ourkit.test/l/abc"`);
+    expect(link).not.toContain("cream-2728");
   });
 
   it("escapeHtml", () => {

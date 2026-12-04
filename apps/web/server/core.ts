@@ -1,6 +1,6 @@
 import { InvitePreview, LinkPreview, TOKEN_PATTERN } from "@ourkit/schema";
 import { Hono } from "hono";
-import { type OgMeta, ogImageUrl, renderOg } from "./og";
+import { DEFAULT_META, type OgMeta, ogImageUrl, renderOg } from "./og";
 
 /**
  * 웹의 동적 경로(OG 미리보기, /run noindex). 런타임에 기대는 두 가지는 주입받습니다.
@@ -21,11 +21,6 @@ export interface WebCoreOptions {
 interface Parser<T> {
   safeParse(v: unknown): { success: true; data: T } | { success: false };
 }
-
-const DEFAULT_META = {
-  title: "Ourkit",
-  description: "친구·커플이 템플릿으로 만드는 작은 앱",
-};
 
 /** SPA 경로에 내려 줄 index.html. /run 은 WebView 내부용이라 검색에서 뺍니다. */
 export async function spaPage(indexHtml: () => Promise<string>, path: string) {
