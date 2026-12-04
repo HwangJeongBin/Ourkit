@@ -9,7 +9,8 @@ export function ToastProvider(props: { children: React.ReactNode }) {
   const show = useCallback((m: string) => {
     setMsg(m);
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => setMsg(null), 2200);
+    // 긴 안내는 읽을 시간을 더 줌
+    timer.current = setTimeout(() => setMsg(null), Math.max(2200, m.length * 90));
   }, []);
   return (
     <ToastCtx.Provider value={show}>
@@ -19,7 +20,7 @@ export function ToastProvider(props: { children: React.ReactNode }) {
         className="pointer-events-none fixed inset-x-0 bottom-6 z-50 flex justify-center px-4"
       >
         {msg && (
-          <div className="rounded-full bg-neutral-900/90 px-4 py-2.5 text-sm font-medium text-white shadow-lg">
+          <div className="max-w-sm rounded-2xl bg-neutral-900/90 px-4 py-2.5 text-center text-sm font-medium text-white shadow-lg">
             {msg}
           </div>
         )}

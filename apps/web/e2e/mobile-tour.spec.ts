@@ -60,6 +60,11 @@ test("작은 휴대폰 화면 둘러보기", async ({ page, browser }) => {
     .first()
     .click();
   await shot(page, "t03-space");
+  await page.getByRole("button", { name: "초대 링크 만들기" }).click();
+  await expect(page.getByTestId("invite-url")).toContainText("/i/");
+  await expect(page.getByRole("button", { name: "공유하기" })).toBeVisible();
+  await noHorizontalScroll(page, "초대 링크");
+  await shot(page, "t04-space-invite");
 
   const guest = await joinAsGuest(browser, linkUrl, "하니");
   await guest.page.setViewportSize({ width: 360, height: 740 });

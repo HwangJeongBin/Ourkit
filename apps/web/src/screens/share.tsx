@@ -13,7 +13,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { themeOf } from "../engines";
 import { errorText } from "../lib/errors";
-import { copyText, shareUrl } from "../lib/share";
+import { copyText, shareOrCopy } from "../lib/share";
 import { useAppTheme } from "../lib/theme";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -104,7 +104,8 @@ export function ShareScreen(props: { appId: string }) {
   };
   const share = async () => {
     if (!link.url) return;
-    if (!(await shareUrl(link.url, app.title))) await copy();
+    const note = await shareOrCopy(link.url, app.title);
+    if (note) toast(note);
   };
   const disabled = !canEdit || busy;
   const level = link.level ?? "view";

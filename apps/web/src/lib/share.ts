@@ -8,14 +8,32 @@ export async function copyText(text: string): Promise<boolean> {
   }
 }
 
-/** 휴대폰 공유 시트. 없으면 false(호출한 쪽에서 복사로 대신) */
-export async function shareUrl(url: string, title: string): Promise<boolean> {
-  if (typeof navigator.share !== "function") return false;
+/**
+ * 휴대폰 공유 시트(카카오톡·인스타그램·문자 등 설치된 앱 목록).
+ * - shared: 공유 시트를 열었음(사용자가 그냥 닫은 경우 포함)
+ * - unsupported: 이 브라우저에 공유 시트가 없음(PC 일부, 카카오톡·인스타 안드로이드 인앱 브라우저 등)
+ * - failed: 열지 못함(사용자 동작 직후가 아니라서 막힌 경우 등)
+ */
+export async function shareUrl(
+  url: string,
+  title: string,
+): Promise<"shared" | "unsupported" | "failed"> {
+  if (typeof navigator.share !== "function") return "unsupported";
   try {
     await navigator.share({ url, title });
-    return true;
-  } catch {
-    // 사용자가 닫은 경우도 여기로 옵니다.
-    return true;
+    return "shared";
+  } catch (e) {
+    return e instanceof DOMException && e.name === "AbortError" ? "shared" : "failed";
   }
+}
+
+/** 공유 시트를 열고, 못 열면 복사로 대신합니다. 보여 줄 안내 문구를 돌려줍니다(없으면 null). */
+export async function shareOrCopy(url: string, title: string): Promise<string | null> {
+  const r = await shareUrl(url, title);
+  if (r === "shared") return null;
+  if (!(await copyText(url)))
+    return "이 브라우저에서는 공유할 수 없어요. 주소를 길게 눌러 복사해 주세요.";
+  return r === "unsupported"
+    ? "이 브라우저는 공유 창을 열 수 없어 링크를 복사했어요. 메신저에 붙여 넣어 주세요."
+    : "링크를 복사했어요";
 }

@@ -1,10 +1,18 @@
 import type { AppSummary, Me, Space, SpaceMember } from "@ourkit/schema";
-import { CaretRight, Copy, LinkSimple, Plus, SignOut } from "@phosphor-icons/react";
+import {
+  CaretRight,
+  Copy,
+  LinkSimple,
+  Plus,
+  ShareNetwork,
+  SignOut,
+  UserPlus,
+} from "@phosphor-icons/react";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { ENGINE_LABEL } from "../engines";
 import { errorText } from "../lib/errors";
-import { copyText } from "../lib/share";
+import { copyText, shareOrCopy } from "../lib/share";
 import { Link, navigate } from "../router";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -38,8 +46,8 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
   const invite = async () => {
     try {
       const url = (await api.spaces.createInvite(props.spaceId)).url;
+      // 서버를 다녀온 뒤라 공유 시트는 막힐 수 있어(사용자 동작 직후가 아님) 아래 버튼으로 엽니다.
       setInviteUrl(url);
-      if (await copyText(url)) toast("초대 링크를 복사했어요");
     } catch (e) {
       setErr(errorText(e));
     }
@@ -120,14 +128,35 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
             </li>
           ))}
         </ul>
-        <Button variant="secondary" className="mt-3 w-full" onClick={invite}>
-          <Copy size={18} /> 초대 링크 만들기
-        </Button>
-        {inviteUrl && (
-          <p className="mt-2 break-all rounded-md bg-surface px-3 py-2 text-sm">
-            {inviteUrl}
-            <span className="block text-xs text-muted">7일 동안 쓸 수 있어요.</span>
-          </p>
+        {inviteUrl ? (
+          <div className="mt-3 rounded-lg bg-surface p-3 shadow-sm">
+            <p className="break-all text-sm" data-testid="invite-url">
+              {inviteUrl}
+            </p>
+            <p className="mt-0.5 text-xs text-muted">7일 동안 쓸 수 있어요.</p>
+            <div className="mt-3 grid grid-cols-2 gap-2">
+              <Button
+                variant="secondary"
+                onClick={async () => {
+                  if (await copyText(inviteUrl)) toast("초대 링크를 복사했어요");
+                }}
+              >
+                <Copy size={18} /> 복사
+              </Button>
+              <Button
+                onClick={async () => {
+                  const note = await shareOrCopy(inviteUrl, `${space.name}에 초대할게요`);
+                  if (note) toast(note);
+                }}
+              >
+                <ShareNetwork size={18} /> 공유하기
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <Button variant="secondary" className="mt-3 w-full" onClick={invite}>
+            <UserPlus size={18} /> 초대 링크 만들기
+          </Button>
         )}
       </section>
 
