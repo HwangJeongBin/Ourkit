@@ -1,6 +1,13 @@
-import { InvitePreview, LinkPreview, TOKEN_PATTERN } from "@ourkit/schema";
+import {
+  InvitePreview,
+  LinkPreview,
+  RUN_TICKET_PATTERN,
+  RunPayload,
+  TOKEN_PATTERN,
+} from "@ourkit/schema";
 import { Hono } from "hono";
 import { DEFAULT_META, type OgMeta, ogImageUrl, renderOg } from "./og";
+import { bootstrapScript, injectBootstrap, runErrorPage, runHeaders } from "./run";
 
 /**
  * 웹의 동적 경로(OG 미리보기, /run noindex). 런타임에 기대는 두 가지는 주입받습니다.
@@ -16,6 +23,8 @@ export interface WebCoreOptions {
   publicOrigin: string;
   /** API 미리보기 응답을 기다리는 최대 시간 */
   timeoutMs?: number;
+  /** HTML 앱 실행 칸이 API 를 기다리는 최대 시간 */
+  runTimeoutMs?: number;
 }
 
 interface Parser<T> {
@@ -95,6 +104,28 @@ export function createWebCore(opts: WebCoreOptions) {
         }
       : { ...DEFAULT_META, url, image: defaultImage, noindex: true };
     return page(meta, "private, max-age=60");
+  });
+
+  // HTML 앱 실행 칸(2단계). API 에서 실행 표로 HTML 을 읽어 연결 코드를 넣고 격리 헤더와 함께 내보냅니다.
+  app.get("/run/h/:ticket", async (c) => {
+    const ticket = c.req.param("ticket");
+    const fail = (kind: "expired" | "failed", status: 404 | 502) =>
+      new Response(runErrorPage(kind, site), { status, headers: runHeaders() });
+    if (!RUN_TICKET_PATTERN.test(ticket)) return fail("expired", 404);
+    let res: Response;
+    try {
+      res = await opts.requestApi(`/v1/run/${ticket}`, {
+        headers: { accept: "application/json" },
+        signal: AbortSignal.timeout(opts.runTimeoutMs ?? 10_000),
+      });
+    } catch {
+      return fail("failed", 502);
+    }
+    if (res.status === 404) return fail("expired", 404);
+    const parsed = res.ok ? RunPayload.safeParse(await res.json().catch(() => null)) : null;
+    if (!parsed?.success) return fail("failed", 502);
+    const script = bootstrapScript({ title: parsed.data.title, parentOrigin: site });
+    return new Response(injectBootstrap(parsed.data.html, script), { headers: runHeaders() });
   });
 
   app.get("/run/*", (c) => spaPage(opts.indexHtml, c.req.path));

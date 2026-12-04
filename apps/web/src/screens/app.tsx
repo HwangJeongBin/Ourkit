@@ -3,6 +3,7 @@ import { PencilSimple, ShareNetwork } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { ENGINE_UI, themeOf } from "../engines";
+import { HtmlRunner } from "../engines/html/runner";
 import { errorText } from "../lib/errors";
 import { useAppTheme } from "../lib/theme";
 import { Link } from "../router";
@@ -35,33 +36,46 @@ export function AppScreen(props: { appId: string; standalone: boolean }) {
   }
   const Runner = ENGINE_UI[app.engine]?.Runner;
   const canManage = app.myRole !== "member";
+  const topBar = (
+    <TopBar
+      back={`/s/${app.spaceId}`}
+      title={app.engine === "html" ? app.title : undefined}
+      right={
+        <>
+          {canManage && (
+            <Link
+              to={`/a/${app.id}/edit`}
+              aria-label="앱 고치기"
+              className="inline-flex h-10 w-10 items-center justify-center rounded-md hover:bg-ink/5"
+            >
+              <PencilSimple size={22} />
+            </Link>
+          )}
+          <Link
+            to={`/a/${app.id}/share`}
+            aria-label="공유"
+            className="inline-flex h-10 w-10 items-center justify-center rounded-md hover:bg-ink/5"
+          >
+            <ShareNetwork size={22} />
+          </Link>
+        </>
+      }
+    />
+  );
+
+  // 직접 만든 앱은 화면 전체 너비·높이를 실행 칸에 줍니다.
+  if (app.engine === "html") {
+    return (
+      <div className="flex h-[100dvh] flex-col">
+        {!props.standalone && <div className="px-4">{topBar}</div>}
+        <HtmlRunner appId={app.id} title={app.title} showErrors={canManage} />
+      </div>
+    );
+  }
+
   return (
     <Page>
-      {!props.standalone && (
-        <TopBar
-          back={`/s/${app.spaceId}`}
-          right={
-            <>
-              {canManage && (
-                <Link
-                  to={`/a/${app.id}/edit`}
-                  aria-label="앱 고치기"
-                  className="inline-flex h-10 w-10 items-center justify-center rounded-md hover:bg-ink/5"
-                >
-                  <PencilSimple size={22} />
-                </Link>
-              )}
-              <Link
-                to={`/a/${app.id}/share`}
-                aria-label="공유"
-                className="inline-flex h-10 w-10 items-center justify-center rounded-md hover:bg-ink/5"
-              >
-                <ShareNetwork size={22} />
-              </Link>
-            </>
-          }
-        />
-      )}
+      {!props.standalone && topBar}
       {Runner ? (
         <Runner
           title={app.title}
