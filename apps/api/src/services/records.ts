@@ -1,5 +1,6 @@
 import {
   APP_RECORDS_MAX,
+  APP_SEED_MAX,
   type CollectionAccess,
   type CollectionManifest,
   ENGINES,
@@ -10,6 +11,7 @@ import {
   RECORDS_PAGE_MAX,
   RECORD_INPUT,
   RECORD_MAX_BYTES,
+  gradeQuiz,
   linkWriteNeedsNickname,
 } from "@ourkit/schema";
 import { type SQL, and, asc, count, eq, gt, isNull, or, sql } from "drizzle-orm";
@@ -17,7 +19,13 @@ import type { Db, DbOrTx } from "../db/client";
 import { appKv, appRecords, apps, linkParticipants, spaceMembers, users } from "../db/schema";
 import { errors, iso, jsonBytes } from "../lib/http";
 import { isUuid } from "../lib/tokens";
-import { type AppAccess, isManager, linkLevelOf, participantName } from "./app-access";
+import {
+  type AppAccess,
+  type MemberPrincipal,
+  isManager,
+  linkLevelOf,
+  participantName,
+} from "./app-access";
 
 /**
  * 앱 데이터(SDK 표면: collection.* / storage.*).
@@ -122,8 +130,7 @@ const HOOKS: Record<string, Hooks> = {
       const answers = key.data.answers;
       const choices = input.choices as number[];
       if (choices.length !== answers.length) throw errors.badRequest("모든 문제에 답해 주세요.");
-      const correct = choices.map((c, i) => c === answers[i]);
-      return { choices, correct, score: correct.filter(Boolean).length, total: answers.length };
+      return gradeQuiz(answers, choices);
     },
     // 남의 제출은 점수만 보입니다(고른 답을 보면 정답을 알 수 있으므로). 정답은 제출한 본인에게만 공개.
     project: (r, { a, own }) => {
@@ -392,6 +399,49 @@ export async function addRecord(
     if (!row) throw new Error("기록 저장 실패");
     return toDto(a, await getOne(tx, a, collection, row.id));
   });
+}
+
+/**
+ * 앱을 만들 때 처음 기록(체크리스트의 처음 항목 등)을 만든 사람이 쓴 기록으로 넣습니다.
+ * createApp 의 트랜잭션 안에서 부르며, 보통 추가와 같은 입력 검사·엔진 처리를 거칩니다.
+ * 1인 1회 컬렉션(퀴즈 제출)은 넣을 수 없습니다.
+ */
+export async function seedRecords(
+  tx: DbOrTx,
+  a: AppAccess<MemberPrincipal>,
+  seed: Record<string, unknown[]>,
+  now: Date,
+) {
+  const total = Object.values(seed).reduce((n, list) => n + list.length, 0);
+  if (total > APP_SEED_MAX) {
+    throw errors.badRequest(`처음 기록은 ${APP_SEED_MAX}개까지 넣을 수 있습니다.`);
+  }
+  const values: (typeof appRecords.$inferInsert)[] = [];
+  const ctx = { a, now, actorName: () => actorNameOf(tx, a) };
+  for (const [collection, list] of Object.entries(seed)) {
+    const m = ENGINES[a.engine].collections[collection];
+    if (!m || m.onePerAuthor)
+      throw errors.badRequest(`${collection} 에는 처음 기록을 넣을 수 없습니다.`);
+    const hook = HOOKS[`${a.engine}/${collection}`]?.add;
+    for (const body of list) {
+      const input = parseInput(a.engine, collection, "add", body);
+      const data = hook ? await hook(input, ctx) : input;
+      if (jsonBytes(data) > RECORD_MAX_BYTES) throw errors.tooLarge();
+      // 넣은 순서대로 보이도록 1ms 씩 차이를 둡니다(목록은 만든 시각 순).
+      const at = new Date(now.getTime() + values.length);
+      values.push({
+        appId: a.appId,
+        spaceId: a.spaceId,
+        collection,
+        authorUserId: a.principal.userId,
+        authorParticipantId: null,
+        data,
+        createdAt: at,
+        updatedAt: at,
+      });
+    }
+  }
+  if (values.length > 0) await tx.insert(appRecords).values(values);
 }
 
 export async function updateRecord(

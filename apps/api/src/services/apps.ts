@@ -25,6 +25,7 @@ import {
   type MemberPrincipal,
   resolveMemberAccess,
 } from "./app-access";
+import { seedRecords } from "./records";
 import { requireMembership } from "./spaces";
 
 type Access = AppAccess<MemberPrincipal>;
@@ -149,21 +150,36 @@ export async function createApp(
   }
   const v = validateConfig(input.engine, input.config, input.privateConfig ?? {});
   checkQuizConsistency(input.engine, v.config, v.privateConfig);
-  const [app] = await db
-    .insert(apps)
-    .values({
-      spaceId,
-      creatorId: userId,
-      templateId: input.templateId ?? null,
-      engine: input.engine,
-      title: input.title,
-      config: v.config ?? {},
-      privateConfig: v.privateConfig ?? {},
-      createdAt: now,
-      updatedAt: now,
-    })
-    .returning();
-  if (!app) throw new Error("앱 생성 실패");
+  const app = await db.transaction(async (tx) => {
+    const [row] = await tx
+      .insert(apps)
+      .values({
+        spaceId,
+        creatorId: userId,
+        templateId: input.templateId ?? null,
+        engine: input.engine,
+        title: input.title,
+        config: v.config ?? {},
+        privateConfig: v.privateConfig ?? {},
+        createdAt: now,
+        updatedAt: now,
+      })
+      .returning();
+    if (!row) throw new Error("앱 생성 실패");
+    if (input.seed) {
+      const principal: MemberPrincipal = { kind: "member", userId, appRole: "creator" };
+      const access = {
+        appId: row.id,
+        spaceId,
+        engine: row.engine,
+        app: row,
+        principal,
+        link: null,
+      };
+      await seedRecords(tx, access, input.seed, now);
+    }
+    return row;
+  });
   return {
     ...toSummary(app, "creator", false),
     config: app.config,

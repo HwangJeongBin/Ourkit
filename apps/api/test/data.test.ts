@@ -169,7 +169,7 @@ describe.each(["cookie", "bearer"] as AuthMode[])("앱 데이터 (%s)", (mode) =
     const { t, owner, appId, spaceId } = await setup("message");
     const big = await call(t, owner, "POST", col(appId, "messages"), {
       text: "가".repeat(1000),
-      style: "x".repeat(20),
+      style: "purple",
     });
     expect(big.status).toBe(201); // 1000자 제한 안이면 8KB 안
     expect(RECORD_MAX_BYTES).toBeGreaterThan(3 * 1000 + 100);
