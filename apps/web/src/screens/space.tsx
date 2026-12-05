@@ -14,6 +14,7 @@ import { ENGINE_LABEL } from "../engines";
 import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
 import { canNativeShare, copyText, shareOrCopy } from "../lib/share";
+import { surpriseWaitText } from "../lib/surprise";
 import { Link, navigate } from "../router";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -93,26 +94,44 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
           </Card>
         ) : (
           <ul className="mt-3 space-y-2">
-            {apps.map((a) => (
-              <li key={a.id}>
-                <Link to={`/a/${a.id}`} className="block">
-                  <Card className="flex items-center gap-3 hover:bg-bg">
+            {apps.map((a) =>
+              a.surprise?.forMe ? (
+                <li key={a.id}>
+                  {/* 깜짝 숨김의 주인공: 열어 볼 수 없고 언제 열리는지만 */}
+                  <Card className="flex items-center gap-3" aria-disabled="true">
+                    <span aria-hidden="true" className="text-2xl">
+                      🎁
+                    </span>
                     <span className="min-w-0 flex-1">
                       <span className="block truncate font-semibold">{a.title}</span>
-                      <span className="flex items-center gap-1.5 text-sm text-muted">
-                        {ENGINE_LABEL[a.engine]}
-                        {a.linkEnabled && (
-                          <span className="inline-flex items-center gap-0.5 text-accent">
-                            · <LinkSimple size={14} /> 링크 공유 중
-                          </span>
-                        )}
+                      <span className="text-sm text-muted">
+                        {surpriseWaitText(a.surprise.revealAt)}
                       </span>
                     </span>
-                    <CaretRight size={18} className="text-muted" />
                   </Card>
-                </Link>
-              </li>
-            ))}
+                </li>
+              ) : (
+                <li key={a.id}>
+                  <Link to={`/a/${a.id}`} className="block">
+                    <Card className="flex items-center gap-3 hover:bg-bg">
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold">{a.title}</span>
+                        <span className="flex items-center gap-1.5 text-sm text-muted">
+                          {ENGINE_LABEL[a.engine]}
+                          {a.surprise && <span>· 🎁 깜짝 준비 중</span>}
+                          {a.linkEnabled && (
+                            <span className="inline-flex items-center gap-0.5 text-accent">
+                              · <LinkSimple size={14} /> 링크 공유 중
+                            </span>
+                          )}
+                        </span>
+                      </span>
+                      <CaretRight size={18} className="text-muted" />
+                    </Card>
+                  </Link>
+                </li>
+              ),
+            )}
           </ul>
         )}
       </section>

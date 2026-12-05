@@ -1,6 +1,6 @@
 import type { OurkitClient } from "@ourkit/client";
 import { OurkitApiError } from "@ourkit/client";
-import { type AppRecord, HTML_SECRET_KEY, LocalItems } from "@ourkit/schema";
+import { type AppRecord, DRAW_KEY, HTML_SECRET_KEY, LocalItems, PickInput } from "@ourkit/schema";
 import { z } from "zod";
 
 /**
@@ -31,6 +31,7 @@ const key = z.string().min(1).max(100);
 const obj = z.record(z.unknown());
 const id = z.string().min(1).max(64);
 const secretKey = z.string().regex(HTML_SECRET_KEY);
+const drawKey = z.string().regex(DRAW_KEY);
 
 const ARGS = {
   ready: z.tuple([]),
@@ -47,6 +48,8 @@ const ARGS = {
   "local.set": z.tuple([LocalItems]),
   "secret.check": z.tuple([secretKey, z.string().max(500)]),
   "locked.open": z.tuple([secretKey]),
+  "draw.manitto": z.tuple([drawKey]),
+  "draw.pick": z.tuple([drawKey, PickInput.shape.candidates, PickInput.shape.count]),
 } as const;
 
 type Method = keyof typeof ARGS;
@@ -166,6 +169,14 @@ export function createBridge(api: BridgeApi, app: { title: string }) {
         if (r.until) out.until = r.until;
         if (r.needs) out.needs = r.needs;
         return out;
+      }
+      case "draw.manitto": {
+        const [k] = ARGS["draw.manitto"].parse(args);
+        return api.html.draws(k).manitto();
+      }
+      case "draw.pick": {
+        const [k, candidates, count] = ARGS["draw.pick"].parse(args);
+        return (await api.html.draws(k).pick({ candidates, count })).result;
       }
     }
   }

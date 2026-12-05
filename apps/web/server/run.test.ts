@@ -200,6 +200,19 @@ describe("연결 코드 동작(window.ourkit·localStorage)", () => {
     expect(b.sent.at(-1)).toMatchObject({ method: "secret.check", args: ["q1", "42"] });
     void (b.win.ourkit as { locked: { open: (k: string) => unknown } }).locked.open("letter");
     expect(b.sent.at(-1)).toMatchObject({ method: "locked.open", args: ["letter"] });
+    // 뽑기: 후보는 문자열로, 개수를 빼면 1
+    const draw = (
+      b.win.ourkit as {
+        draw: {
+          manitto: (k: string) => unknown;
+          pick: (k: string, c: unknown, n?: number) => unknown;
+        };
+      }
+    ).draw;
+    void draw.manitto("round1");
+    expect(b.sent.at(-1)).toMatchObject({ method: "draw.manitto", args: ["round1"] });
+    void draw.pick("lunch", ["짜장", 3]);
+    expect(b.sent.at(-1)).toMatchObject({ method: "draw.pick", args: ["lunch", ["짜장", "3"], 1] });
     // JSON 으로 못 바꾸는 값은 보내지 않고 거절
     const cyc: Record<string, unknown> = {};
     cyc.self = cyc;

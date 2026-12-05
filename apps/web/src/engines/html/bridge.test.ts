@@ -79,6 +79,10 @@ function fakeApi() {
             : { open: false, until: null, needs: "q1" },
         ),
       }),
+      draws: (key: string) => ({
+        manitto: log(`manitto:${key}`, { giveTo: "민지" }),
+        pick: log(`pick:${key}`, { result: ["짬뽕"] }),
+      }),
     },
   } as unknown as BridgeApi;
   return { api, calls };
@@ -133,6 +137,11 @@ describe("HTML 앱 연결 다리(부모 쪽)", () => {
       ["secret.check", ["q1", 3]],
       ["secret.check", ["q1", "x".repeat(501)]],
       ["locked.open", ["../x"]],
+      ["draw.manitto", ["a b"]],
+      ["draw.pick", ["lunch", "짜장", 1]],
+      ["draw.pick", ["lunch", [], 1]],
+      ["draw.pick", ["lunch", ["a"], 0]],
+      ["draw.pick", ["lunch", ["a"], 1.5]],
     ] as [string, unknown[]][]) {
       const r = await h(m, args);
       expect(r.ok, m).toBe(false);
@@ -227,6 +236,20 @@ describe("HTML 앱 연결 다리(부모 쪽)", () => {
       { fn: "check:q1", args: ["제주도"] },
       { fn: "open:letter", args: [] },
       { fn: "open:hint", args: [] },
+    ]);
+  });
+
+  it("뽑기: 마니또는 내가 챙길 사람만, 뽑기는 결과 배열만", async () => {
+    const { api, calls } = fakeApi();
+    const h = createBridge(api, { title: "t" });
+    expect(await h("draw.manitto", ["round1"])).toEqual({ ok: true, value: { giveTo: "민지" } });
+    expect(await h("draw.pick", ["lunch", ["짜장", "짬뽕"], 1])).toEqual({
+      ok: true,
+      value: ["짬뽕"],
+    });
+    expect(calls).toEqual([
+      { fn: "manitto:round1", args: [] },
+      { fn: "pick:lunch", args: [{ candidates: ["짜장", "짬뽕"], count: 1 }] },
     ]);
   });
 });

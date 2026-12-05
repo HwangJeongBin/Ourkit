@@ -184,7 +184,11 @@ var ourkit = Object.freeze({
   collection: collection,
   scores: scores,
   secret: Object.freeze({ check: function (k, answer) { return call("secret.check", [String(k), String(answer)]); } }),
-  locked: Object.freeze({ open: function (k) { return call("locked.open", [String(k)]); } })
+  locked: Object.freeze({ open: function (k) { return call("locked.open", [String(k)]); } }),
+  draw: Object.freeze({
+    manitto: function (k) { return call("draw.manitto", [String(k)]); },
+    pick: function (k, c, n) { return call("draw.pick", [String(k), Array.isArray(c) ? c.map(String) : c, n === undefined ? 1 : n]); }
+  })
 });
 try { Object.defineProperty(window, "ourkit", { value: ourkit, enumerable: true }); } catch (e) {}
 
