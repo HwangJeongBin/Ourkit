@@ -211,4 +211,42 @@ describe("HTML 앱 연결 다리 표면", () => {
     expect((await c2.link("tok").htmlData.locked("letter").open()).open).toBe(false);
     expect(f2.calls[0]?.url).toBe("http://api.test/v1/l/tok/data/locked/letter");
   });
+
+  it("뽑기·마니또·깜짝 숨김 경로", async () => {
+    const f = fakeFetch(200, { giveTo: "하니" });
+    const c = createOurkitClient({
+      baseUrl: "http://api.test",
+      auth: { kind: "cookie" },
+      fetch: f.fn,
+    });
+    expect(await c.apps.htmlData("a1").draws("r1").manitto()).toEqual({ giveTo: "하니" });
+    expect(f.calls[0]?.init.method).toBe("POST");
+    expect(f.calls[0]?.url).toBe("http://api.test/v1/apps/a1/data/draws/r1/manitto");
+
+    const f2 = fakeFetch(200, { result: ["짜장"] });
+    const c2 = createOurkitClient({
+      baseUrl: "http://api.test",
+      auth: { kind: "cookie" },
+      fetch: f2.fn,
+    });
+    await c2
+      .link("tok")
+      .htmlData.draws("lunch")
+      .pick({ candidates: ["짜장", "짬뽕"], count: 1 });
+    expect(f2.calls[0]?.url).toBe("http://api.test/v1/l/tok/data/draws/lunch/pick");
+    expect(JSON.parse(String(f2.calls[0]?.init.body))).toEqual({
+      candidates: ["짜장", "짬뽕"],
+      count: 1,
+    });
+
+    const f3 = fakeFetch(200, { ok: true });
+    const c3 = createOurkitClient({
+      baseUrl: "http://api.test",
+      auth: { kind: "cookie" },
+      fetch: f3.fn,
+    });
+    await c3.apps.htmlData("a1").draws("r1").reset();
+    expect(f3.calls[0]?.init.method).toBe("DELETE");
+    expect(f3.calls[0]?.url).toBe("http://api.test/v1/apps/a1/data/draws/r1");
+  });
 });

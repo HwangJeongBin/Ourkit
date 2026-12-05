@@ -27,15 +27,19 @@ import {
   LocalValue,
   LockedResult,
   LoginResult,
+  ManittoResult,
   Me,
   Ok,
   PARTICIPANT_HEADER,
+  type PickInput,
+  PickResult,
   RecordPage,
   type RestoreHtmlInput,
   RunTicket,
   ScoreBoard,
   ScoreSubmitResult,
   SecretCheckResult,
+  type SetSurpriseInput,
   Space,
   SpaceList,
   SpaceMemberList,
@@ -238,6 +242,16 @@ export function createOurkitClient(options: OurkitClientOptions) {
       locked: (key: string) => ({
         open: () => request("GET", `${prefix}/locked/${seg(key)}`, LockedResult, undefined, opts),
       }),
+      /** 공정한 뽑기·마니또. 처음 한 번 서버가 뽑아 고정하고, 다시 뽑기(reset)는 만든 사람만. */
+      draws: (key: string) => {
+        const p = `${prefix}/draws/${seg(key)}`;
+        return {
+          /** 마니또: 내가 챙길 사람 이름만(공간 멤버만) */
+          manitto: () => request("POST", `${p}/manitto`, ManittoResult, {}, opts),
+          pick: (input: PickInput) => request("POST", `${p}/pick`, PickResult, input, opts),
+          reset: () => request("DELETE", p, Ok, undefined, opts),
+        };
+      },
     };
   }
 
@@ -291,6 +305,12 @@ export function createOurkitClient(options: OurkitClientOptions) {
       update: (appId: string, input: UpdateAppInput) =>
         request("PATCH", `/apps/${seg(appId)}`, AppDetail, input),
       remove: (appId: string) => request("DELETE", `/apps/${seg(appId)}`, Ok),
+      /** 깜짝 숨김(HTML 앱): 주인공에게는 공개 시각까지 앱이 보이지 않음. 만든 사람·편집자만 */
+      surprise: {
+        set: (appId: string, input: SetSurpriseInput) =>
+          request("PUT", `/apps/${seg(appId)}/surprise`, AppDetail, input),
+        clear: (appId: string) => request("DELETE", `/apps/${seg(appId)}/surprise`, AppDetail),
+      },
       editors: {
         list: (appId: string) => request("GET", `/apps/${seg(appId)}/editors`, AppEditorList),
         add: (appId: string, userId: string) =>
