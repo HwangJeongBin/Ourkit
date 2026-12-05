@@ -44,10 +44,28 @@ export interface AppAccess<P extends Principal = Principal> {
 export const isManager = (p: Principal) =>
   p.kind === "member" && (p.appRole === "creator" || p.appRole === "editor");
 
+/**
+ * 깜짝 숨김(설계 4장 ⑨)이 아직 걸려 있으면 주인공과 공개 시각. 지났거나 없으면 null.
+ * 앱 설정(config.surprise)에 있고, 주인공은 공개 전까지 모든 경로에서 404 입니다.
+ */
+export function activeSurprise(app: AppRow, now: Date): { userId: string; revealAt: Date } | null {
+  const s = (app.config as { surprise?: { userId?: unknown; revealAt?: unknown } }).surprise;
+  if (!s || typeof s.userId !== "string" || typeof s.revealAt !== "string") return null;
+  const at = new Date(s.revealAt);
+  if (Number.isNaN(at.getTime()) || now.getTime() >= at.getTime()) return null;
+  return { userId: s.userId, revealAt: at };
+}
+
+/** 로그인한 사람이 이 앱의 깜짝 숨김 주인공이면 404(링크로 들어와도). */
+export function blockSurpriseHero(app: AppRow, userId: string | null | undefined, now: Date) {
+  if (userId && activeSurprise(app, now)?.userId === userId) throw errors.notFound();
+}
+
 export async function resolveMemberAccess(
   db: DbOrTx,
   appId: string,
   userId: string,
+  now: Date,
 ): Promise<AppAccess<MemberPrincipal>> {
   if (!isUuid(appId)) throw errors.notFound();
   const [row] = await db
@@ -66,6 +84,7 @@ export async function resolveMemberAccess(
     .where(and(eq(apps.id, appId), isNull(apps.deletedAt)))
     .limit(1);
   if (!row) throw errors.notFound();
+  blockSurpriseHero(row.app, userId, now);
   const appRole =
     row.app.creatorId === userId ? "creator" : row.editor ? "editor" : ("member" as const);
   return {

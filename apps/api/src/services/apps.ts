@@ -6,13 +6,14 @@ import {
   ENGINES,
   ENGINE_CONFIG,
   type EngineId,
+  type SetSurpriseInput,
   type UpdateAppInput,
   type UpdateLinkInput,
   findTemplate,
   linkWriteNeedsNickname,
   webUrls,
 } from "@ourkit/schema";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { type SQL, and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config";
 import type { Db, DbOrTx } from "../db/client";
@@ -23,6 +24,7 @@ import {
   type AppAccess,
   type AppRow,
   type MemberPrincipal,
+  activeSurprise,
   resolveMemberAccess,
 } from "./app-access";
 import { EMPTY_SECRETS, insertHtmlVersion, prepareHtml } from "./html";
@@ -85,19 +87,31 @@ function checkQuizConsistency(engine: EngineId, config: unknown, privateConfig: 
   });
 }
 
-function toSummary(app: AppRow, myRole: AppRole, linkEnabled: boolean) {
+/** 깜짝 숨김 주인공에게 목록에서 보이는 제목(진짜 제목·템플릿은 가림) */
+export const SURPRISE_TITLE = "깜짝 선물";
+
+function toSummary(
+  app: AppRow,
+  myRole: AppRole,
+  linkEnabled: boolean,
+  viewerId: string,
+  now: Date,
+) {
+  const s = activeSurprise(app, now);
+  const forMe = s?.userId === viewerId;
   return {
     id: app.id,
     spaceId: app.spaceId,
     engine: app.engine,
-    templateId: app.templateId,
-    title: app.title,
+    templateId: forMe ? null : app.templateId,
+    title: forMe ? SURPRISE_TITLE : app.title,
     creatorId: app.creatorId,
     myRole,
     linkEnabled,
     version: app.version,
     createdAt: iso(app.createdAt),
     updatedAt: iso(app.updatedAt),
+    surprise: s ? { userId: s.userId, revealAt: iso(s.revealAt), forMe } : null,
   };
 }
 
@@ -110,17 +124,17 @@ async function linkEnabled(db: DbOrTx, appId: string) {
   return l?.enabled ?? false;
 }
 
-function toDetail(a: Access, enabled: boolean) {
+function toDetail(a: Access, enabled: boolean, now: Date) {
   const manager = a.principal.appRole !== "member";
   return {
-    ...toSummary(a.app, a.principal.appRole, enabled),
+    ...toSummary(a.app, a.principal.appRole, enabled, a.principal.userId, now),
     config: a.app.config,
     // 퀴즈 정답 등은 만든 사람·편집자에게만
     privateConfig: manager ? a.app.privateConfig : null,
   };
 }
 
-export async function listApps(db: Db, spaceId: string, userId: string) {
+export async function listApps(db: Db, spaceId: string, userId: string, now: Date) {
   await requireMembership(db, spaceId, userId);
   const rows = await db
     .select({ app: apps, editor: appEditors.userId, linkEnabled: appLinks.enabled })
@@ -134,6 +148,8 @@ export async function listApps(db: Db, spaceId: string, userId: string) {
       r.app,
       r.app.creatorId === userId ? "creator" : r.editor ? "editor" : "member",
       r.linkEnabled ?? false,
+      userId,
+      now,
     ),
   );
 }
@@ -205,15 +221,15 @@ export async function createApp(
     return row;
   });
   return {
-    ...toSummary(app, "creator", false),
+    ...toSummary(app, "creator", false, userId, now),
     config: app.config,
     privateConfig: app.privateConfig,
   };
 }
 
-export async function getApp(db: Db, appId: string, userId: string) {
-  const a = await resolveMemberAccess(db, appId, userId);
-  return toDetail(a, await linkEnabled(db, a.appId));
+export async function getApp(db: Db, appId: string, userId: string, now: Date) {
+  const a = await resolveMemberAccess(db, appId, userId, now);
+  return toDetail(a, await linkEnabled(db, a.appId), now);
 }
 
 /** 만든 사람·편집자가 수정. version 이 다르면 그사이 다른 사람이 고친 것이므로 409. */
@@ -224,7 +240,7 @@ export async function updateApp(
   input: UpdateAppInput,
   now: Date,
 ) {
-  const a = await resolveMemberAccess(db, appId, userId);
+  const a = await resolveMemberAccess(db, appId, userId, now);
   onlyManager(a);
   // HTML 앱의 versionId·source 등은 서버만 바꿉니다. 사용자는 테마만 고칠 수 있습니다.
   const config =
@@ -256,11 +272,11 @@ export async function updateApp(
       "그사이 다른 사람이 이 앱을 고쳤어요. 새로 불러온 뒤 다시 저장해 주세요.",
     );
   }
-  return toDetail({ ...a, app: updated }, await linkEnabled(db, a.appId));
+  return toDetail({ ...a, app: updated }, await linkEnabled(db, a.appId), now);
 }
 
 export async function deleteApp(db: Db, appId: string, userId: string, now: Date) {
-  const a = await resolveMemberAccess(db, appId, userId);
+  const a = await resolveMemberAccess(db, appId, userId, now);
   onlyCreator(a, "앱 삭제");
   await db.transaction(async (tx) => {
     await tx
@@ -281,8 +297,8 @@ export async function deleteApp(db: Db, appId: string, userId: string, now: Date
 
 // ── 편집자 ──────────────────────────────────────────────
 
-export async function listEditors(db: Db, appId: string, userId: string) {
-  const a = await resolveMemberAccess(db, appId, userId);
+export async function listEditors(db: Db, appId: string, userId: string, now: Date) {
+  const a = await resolveMemberAccess(db, appId, userId, now);
   const rows = await db
     .select({
       userId: appEditors.userId,
@@ -304,7 +320,7 @@ export async function addEditor(
   targetId: string,
   now: Date,
 ) {
-  const a = await resolveMemberAccess(db, appId, userId);
+  const a = await resolveMemberAccess(db, appId, userId, now);
   onlyCreator(a, "편집자 지정");
   if (!isUuid(targetId)) throw errors.notFound();
   if (targetId === a.app.creatorId)
@@ -327,8 +343,14 @@ export async function addEditor(
     .onConflictDoNothing();
 }
 
-export async function removeEditor(db: Db, appId: string, userId: string, targetId: string) {
-  const a = await resolveMemberAccess(db, appId, userId);
+export async function removeEditor(
+  db: Db,
+  appId: string,
+  userId: string,
+  targetId: string,
+  now: Date,
+) {
+  const a = await resolveMemberAccess(db, appId, userId, now);
   // 편집자는 스스로 그만둘 수 있습니다.
   if (targetId !== userId) onlyCreator(a, "편집자 해제");
   if (!isUuid(targetId)) throw errors.notFound();
@@ -390,8 +412,14 @@ async function findLink(db: DbOrTx, appId: string) {
 }
 
 /** 링크 설정 보기: 공간 멤버 누구나(링크를 복사해 공유할 수 있도록). */
-export async function getLinkSettings(db: Db, appId: string, userId: string, config: Config) {
-  const a = await resolveMemberAccess(db, appId, userId);
+export async function getLinkSettings(
+  db: Db,
+  appId: string,
+  userId: string,
+  config: Config,
+  now: Date,
+) {
+  const a = await resolveMemberAccess(db, appId, userId, now);
   return toLinkSettings(a.engine, await findLink(db, a.appId), config);
 }
 
@@ -404,7 +432,7 @@ export async function updateLinkSettings(
   config: Config,
   now: Date,
 ) {
-  const a = await resolveMemberAccess(db, appId, userId);
+  const a = await resolveMemberAccess(db, appId, userId, now);
   onlyCreator(a, "링크 설정");
   const manifest = ENGINES[a.engine];
   // 사용자가 올린 HTML 은 별도 실행 주소(도메인)를 마련하기 전까지 링크로 공개하지 않습니다.
@@ -436,7 +464,7 @@ export async function updateLinkSettings(
 
 /** 링크 재발급: 이전 링크와 이전 참여자 토큰을 모두 끊습니다(기록은 남음). 만든 사람만. */
 export async function rotateLink(db: Db, appId: string, userId: string, config: Config, now: Date) {
-  const a = await resolveMemberAccess(db, appId, userId);
+  const a = await resolveMemberAccess(db, appId, userId, now);
   onlyCreator(a, "링크 재발급");
   const [saved] = await db
     .update(appLinks)
@@ -448,3 +476,56 @@ export async function rotateLink(db: Db, appId: string, userId: string, config: 
 }
 
 export type { CreateAppInput };
+
+/** 깜짝 숨김은 1년 안의 시각까지만 */
+const SURPRISE_MAX_MS = 366 * 24 * 60 * 60 * 1000;
+
+/**
+ * 깜짝 숨김 정하기·풀기(설계 4장 ⑨). 만든 사람·편집자만, HTML 앱만.
+ * 주인공은 지금 공간 멤버이고 만든 사람·나 자신은 안 됨(스스로 잠기거나 만든 사람이 못 열게 되지 않게).
+ * 다른 설정과 겹쳐 쓰지 않도록 config.surprise 만 바꿉니다.
+ */
+export async function setSurprise(
+  db: Db,
+  appId: string,
+  userId: string,
+  input: SetSurpriseInput | null,
+  now: Date,
+) {
+  const a = await resolveMemberAccess(db, appId, userId, now);
+  onlyManager(a);
+  if (a.engine !== "html") throw errors.badRequest("깜짝 숨김은 HTML 앱에서만 쓸 수 있어요.");
+  let next: SQL;
+  if (input) {
+    const at = new Date(input.revealAt);
+    if (at.getTime() <= now.getTime() || at.getTime() - now.getTime() > SURPRISE_MAX_MS) {
+      throw errors.badRequest("공개 시각은 지금부터 1년 안으로 정해 주세요.");
+    }
+    if (input.userId === userId || input.userId === a.app.creatorId) {
+      throw errors.badRequest("나 자신이나 앱을 만든 사람은 주인공으로 정할 수 없어요.");
+    }
+    const [m] = await db
+      .select({ userId: spaceMembers.userId })
+      .from(spaceMembers)
+      .where(
+        and(
+          eq(spaceMembers.spaceId, a.spaceId),
+          eq(spaceMembers.userId, input.userId),
+          isNull(spaceMembers.leftAt),
+        ),
+      )
+      .limit(1);
+    if (!m) throw errors.badRequest("주인공은 이 공간의 멤버여야 해요.");
+    const value = { userId: input.userId, revealAt: at.toISOString() };
+    next = sql`jsonb_set(${apps.config}, '{surprise}', ${JSON.stringify(value)}::jsonb)`;
+  } else {
+    next = sql`${apps.config} - 'surprise'`;
+  }
+  const [updated] = await db
+    .update(apps)
+    .set({ config: next, version: sql`${apps.version} + 1`, updatedAt: now })
+    .where(and(eq(apps.id, a.appId), eq(apps.spaceId, a.spaceId), isNull(apps.deletedAt)))
+    .returning();
+  if (!updated) throw errors.notFound();
+  return toDetail({ ...a, app: updated }, await linkEnabled(db, a.appId), now);
+}

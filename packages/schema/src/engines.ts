@@ -297,12 +297,19 @@ export type HtmlSecrets = z.infer<typeof HtmlSecrets>;
  * HTML 앱 설정. versionId·source·usesLocalStorage 는 서버만 씁니다(PATCH 로 바꿀 수 없음).
  * source: "user" = 사용자가 올린 HTML, "template:{id}" = 고치지 않은 기본 템플릿.
  */
+/** 깜짝 숨김(설계 4장 ⑨): 주인공은 공개 시각 전까지 이 앱을 열 수 없습니다. */
+export const AppSurprise = z
+  .object({ userId: z.string().uuid(), revealAt: z.string().datetime({ offset: true }) })
+  .strict();
+export type AppSurprise = z.infer<typeof AppSurprise>;
+
 export const HtmlConfig = z
   .object({
     versionId: z.string().uuid(),
     source: z.string().regex(/^(user|template:[a-z0-9-]{1,64})$/),
     usesLocalStorage: z.boolean(),
     theme: AppTheme.default(DEFAULT_THEME),
+    surprise: AppSurprise.optional(),
   })
   .strict();
 export type HtmlConfig = z.infer<typeof HtmlConfig>;

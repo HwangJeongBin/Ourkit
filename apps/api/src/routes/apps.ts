@@ -5,10 +5,12 @@ import {
   KvScope,
   PARTICIPANT_COOKIE,
   PARTICIPANT_HEADER,
+  PickInput,
   PutKvInput,
   PutLocalInput,
   RestoreHtmlInput,
   SecretCheckInput,
+  SetSurpriseInput,
   SubmitScoreInput,
   UpdateAppInput,
   UpdateLinkInput,
@@ -25,6 +27,7 @@ import type { RateRuleName } from "../lib/rate-limit";
 import { hashToken, randomToken } from "../lib/tokens";
 import {
   type AppAccess,
+  blockSurpriseHero,
   findOpenLink,
   participantName,
   resolveLinkAccess,
@@ -40,9 +43,11 @@ import {
   listEditors,
   removeEditor,
   rotateLink,
+  setSurprise,
   updateApp,
   updateLinkSettings,
 } from "../services/apps";
+import { drawManitto, drawPick, resetDraw } from "../services/draws";
 import {
   getHtmlSource,
   issueRunTicket,
@@ -101,6 +106,20 @@ function dataRoutes(deps: Deps, resolve: (c: Context<AppEnv>) => Promise<AppAcce
       throw errors.rateLimited();
     }
     return c.json(await checkSecret(c.var.db, a, key, answer, deps.now()));
+  });
+  // ── 뽑기·마니또(2-5) ──
+  r.post("/draws/:key/manitto", async (c) => {
+    const a = await resolve(c);
+    return c.json(await drawManitto(c.var.db, a, c.req.param("key"), deps.now()));
+  });
+  r.post("/draws/:key/pick", async (c) => {
+    const a = await resolve(c);
+    const input = await parseJson(c, PickInput);
+    return c.json(await drawPick(c.var.db, a, c.req.param("key"), input, deps.now()));
+  });
+  r.delete("/draws/:key", async (c) => {
+    const a = await resolve(c);
+    return c.json(await resetDraw(c.var.db, a, c.req.param("key")));
   });
   r.get("/locked/:key", async (c) => {
     const a = await resolve(c);
@@ -202,7 +221,7 @@ export function appRoutes(deps: Deps) {
   // ── 앱 ──
   r.get("/spaces/:spaceId/apps", async (c) => {
     const { userId } = requireUser(c);
-    return c.json({ apps: await listApps(c.var.db, c.req.param("spaceId"), userId) });
+    return c.json({ apps: await listApps(c.var.db, c.req.param("spaceId"), userId, deps.now()) });
   });
   r.post("/spaces/:spaceId/apps", async (c) => {
     const { userId } = requireUser(c);
@@ -214,12 +233,22 @@ export function appRoutes(deps: Deps) {
   });
   r.get("/apps/:appId", async (c) => {
     const { userId } = requireUser(c);
-    return c.json(await getApp(c.var.db, c.req.param("appId"), userId));
+    return c.json(await getApp(c.var.db, c.req.param("appId"), userId, deps.now()));
   });
   r.patch("/apps/:appId", async (c) => {
     const { userId } = requireUser(c);
     const input = await parseJson(c, UpdateAppInput);
     return c.json(await updateApp(c.var.db, c.req.param("appId"), userId, input, deps.now()));
+  });
+  // ── 깜짝 숨김(2-5): 주인공은 공개 시각 전까지 이 앱을 열 수 없음 ──
+  r.put("/apps/:appId/surprise", async (c) => {
+    const { userId } = requireUser(c);
+    const input = await parseJson(c, SetSurpriseInput);
+    return c.json(await setSurprise(c.var.db, c.req.param("appId"), userId, input, deps.now()));
+  });
+  r.delete("/apps/:appId/surprise", async (c) => {
+    const { userId } = requireUser(c);
+    return c.json(await setSurprise(c.var.db, c.req.param("appId"), userId, null, deps.now()));
   });
   r.delete("/apps/:appId", async (c) => {
     const { userId } = requireUser(c);
@@ -230,25 +259,27 @@ export function appRoutes(deps: Deps) {
   // ── HTML 앱(만든 사람·편집자) ──
   r.get("/apps/:appId/html", async (c) => {
     const { userId } = requireUser(c);
-    return c.json(await getHtmlSource(c.var.db, c.req.param("appId"), userId));
+    return c.json(await getHtmlSource(c.var.db, c.req.param("appId"), userId, deps.now()));
   });
   r.put("/apps/:appId/html", async (c) => {
     const { userId } = requireUser(c);
     const input = await parseJson(c, UploadHtmlInput);
     const res = await uploadHtml(c.var.db, c.req.param("appId"), userId, input, deps.now());
-    const app = await getApp(c.var.db, res.app.id, userId);
+    const app = await getApp(c.var.db, res.app.id, userId, deps.now());
     return c.json({ ...res, app });
   });
   r.get("/apps/:appId/html/versions", async (c) => {
     const { userId } = requireUser(c);
-    return c.json({ versions: await listHtmlVersions(c.var.db, c.req.param("appId"), userId) });
+    return c.json({
+      versions: await listHtmlVersions(c.var.db, c.req.param("appId"), userId, deps.now()),
+    });
   });
   r.post("/apps/:appId/html/versions/:versionId/restore", async (c) => {
     const { userId } = requireUser(c);
     const input = await parseJson(c, RestoreHtmlInput);
     const appId = c.req.param("appId");
     await restoreHtmlVersion(c.var.db, appId, userId, c.req.param("versionId"), input, deps.now());
-    return c.json(await getApp(c.var.db, appId, userId));
+    return c.json(await getApp(c.var.db, appId, userId, deps.now()));
   });
 
   // ── HTML 앱 실행(2-2) ──
@@ -276,7 +307,9 @@ export function appRoutes(deps: Deps) {
   // ── 편집자 ──
   r.get("/apps/:appId/editors", async (c) => {
     const { userId } = requireUser(c);
-    return c.json({ editors: await listEditors(c.var.db, c.req.param("appId"), userId) });
+    return c.json({
+      editors: await listEditors(c.var.db, c.req.param("appId"), userId, deps.now()),
+    });
   });
   r.put("/apps/:appId/editors/:userId", async (c) => {
     const { userId } = requireUser(c);
@@ -285,14 +318,16 @@ export function appRoutes(deps: Deps) {
   });
   r.delete("/apps/:appId/editors/:userId", async (c) => {
     const { userId } = requireUser(c);
-    await removeEditor(c.var.db, c.req.param("appId"), userId, c.req.param("userId"));
+    await removeEditor(c.var.db, c.req.param("appId"), userId, c.req.param("userId"), deps.now());
     return c.json({ ok: true as const });
   });
 
   // ── 링크 설정 ──
   r.get("/apps/:appId/link", async (c) => {
     const { userId } = requireUser(c);
-    return c.json(await getLinkSettings(c.var.db, c.req.param("appId"), userId, config));
+    return c.json(
+      await getLinkSettings(c.var.db, c.req.param("appId"), userId, config, deps.now()),
+    );
   });
   r.put("/apps/:appId/link", async (c) => {
     const { userId } = requireUser(c);
@@ -311,7 +346,7 @@ export function appRoutes(deps: Deps) {
     "/apps/:appId/data",
     dataRoutes(deps, async (c) => {
       const { userId } = requireUser(c);
-      return resolveMemberAccess(c.var.db, c.req.param("appId") ?? "", userId);
+      return resolveMemberAccess(c.var.db, c.req.param("appId") ?? "", userId, deps.now());
     }),
   );
 
@@ -331,6 +366,7 @@ export function appRoutes(deps: Deps) {
       app,
       participant: p,
     } = await findOpenLink(c.var.db, c.req.param("token"), readSecret(c));
+    blockSurpriseHero(app, c.var.auth?.userId, deps.now());
     return c.json({
       title: app.title,
       engine: app.engine,
@@ -349,6 +385,7 @@ export function appRoutes(deps: Deps) {
   r.post("/l/:token/join", async (c) => {
     const token = c.req.param("token");
     const { link, app, participant: existing } = await findOpenLink(c.var.db, token, readSecret(c));
+    blockSurpriseHero(app, c.var.auth?.userId, deps.now());
     await limit(`join:${link.appId}:${deps.clientIp(c)}`, "join");
     const input = await parseJson(c, JoinLinkInput);
     if (link.nicknameMode === "off" && input.nickname) {
@@ -413,6 +450,7 @@ export function appRoutes(deps: Deps) {
     "/l/:token/data",
     dataRoutes(deps, async (c) => {
       const a = await resolveLinkAccess(c.var.db, c.req.param("token") ?? "", readSecret(c));
+      blockSurpriseHero(a.app, c.var.auth?.userId, deps.now());
       if (WRITE.has(c.req.method) && a.principal.kind === "participant") {
         await limit(`pw:${a.principal.participantId}`, "participantWrite");
         await limit(`ipw:${a.appId}:${deps.clientIp(c)}`, "ipWrite");

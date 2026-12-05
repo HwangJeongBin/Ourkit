@@ -117,8 +117,8 @@ async function pruneVersions(tx: DbOrTx, a: Access, currentId: string) {
     );
 }
 
-async function requireHtmlManager(db: DbOrTx, appId: string, userId: string) {
-  const a = await resolveMemberAccess(db, appId, userId);
+async function requireHtmlManager(db: DbOrTx, appId: string, userId: string, now: Date) {
+  const a = await resolveMemberAccess(db, appId, userId, now);
   if (a.engine !== "html") throw errors.notFound();
   if (!isManager(a.principal)) {
     throw errors.forbidden("HTML은 만든 사람과 편집자만 바꿀 수 있습니다.");
@@ -142,7 +142,7 @@ export async function uploadHtml(
   input: UploadHtmlInput,
   now: Date,
 ) {
-  const a = await requireHtmlManager(db, appId, userId);
+  const a = await requireHtmlManager(db, appId, userId, now);
   const p = await prepareHtml(input.html);
   const secrets = p.secrets ?? (a.app.privateConfig as HtmlSecrets);
   const updated = await db.transaction(async (tx) => {
@@ -197,7 +197,7 @@ export async function restoreHtmlVersion(
   input: RestoreHtmlInput,
   now: Date,
 ) {
-  const a = await requireHtmlManager(db, appId, userId);
+  const a = await requireHtmlManager(db, appId, userId, now);
   if (!isUuid(versionId)) throw errors.notFound();
   const v = await findVersion(db, a, versionId);
   const html = await gunzipText(v.html);
@@ -249,14 +249,14 @@ export async function loadHtml(
 }
 
 /** 지금 버전의 HTML(편집·내려받기용). 만든 사람·편집자만 */
-export async function getHtmlSource(db: Db, appId: string, userId: string) {
-  const a = await requireHtmlManager(db, appId, userId);
+export async function getHtmlSource(db: Db, appId: string, userId: string, now: Date) {
+  const a = await requireHtmlManager(db, appId, userId, now);
   const versionId = String(a.app.config.versionId ?? "");
   return { versionId, html: await loadHtml(db, a, versionId) };
 }
 
-export async function listHtmlVersions(db: Db, appId: string, userId: string) {
-  const a = await requireHtmlManager(db, appId, userId);
+export async function listHtmlVersions(db: Db, appId: string, userId: string, now: Date) {
+  const a = await requireHtmlManager(db, appId, userId, now);
   const rows = await db
     .select({
       id: appHtmlVersions.id,
@@ -290,7 +290,7 @@ export async function issueRunTicket(
   secret: string,
   now: Date,
 ) {
-  const a = await resolveMemberAccess(db, appId, userId);
+  const a = await resolveMemberAccess(db, appId, userId, now);
   if (a.engine !== "html") throw errors.notFound();
   const versionId = String(a.app.config.versionId ?? "");
   const exp = now.getTime() + RUN_TICKET_TTL_MS;
@@ -311,7 +311,7 @@ export async function issueRunTicket(
 export async function readRunTicket(db: Db, ticket: string, secret: string, now: Date) {
   const claims = verifyRunTicket(secret, ticket, now);
   if (!claims) throw errors.notFound();
-  const a = await resolveMemberAccess(db, claims.appId, claims.viewer.userId);
+  const a = await resolveMemberAccess(db, claims.appId, claims.viewer.userId, now);
   if (a.engine !== "html" || a.spaceId !== claims.spaceId) throw errors.notFound();
   const html = await loadHtml(db, a, claims.versionId);
   // 첫 내용은 표를 받은 사람 본인 것만 넣습니다(principal 은 표 안에 서명돼 있어 바꿀 수 없음).

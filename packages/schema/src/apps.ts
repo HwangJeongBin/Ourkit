@@ -23,6 +23,14 @@ export const AppSummary = z.object({
   version: z.number().int(),
   createdAt: isoDate,
   updatedAt: isoDate,
+  /**
+   * 깜짝 숨김 중이면(공개 시각 전) 주인공과 공개 시각. forMe 면 내가 주인공이라
+   * 제목·템플릿은 가려져 있고 앱을 열 수 없습니다. 끝났거나 없으면 null.
+   */
+  surprise: z
+    .object({ userId: z.string().uuid(), revealAt: isoDate, forMe: z.boolean() })
+    .nullable()
+    .default(null),
 });
 export type AppSummary = z.infer<typeof AppSummary>;
 
@@ -213,3 +221,23 @@ export const LockedResult = z.union([
   z.object({ open: z.literal(false), until: z.string().nullable(), needs: z.string().nullable() }),
 ]);
 export type LockedResult = z.infer<typeof LockedResult>;
+
+// ── 깜짝 숨김·뽑기(2-5) ─────────────
+/** 깜짝 숨김 정하기. 공개 시각은 지금 이후 1년 안. */
+export const SetSurpriseInput = z
+  .object({ userId: z.string().uuid(), revealAt: z.string().datetime({ offset: true }) })
+  .strict();
+export type SetSurpriseInput = z.infer<typeof SetSurpriseInput>;
+
+export const DRAW_KEY = /^[A-Za-z0-9_-]{1,40}$/;
+export const PickInput = z
+  .object({
+    candidates: z.array(z.string().min(1).max(100)).min(1).max(100),
+    count: z.number().int().min(1).max(100),
+  })
+  .strict();
+export type PickInput = z.infer<typeof PickInput>;
+export const ManittoResult = z.object({ giveTo: z.string().nullable() });
+export type ManittoResult = z.infer<typeof ManittoResult>;
+export const PickResult = z.object({ result: z.array(z.string()) });
+export type PickResult = z.infer<typeof PickResult>;
