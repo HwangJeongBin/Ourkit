@@ -178,11 +178,14 @@ export async function removePhoto(
   return { ok: true as const };
 }
 
-/** 앱을 지울 때: 그 앱의 사진 정보를 지움 표시하고 저장소에서도 지웁니다. */
-export async function removeAppPhotos(
+/**
+ * 사진 정보를 지움 표시하고 저장소에서도 지웁니다. 저장소 지우기가 실패해도 정보는 이미 지운 상태라
+ * 다시 보이지 않습니다(남은 바이트는 키에 공간·앱이 들어 있어 나중에 찾아 지울 수 있음).
+ */
+async function removePhotosWhere(
   db: Db,
   photos: PhotoStore | null,
-  app: { appId: string; spaceId: string },
+  scope: { spaceId: string; appId?: string },
   now: Date,
 ) {
   const rows = await db
@@ -190,13 +193,27 @@ export async function removeAppPhotos(
     .set({ deletedAt: now, updatedAt: now })
     .where(
       and(
-        eq(appRecords.appId, app.appId),
-        eq(appRecords.spaceId, app.spaceId),
+        scope.appId === undefined ? undefined : eq(appRecords.appId, scope.appId),
+        eq(appRecords.spaceId, scope.spaceId),
         eq(appRecords.collection, PHOTO_COLLECTION),
         isNull(appRecords.deletedAt),
       ),
     )
-    .returning({ id: appRecords.id });
+    .returning({ id: appRecords.id, appId: appRecords.appId });
   if (!photos) return;
-  for (const { id } of rows) await photos.delete(photoKey(app, id)).catch(() => {});
+  for (const r of rows) {
+    await photos.delete(photoKey({ spaceId: scope.spaceId, appId: r.appId }, r.id)).catch(() => {});
+  }
 }
+
+/** 앱을 지울 때: 그 앱의 사진. */
+export const removeAppPhotos = (
+  db: Db,
+  photos: PhotoStore | null,
+  app: { appId: string; spaceId: string },
+  now: Date,
+) => removePhotosWhere(db, photos, app, now);
+
+/** 마지막 멤버가 나가 공간이 지워질 때: 그 공간 모든 앱의 사진. */
+export const removeSpacePhotos = (db: Db, photos: PhotoStore | null, spaceId: string, now: Date) =>
+  removePhotosWhere(db, photos, { spaceId }, now);

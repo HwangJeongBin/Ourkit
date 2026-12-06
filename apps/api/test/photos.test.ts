@@ -200,6 +200,26 @@ describe.each(["cookie", "bearer"] as AuthMode[])("사진 (%s)", (mode) => {
     expect(store.keys()[0]).toContain(keep);
   });
 
+  it("공간에서 모두 나가 공간이 지워지면 그 공간 사진만 저장소에서 지움", async () => {
+    const store = createMemoryPhotoStore();
+    const { t, owner, friend, outsider, spaceId, app, otherApp, up } = await setup(store);
+    const second = await newHtmlApp(t, owner, spaceId, "둘째 앱");
+    await up(owner, app);
+    await up(friend, second);
+    await up(outsider, otherApp);
+    expect(store.keys()).toHaveLength(3);
+    // 한 명이 나가도 공간은 남으므로 사진도 그대로
+    expect((await call(t, friend, "POST", `/v1/spaces/${spaceId}/leave`, {})).status).toBe(200);
+    expect(store.keys()).toHaveLength(3);
+    // 마지막 멤버가 나가면 공간이 지워지고, 두 앱의 사진이 모두 사라짐(남의 공간 사진은 남음)
+    const last = await call(t, owner, "POST", `/v1/spaces/${spaceId}/leave`, {});
+    expect(last.body).toMatchObject({ spaceDeleted: true });
+    expect(store.keys()).toHaveLength(1);
+    expect(store.keys()[0]).toContain(otherApp);
+    const left = await db.select().from(appRecords).where(eq(appRecords.spaceId, spaceId));
+    expect(left.filter((r) => r.collection === "_photos" && !r.deletedAt)).toHaveLength(0);
+  });
+
   it("링크 참여자는 사진을 올리지도 보지도 못함(403)", async () => {
     const { t, owner, app, up } = await setup();
     const id = (await up(owner, app)).body.id as string;

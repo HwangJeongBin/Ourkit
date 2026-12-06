@@ -2,6 +2,7 @@ import { CreateSpaceInput, UpdateSpaceInput, webUrls } from "@ourkit/schema";
 import { Hono } from "hono";
 import { requireUser } from "../auth/middleware";
 import { iso, parseJson } from "../lib/http";
+import { removeSpacePhotos } from "../services/photos";
 import {
   acceptInvite,
   createInvite,
@@ -49,7 +50,11 @@ export function spaceRoutes(deps: Deps) {
 
   r.post("/spaces/:spaceId/leave", async (c) => {
     const { userId } = requireUser(c);
-    return c.json(await leaveSpace(c.var.db, c.req.param("spaceId"), userId, deps.now()));
+    const spaceId = c.req.param("spaceId");
+    const out = await leaveSpace(c.var.db, spaceId, userId, deps.now());
+    // 아무도 남지 않아 공간이 지워지면, 그 공간의 사진도 저장소에서 지웁니다(설계 11장).
+    if (out.spaceDeleted) await removeSpacePhotos(c.var.db, deps.photos, spaceId, deps.now());
+    return c.json(out);
   });
 
   r.post("/spaces/:spaceId/invites", async (c) => {
