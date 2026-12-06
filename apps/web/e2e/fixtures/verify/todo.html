@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>할 일 목록</title>
+<style>
+  body { font-family: Arial, sans-serif; max-width: 480px; margin: 0 auto; padding: 20px; background: #f4f6f8; }
+  .input-row { display: flex; gap: 8px; }
+  input { flex: 1; padding: 12px; font-size: 16px; border: 1px solid #ccc; border-radius: 8px; }
+  button { padding: 12px 16px; font-size: 16px; border: none; border-radius: 8px; background: #4caf50; color: white; }
+  ul { list-style: none; padding: 0; }
+  li { background: white; padding: 12px; margin-top: 8px; border-radius: 8px; display: flex; justify-content: space-between; align-items: center; }
+  li.done span { text-decoration: line-through; color: #999; }
+  .del { background: #f44336; padding: 6px 10px; }
+</style>
+</head>
+<body>
+<h1>📝 할 일 목록</h1>
+<div class="input-row">
+  <input type="text" id="todoInput" placeholder="할 일을 입력하세요">
+  <button id="addBtn">추가</button>
+</div>
+<ul id="todoList"></ul>
+<p id="empty">할 일이 없어요</p>
+<script>
+let todos = JSON.parse(localStorage.getItem("todos")) || [];
+
+function saveTodos() {
+  localStorage.setItem("todos", JSON.stringify(todos));
+}
+
+function renderTodos() {
+  const list = document.getElementById("todoList");
+  list.innerHTML = "";
+  document.getElementById("empty").style.display = todos.length ? "none" : "block";
+  todos.forEach((todo, index) => {
+    const li = document.createElement("li");
+    if (todo.done) li.classList.add("done");
+    const span = document.createElement("span");
+    span.textContent = todo.text;
+    span.onclick = () => { todos[index].done = !todos[index].done; saveTodos(); renderTodos(); };
+    const del = document.createElement("button");
+    del.className = "del";
+    del.textContent = "삭제";
+    del.onclick = () => { todos.splice(index, 1); saveTodos(); renderTodos(); };
+    li.appendChild(span);
+    li.appendChild(del);
+    list.appendChild(li);
+  });
+}
+
+document.getElementById("addBtn").addEventListener("click", () => {
+  const input = document.getElementById("todoInput");
+  const text = input.value.trim();
+  if (text === "") return;
+  todos.push({ text, done: false });
+  input.value = "";
+  saveTodos();
+  renderTodos();
+});
+
+renderTodos();
+</script>
+</body>
+</html>

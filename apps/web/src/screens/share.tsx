@@ -149,8 +149,8 @@ export function ShareScreen(props: { appId: string }) {
       )}
       {html && !lockedHtml && (
         <p className="mb-3 rounded-md bg-surface px-3 py-2.5 text-sm text-muted">
-          링크로 들어온 사람은 앱 설정(⚙️)을 바꿀 수 없어요. 남긴 것이 누구에게 보일지는 아래
-          공개 범위를 따라요.
+          링크로 들어온 사람은 앱 설정(⚙️)을 바꿀 수 없어요. 남긴 것이 누구에게 보일지는 아래 공개
+          범위를 따라요.
         </p>
       )}
       <Card>

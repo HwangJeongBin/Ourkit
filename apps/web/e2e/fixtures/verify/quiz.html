@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>우리 추억 퀴즈</title>
+<style>
+  body { font-family: -apple-system, sans-serif; margin: 0; padding: 16px; background: #fff5f7; }
+  #banner { background: #ffeaa7; padding: 8px; text-align: center; border-radius: 8px; }
+  .q { background: #fff; border-radius: 14px; padding: 14px; margin: 10px 0; }
+  .q label { font-weight: 700; display: block; margin-bottom: 8px; }
+  .q input { width: 100%; box-sizing: border-box; font-size: 17px; padding: 12px; border: 1px solid #ddd; border-radius: 10px; }
+  button { width: 100%; padding: 16px; font-size: 18px; border: 0; border-radius: 14px; background: #e84393; color: #fff; }
+  #score { font-size: 22px; font-weight: 800; text-align: center; }
+</style>
+</head>
+<body>
+<div id="banner" hidden>Ourkit에 올리면 저장돼요</div>
+<h1>💑 우리 추억 퀴즈</h1>
+<div class="q"><label for="a1">1. 우리가 처음 여행 간 곳은?</label><input id="a1"></div>
+<div class="q"><label for="a2">2. 내가 제일 좋아하는 간식은?</label><input id="a2"></div>
+<div class="q"><label for="a3">3. 우리가 처음 본 영화는?</label><input id="a3"></div>
+<button id="submit">채점하기</button>
+<p id="score"></p>
+<h2>🏆 점수판</h2>
+<ol id="rank"></ol>
+<script>
+if (!window.ourkit) {
+  document.getElementById("banner").hidden = false;
+  window.ourkit = {
+    ready: async () => ({ me: { name: "나" } }),
+    secret: { check: async () => ({ correct: false }) },
+    scores: () => ({ submit: async () => {}, top: async () => [] }),
+  };
+}
+const board = ourkit.scores("quiz");
+async function showRank() {
+  const list = await board.top(10);
+  const ol = document.getElementById("rank");
+  ol.innerHTML = "";
+  list.forEach((r) => {
+    const li = document.createElement("li");
+    li.textContent = `${r.name} - ${r.score}점`;
+    ol.appendChild(li);
+  });
+}
+document.getElementById("submit").addEventListener("click", async () => {
+  let correct = 0;
+  for (const k of ["q1", "q2", "q3"]) {
+    const v = document.getElementById("a" + k.slice(1)).value;
+    const r = await ourkit.secret.check(k, v);
+    if (r.correct) correct++;
+  }
+  document.getElementById("score").textContent = `3문제 중 ${correct}문제 맞혔어요!`;
+  await board.submit(correct);
+  await showRank();
+});
+ourkit.ready().then(showRank);
+</script>
+<script type="application/ourkit-secrets">{ "answers": { "q1": ["강릉"], "q2": ["떡볶이", "떡뽁이"], "q3": ["어바웃 타임"] } }</script>
+</body>
+</html>

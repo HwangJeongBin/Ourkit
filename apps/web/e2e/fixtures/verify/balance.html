@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>밸런스 게임 투표</title>
+<style>
+  body { font-family: -apple-system, sans-serif; margin: 0; padding: 16px; background: #faf7ff; }
+  #banner { background: #ffeaa7; padding: 8px; text-align: center; border-radius: 8px; margin-bottom: 12px; }
+  .card { background: #fff; border-radius: 16px; padding: 16px; margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,.06); }
+  .q { font-size: 18px; font-weight: 700; margin: 0 0 12px; }
+  .opt { display: block; width: 100%; padding: 16px; margin: 8px 0; font-size: 18px; border-radius: 12px; border: 2px solid #ddd; background: #fff; text-align: left; }
+  .opt.mine { border-color: #6c5ce7; background: #efeaff; }
+  .bar { height: 6px; background: #6c5ce7; border-radius: 3px; margin-top: 6px; }
+  .who { font-size: 13px; color: #888; }
+</style>
+</head>
+<body>
+<div id="banner" hidden>Ourkit에 올리면 저장돼요</div>
+<h1>밸런스 게임 🤔</h1>
+<div id="app"></div>
+<script>
+const QUESTIONS = [
+  { id: "q1", a: "평생 여름", b: "평생 겨울" },
+  { id: "q2", a: "짜장면", b: "짬뽕" },
+];
+// 미리보기: window.ourkit 이 없으면 메모리로 동작
+if (!window.ourkit) {
+  document.getElementById("banner").hidden = false;
+  const mem = {};
+  window.ourkit = {
+    ready: async () => ({ me: { name: "나" } }),
+    members: async () => [{ name: "나", isMe: true }],
+    collection: (n) => {
+      mem[n] = mem[n] || [];
+      return {
+        add: async (data) => { mem[n].push({ id: String(Math.random()), data, author: { name: "나", isMe: true } }); },
+        list: async () => mem[n],
+        update: async (id, data) => { const r = mem[n].find((x) => x.id === id); if (r) r.data = data; },
+        remove: async (id) => { mem[n] = mem[n].filter((x) => x.id !== id); },
+        watch: () => {},
+      };
+    },
+  };
+}
+const votes = ourkit.collection("votes");
+let all = [];
+
+function render() {
+  const app = document.getElementById("app");
+  app.innerHTML = "";
+  for (const q of QUESTIONS) {
+    const mine = all.find((v) => v.data.q === q.id && v.author.isMe);
+    const forQ = all.filter((v) => v.data.q === q.id);
+    const card = document.createElement("div");
+    card.className = "card";
+    const title = document.createElement("p");
+    title.className = "q";
+    title.textContent = `${q.a} vs ${q.b}`;
+    card.appendChild(title);
+    for (const side of ["a", "b"]) {
+      const picked = forQ.filter((v) => v.data.pick === side);
+      const pct = forQ.length ? Math.round((picked.length / forQ.length) * 100) : 0;
+      const btn = document.createElement("button");
+      btn.className = "opt" + (mine && mine.data.pick === side ? " mine" : "");
+      btn.innerHTML = `${q[side]} <b>${pct}%</b> (${picked.length}표)<div class="bar" style="width:${pct}%"></div><div class="who"></div>`;
+      btn.querySelector(".who").textContent = picked.map((v) => v.author.name).join(", ");
+      btn.onclick = () => vote(q.id, side);
+      card.appendChild(btn);
+    }
+    app.appendChild(card);
+  }
+}
+
+async function vote(q, pick) {
+  const mine = all.find((v) => v.data.q === q && v.author.isMe);
+  if (mine) await votes.update(mine.id, { q, pick });
+  else await votes.add({ q, pick });
+  all = await votes.list();
+  render();
+}
+
+(async () => {
+  await ourkit.ready();
+  all = await votes.list();
+  render();
+  votes.watch((list) => { all = list; render(); });
+})();
+</script>
+</body>
+</html>

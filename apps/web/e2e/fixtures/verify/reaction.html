@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>반응속도 게임</title>
+<style>
+  body { font-family: -apple-system, sans-serif; margin: 0; padding: 16px; text-align: center; }
+  #banner { background: #ffeaa7; padding: 8px; border-radius: 8px; }
+  #pad { width: 100%; height: 220px; font-size: 24px; font-weight: 800; border: 0; border-radius: 20px; background: #636e72; color: #fff; margin: 16px 0; }
+  #pad.go { background: #00b894; }
+  #result { font-size: 20px; min-height: 28px; }
+  ol { text-align: left; font-size: 17px; }
+</style>
+</head>
+<body>
+<div id="banner" hidden>Ourkit에 올리면 저장돼요</div>
+<h1>⚡ 반응속도 게임</h1>
+<button id="pad">시작</button>
+<p id="result"></p>
+<h2>🏆 순위</h2>
+<ol id="rank"></ol>
+<script>
+if (!window.ourkit) {
+  document.getElementById("banner").hidden = false;
+  let best = null;
+  window.ourkit = {
+    ready: async () => ({ me: { name: "나" } }),
+    scores: () => ({
+      submit: async (s) => { if (best === null || s < best) best = s; },
+      top: async () => (best === null ? [] : [{ rank: 1, name: "나", score: best, isMe: true }]),
+    }),
+  };
+}
+const board = ourkit.scores("reaction");
+const pad = document.getElementById("pad");
+const result = document.getElementById("result");
+let state = "idle";
+let timer = null;
+let startAt = 0;
+
+async function showRank() {
+  const list = await board.top(10, { lowerIsBetter: true });
+  const ol = document.getElementById("rank");
+  ol.innerHTML = "";
+  for (const r of list) {
+    const li = document.createElement("li");
+    li.textContent = `${r.name} ${r.score}ms${r.isMe ? " (나)" : ""}`;
+    ol.appendChild(li);
+  }
+}
+
+pad.onclick = async () => {
+  if (state === "idle") {
+    state = "wait";
+    pad.className = "";
+    pad.textContent = "초록색이 되면 누르세요...";
+    result.textContent = "";
+    timer = setTimeout(() => {
+      state = "go";
+      pad.className = "go";
+      pad.textContent = "지금 누르세요!";
+      startAt = performance.now();
+    }, 800 + Math.random() * 1500);
+  } else if (state === "wait") {
+    clearTimeout(timer);
+    state = "idle";
+    pad.textContent = "시작";
+    result.textContent = "너무 빨라요! 다시 해 보세요";
+  } else if (state === "go") {
+    const ms = Math.round(performance.now() - startAt);
+    state = "idle";
+    pad.className = "";
+    pad.textContent = "다시 하기";
+    result.textContent = `${ms}ms`;
+    await board.submit(ms, { lowerIsBetter: true });
+    await showRank();
+  }
+};
+
+ourkit.ready().then(showRank);
+</script>
+</body>
+</html>
