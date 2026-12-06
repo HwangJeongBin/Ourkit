@@ -44,7 +44,7 @@
   // 사진 저장소(docs/stage2-design.md 11장). 무료 Workers KV 로 시작합니다.
   //   npx wrangler kv namespace create PHOTOS
   // id 는 비밀 값이 아님. 로컬 `wrangler dev` 는 이 id 와 상관없이 로컬 저장소를 씁니다.
-  "kv_namespaces": [{ "binding": "PHOTOS", "id": "PHOTOS_KV_ID" }],
+  "kv_namespaces": [{ "binding": "PHOTOS", "id": "5e49e6bd96014205bc0c8ebeee9a7290" }],
 
   // 화면과 API 가 같은 주소라 쿠키 도메인은 비워 둡니다(호스트 전용 쿠키).
   // 주소는 첫 배포 뒤 https://ourkit.<계정 서브도메인>.workers.dev 로, 도메인을 사면 그 주소로 바꿉니다.
