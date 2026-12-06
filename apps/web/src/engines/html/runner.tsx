@@ -1,11 +1,37 @@
-import { RUN_SANDBOX } from "@ourkit/schema";
+import { OurkitApiError } from "@ourkit/client";
+import { HtmlSecrets, RUN_SANDBOX } from "@ourkit/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api";
 import { errorText } from "../../lib/errors";
 import { Button } from "../../ui/button";
-import { createBridge } from "./bridge";
+import { type BridgeApi, createBridge } from "./bridge";
 import { type RunError, readRunMessage } from "./messages";
 import { MAX_ERRORS, ProblemBanner } from "./problem-banner";
+
+/**
+ * 만든 사람·편집자용 비밀 읽기·저장(앱 안 설정 화면). 서버가 권한을 다시 확인합니다.
+ * 그사이 다른 사람이 앱을 고쳤으면(409) 한 번 다시 읽어 저장합니다.
+ */
+export function manageSecrets(appId: string): NonNullable<BridgeApi["manage"]> {
+  const read = async () => {
+    const a = await api.apps.get(appId);
+    return { version: a.version, secrets: HtmlSecrets.parse(a.privateConfig ?? {}) };
+  };
+  return {
+    secrets: async () => (await read()).secrets,
+    saveSecrets: async (next) => {
+      for (let i = 0; ; i++) {
+        const { version } = await read();
+        try {
+          await api.apps.update(appId, { version, privateConfig: next });
+          return;
+        } catch (e) {
+          if (i >= 1 || !(e instanceof OurkitApiError) || e.status !== 409) throw e;
+        }
+      }
+    },
+  };
+}
 
 /** 표가 만료돼 새로 받는 일을 화면이 그려지기 전까지 몇 번까지 할지(무한 반복 방지) */
 const MAX_RENEW = 2;
@@ -27,10 +53,14 @@ export function HtmlRunner(props: { appId: string; title: string; showErrors: bo
   const bridge = useMemo(
     () =>
       createBridge(
-        { data: api.apps.data(props.appId), html: api.apps.htmlData(props.appId) },
+        {
+          data: api.apps.data(props.appId),
+          html: api.apps.htmlData(props.appId),
+          ...(props.showErrors && { manage: manageSecrets(props.appId) }),
+        },
         { title: props.title },
       ),
-    [props.appId, props.title],
+    [props.appId, props.title, props.showErrors],
   );
 
   // 겹친 요청(빠른 다시 열기·개발 모드의 두 번 실행)은 마지막 것만 반영합니다.

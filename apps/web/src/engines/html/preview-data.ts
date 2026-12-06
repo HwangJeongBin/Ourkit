@@ -13,8 +13,8 @@ export function createPreviewApi(opts: {
   now?: () => Date;
 }): BridgeApi {
   const now = opts.now ?? (() => new Date());
-  const answers = opts.secrets?.answers ?? {};
-  const locked = opts.secrets?.locked ?? {};
+  let answers = opts.secrets?.answers ?? {};
+  let locked = opts.secrets?.locked ?? {};
   const solved = new Set<string>();
   let local: Record<string, string> = {};
   const scores = new Map<string, { best: number; lower: boolean }>();
@@ -89,5 +89,13 @@ export function createPreviewApi(opts: {
       },
     }),
   };
-  return { data: createMemoryDataApi({ authorName: opts.me }), html };
+  // 미리보기는 만든 사람 본인 화면이므로 앱 안 설정(비밀 읽기·저장)도 메모리로 흉내 냅니다.
+  const manage: NonNullable<BridgeApi["manage"]> = {
+    secrets: async () => ({ answers, locked }),
+    saveSecrets: async (next) => {
+      answers = next.answers;
+      locked = next.locked;
+    },
+  };
+  return { data: createMemoryDataApi({ authorName: opts.me }), html, manage };
 }

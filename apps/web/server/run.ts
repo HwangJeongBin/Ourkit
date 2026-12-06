@@ -180,10 +180,17 @@ var ourkit = Object.freeze({
     get: function (k) { return call("me.get", [String(k)]); },
     set: function (k, v) { return call("me.set", [String(k), v === undefined ? null : v]); }
   }),
-  shared: Object.freeze({ get: function (k) { return call("shared.get", [String(k)]); } }),
+  shared: Object.freeze({
+    get: function (k) { return call("shared.get", [String(k)]); },
+    set: function (k, v) { return call("shared.set", [String(k), v === undefined ? null : v]); }
+  }),
   collection: collection,
   scores: scores,
-  secret: Object.freeze({ check: function (k, answer) { return call("secret.check", [String(k), String(answer)]); } }),
+  secret: Object.freeze({
+    check: function (k, answer) { return call("secret.check", [String(k), String(answer)]); },
+    get: function () { return call("secret.get", []); },
+    set: function (patch) { return call("secret.set", [patch]); }
+  }),
   locked: Object.freeze({ open: function (k) { return call("locked.open", [String(k)]); } }),
   draw: Object.freeze({
     manitto: function (k) { return call("draw.manitto", [String(k)]); },

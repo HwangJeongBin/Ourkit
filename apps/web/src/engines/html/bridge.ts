@@ -1,6 +1,13 @@
 import type { OurkitClient } from "@ourkit/client";
 import { OurkitApiError } from "@ourkit/client";
-import { type AppRecord, DRAW_KEY, HTML_SECRET_KEY, LocalItems, PickInput } from "@ourkit/schema";
+import {
+  type AppRecord,
+  DRAW_KEY,
+  HTML_SECRET_KEY,
+  HtmlSecrets,
+  LocalItems,
+  PickInput,
+} from "@ourkit/schema";
 import { z } from "zod";
 
 /**
@@ -12,6 +19,14 @@ import { z } from "zod";
 export interface BridgeApi {
   data: ReturnType<OurkitClient["apps"]["data"]>;
   html: ReturnType<OurkitClient["apps"]["htmlData"]>;
+  /**
+   * 만든 사람·편집자에게만 있음: 앱 안 설정 화면에서 비밀 정답·잠긴 내용을 읽고 저장.
+   * 없으면(멤버) secret.get/set 은 거부합니다. 서버도 권한을 다시 확인합니다.
+   */
+  manage?: {
+    secrets(): Promise<HtmlSecrets>;
+    saveSecrets(next: HtmlSecrets): Promise<void>;
+  };
 }
 
 export interface BridgeRecord {
@@ -33,12 +48,21 @@ const id = z.string().min(1).max(64);
 const secretKey = z.string().regex(HTML_SECRET_KEY);
 const drawKey = z.string().regex(DRAW_KEY);
 
+/** secret.set: 키마다 덮어쓰고, null 이면 그 키를 지웁니다. */
+const SecretPatch = z
+  .object({
+    answers: z.record(secretKey, z.union([z.string(), z.array(z.string())]).nullable()).optional(),
+    locked: z.record(secretKey, z.record(z.unknown()).nullable()).optional(),
+  })
+  .strict();
+
 const ARGS = {
   ready: z.tuple([]),
   members: z.tuple([]),
   "me.get": z.tuple([key]),
   "me.set": z.tuple([key, z.unknown()]),
   "shared.get": z.tuple([key]),
+  "shared.set": z.tuple([key, z.unknown()]),
   "collection.add": z.tuple([name, obj]),
   "collection.list": z.tuple([name]),
   "collection.update": z.tuple([name, id, obj]),
@@ -48,6 +72,8 @@ const ARGS = {
   "local.set": z.tuple([LocalItems]),
   "secret.check": z.tuple([secretKey, z.string().max(500)]),
   "locked.open": z.tuple([secretKey]),
+  "secret.get": z.tuple([]),
+  "secret.set": z.tuple([SecretPatch]),
   "draw.manitto": z.tuple([drawKey]),
   "draw.pick": z.tuple([drawKey, PickInput.shape.candidates, PickInput.shape.count]),
 } as const;
@@ -65,6 +91,15 @@ function toRecord(r: AppRecord): BridgeRecord {
     createdAt: r.createdAt,
     updatedAt: r.updatedAt,
   };
+}
+
+function merge<T>(cur: Record<string, T>, patch?: Record<string, T | null>): Record<string, T> {
+  const out = { ...cur };
+  for (const [k, v] of Object.entries(patch ?? {})) {
+    if (v === null) delete out[k];
+    else out[k] = v;
+  }
+  return out;
 }
 
 export function createBridge(api: BridgeApi, app: { title: string }) {
@@ -106,11 +141,21 @@ export function createBridge(api: BridgeApi, app: { title: string }) {
       .map(toRecord);
   }
 
+  function manager() {
+    if (!api.manage) {
+      throw new OurkitApiError(403, "forbidden", "만든 사람과 편집자만 할 수 있어요.");
+    }
+    return api.manage;
+  }
+
   async function run(method: Method, args: unknown[]): Promise<unknown> {
     switch (method) {
       case "ready": {
         const { members } = await api.html.members();
-        return { me: { name: members.find((m) => m.isMe)?.name ?? "" }, app: { title: app.title } };
+        return {
+          me: { name: members.find((m) => m.isMe)?.name ?? "", canEdit: !!api.manage },
+          app: { title: app.title },
+        };
       }
       case "members":
         return (await api.html.members()).members;
@@ -126,6 +171,11 @@ export function createBridge(api: BridgeApi, app: { title: string }) {
       case "shared.get": {
         const [k] = ARGS["shared.get"].parse(args);
         return (await api.data.storage.get(k, "shared")).value ?? null;
+      }
+      case "shared.set": {
+        const [k, v] = ARGS["shared.set"].parse(args);
+        await api.data.storage.set(k, v ?? null, "shared");
+        return true;
       }
       case "collection.add": {
         const [c, d] = ARGS["collection.add"].parse(args);
@@ -169,6 +219,20 @@ export function createBridge(api: BridgeApi, app: { title: string }) {
         if (r.until) out.until = r.until;
         if (r.needs) out.needs = r.needs;
         return out;
+      }
+      case "secret.get": {
+        return manager().secrets();
+      }
+      case "secret.set": {
+        const [patch] = ARGS["secret.set"].parse(args);
+        const m = manager();
+        const cur = await m.secrets();
+        const next = HtmlSecrets.parse({
+          answers: merge<unknown>(cur.answers, patch.answers),
+          locked: merge<unknown>(cur.locked, patch.locked),
+        });
+        await m.saveSecrets(next);
+        return true;
       }
       case "draw.manitto": {
         const [k] = ARGS["draw.manitto"].parse(args);

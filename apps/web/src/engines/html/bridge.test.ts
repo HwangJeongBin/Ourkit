@@ -94,7 +94,7 @@ describe("HTML 앱 연결 다리(부모 쪽)", () => {
     const h = createBridge(api, { title: "우리 게임" });
     expect(await h("ready", [])).toEqual({
       ok: true,
-      value: { me: { name: "하니" }, app: { title: "우리 게임" } },
+      value: { me: { name: "하니", canEdit: false }, app: { title: "우리 게임" } },
     });
     expect(await h("members", [])).toEqual({
       ok: true,
@@ -173,6 +173,51 @@ describe("HTML 앱 연결 다리(부모 쪽)", () => {
       { fn: "top:반응", args: [{ n: 10 }] },
       { fn: "top:반응", args: [{ n: 5, lowerIsBetter: true }] },
     ]);
+  });
+
+  it("앱 안 설정: 공용 값 쓰기는 shared 범위로, 비밀 읽기·저장은 만든 사람·편집자만", async () => {
+    const { api, calls } = fakeApi();
+    const member = createBridge(api, { title: "t" });
+    await member("shared.set", ["quiz", { questions: [] }]);
+    expect(calls).toEqual([{ fn: "storage.set", args: ["quiz", { questions: [] }, "shared"] }]);
+    for (const [m, a] of [
+      ["secret.get", []],
+      ["secret.set", [{ answers: { q1: "답" } }]],
+    ] as const) {
+      expect(await member(m, [...a])).toMatchObject({ ok: false, error: { code: "forbidden" } });
+    }
+
+    let saved: unknown = null;
+    const manage = {
+      secrets: vi.fn(async () => ({
+        answers: { q1: ["사과"], q2: ["배"] },
+        locked: { letter: { content: "편지", openAt: "2027-01-01" } },
+      })),
+      saveSecrets: vi.fn(async (next: unknown) => {
+        saved = next;
+      }),
+    };
+    const owner = createBridge({ ...api, manage }, { title: "t" });
+    expect(await owner("ready", [])).toMatchObject({ value: { me: { canEdit: true } } });
+    expect(await owner("secret.get", [])).toMatchObject({
+      ok: true,
+      value: { answers: { q1: ["사과"] } },
+    });
+    // 키마다 덮어쓰고 null 은 지움. 문자열 정답은 배열로.
+    expect(
+      await owner("secret.set", [{ answers: { q2: null, q3: "귤" }, locked: { letter: null } }]),
+    ).toEqual({ ok: true, value: true });
+    expect(saved).toEqual({ answers: { q1: ["사과"], q3: ["귤"] }, locked: {} });
+    // 형식이 틀리면 저장하지 않음
+    manage.saveSecrets.mockClear();
+    for (const bad of [
+      { answers: { "키 공백": "x" } },
+      { locked: { a: { content: "" } } },
+      { nope: 1 },
+    ]) {
+      expect((await owner("secret.set", [bad])).ok, JSON.stringify(bad)).toBe(false);
+    }
+    expect(manage.saveSecrets).not.toHaveBeenCalled();
   });
 
   it("서버 오류는 코드와 안내문을 넘기고, 그 밖의 오류는 감춤", async () => {
