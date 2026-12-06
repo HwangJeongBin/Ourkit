@@ -140,10 +140,16 @@ for (const c of CASES) {
     await expectNoSideScroll(page);
     await shot(page, `t-${c.id}`);
 
-    // HTML 앱의 링크 공유는 아직 잠겨 있음
+    // 링크 공유: 마니또(멤버끼리 짝 뽑기)만 잠겨 있고, 나머지 기본 템플릿은 켤 수 있음
     await page.getByRole("link", { name: "공유" }).click();
-    await expect(page.getByText("이 템플릿의 링크 공유는 곧 열려요.")).toBeVisible();
-    await expect(page.getByRole("switch").first()).toBeDisabled();
+    if (c.id === "manitto") {
+      await expect(page.getByText(/공간 멤버끼리 짝을 뽑아서/)).toBeVisible();
+      await expect(page.getByRole("switch").first()).toBeDisabled();
+    } else {
+      await expect(page.getByText(/앱 설정\(⚙️\)을 바꿀 수 없어요/)).toBeVisible();
+      await expect(page.getByRole("switch").first()).toBeEnabled();
+      await expect(page.getByText("그룹에서만 보기")).toBeVisible();
+    }
     expect(errors).toEqual([]);
   });
 }
