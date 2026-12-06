@@ -1,0 +1,200 @@
+import {
+  APP_TITLE_MAX,
+  HTML_MAX_BYTES,
+  type HtmlSecrets,
+  extractSecrets,
+  usesLocalStorage,
+  utf8Bytes,
+} from "@ourkit/schema";
+import { RUN_CDN } from "../../../server/run";
+import type { RunError } from "./messages";
+
+/**
+ * "AI로 만들기" 흐름의 순수 로직(화면 없이 테스트). 설계: docs/stage2-design.md 2장·7장.
+ * - buildPrompt: 사용자가 복사해 AI 에 붙여 넣는 글
+ * - cleanPasted: AI 답을 통째로 붙여 넣었을 때 코드 블록 표시(```) 떼기
+ * - checkHtml: 올리기 전 검사(사람 말로 짧게)
+ * - fixRequest: 실행 중 오류를 AI 에게 고쳐 달라고 보낼 문장
+ */
+
+export const AI_LINKS = [
+  { name: "ChatGPT", url: "https://chatgpt.com/" },
+  { name: "Claude", url: "https://claude.ai/new" },
+] as const;
+
+/** 한 줄 설명 최대 길이 */
+export const AI_IDEA_MAX = 300;
+
+export function buildPrompt(idea: string): string {
+  return promptFor(
+    idea.trim().slice(0, AI_IDEA_MAX) || "내가 이어서 설명할게. 설명을 듣고 만들어 줘.",
+  );
+}
+
+function promptFor(what: string): string {
+  return `너는 휴대폰에서 쓰는 작은 웹앱을 만드는 개발자야. 아래 규칙을 지켜서 만들어 줘.
+
+[만들 앱] ${what}
+
+[규칙]
+1. 결과는 HTML 파일 하나. 설명 없이 코드 블록 하나로, 처음부터 끝까지 전부 줘. 내가 복사해서 붙여 넣을 거야.
+2. 휴대폰 세로 화면 기준, 글자는 한국어, 버튼은 크게.
+3. 외부 라이브러리는 ${RUN_CDN.map((u) => u.replace("https://", "")).join(", ")} 에서만 불러와.
+   fetch·XMLHttpRequest·localStorage·외부 API는 쓰지 마.
+4. 저장과 친구들과 함께 쓰는 기능은 window.ourkit 으로만 해. 모든 함수는 await 해야 해.
+   - await ourkit.ready() → { me: { name } }
+   - await ourkit.members() → [{ name, isMe }]                : 함께 쓰는 사람들
+   - ourkit.me.get(key) / ourkit.me.set(key, 값)            : 나만 보는 저장
+   - ourkit.collection(이름).add(데이터) / .list() / .update(id, 데이터) / .remove(id)
+       list 결과: [{ id, data, author: { name, isMe } }]     : 함께 쓰는 기록
+   - ourkit.collection(이름).watch(목록 => 화면 다시 그리기)  : 새 기록 자동 반영
+   - ourkit.scores(이름).submit(점수) / .top(10)             : 순위
+   - ourkit.secret.check(키, 답) → { correct }               : 정답 확인
+   - ourkit.locked.open(키) → { open, content }              : 날짜·정답으로 잠긴 내용
+   - ourkit.draw.manitto(키) → { giveTo } / ourkit.draw.pick(키, 후보들, 개수)
+5. 정답이나 숨길 내용은 HTML 본문·스크립트에 절대 쓰지 말고, 맨 끝에 아래 형식으로만 적어.
+   <script type="application/ourkit-secrets">{ "answers": { "q1": ["답"] }, "locked": { "letter": { "content": "내용", "openAt": "2027-05-01" } } }</script>
+6. window.ourkit 이 없으면(미리보기) 화면 위에 "Ourkit에 올리면 저장돼요"를 띄우고 임시로 메모리에서 동작하게 해.`;
+}
+
+/** AI 답에서 복사한 코드 블록 표시(```html … ```)를 뗍니다. 코드 블록이 아니면 앞뒤 공백만. */
+export function cleanPasted(text: string): string {
+  const t = text.trim();
+  const m = /^```[\w-]*[^\S\n]*\n([\s\S]*?)\n?```$/.exec(t);
+  return (m?.[1] ?? t).trim();
+}
+
+/** HTML 의 <title> 을 앱 제목 후보로(없으면 빈 문자열) */
+export function guessTitle(html: string): string {
+  const m = /<title[^>]*>([\s\S]*?)<\/title\s*>/i.exec(html);
+  const raw = (m?.[1] ?? "")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;/g, "'")
+    .replace(/\s+/g, " ")
+    .trim();
+  return [...raw].slice(0, APP_TITLE_MAX).join("");
+}
+
+export type CheckLevel = "ok" | "info" | "warn" | "error";
+export interface CheckItem {
+  level: CheckLevel;
+  text: string;
+}
+export interface HtmlCheck {
+  /** 올릴 수 있는지(error 가 하나도 없음) */
+  ok: boolean;
+  items: CheckItem[];
+  /** 비밀 블록을 뗀 HTML(미리보기에 씀). 검사에 실패하면 null */
+  html: string | null;
+  secrets: HtmlSecrets | null;
+}
+
+const NETWORK = /\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\b|\bEventSource\b|\bsendBeacon\b/;
+const EXTERNAL_SRC =
+  /<(?:script|link)\b[^>]*\b(?:src|href)\s*=\s*["']?(https?:)?\/\/([^/"'\s>]+)/gi;
+
+function formatSize(bytes: number) {
+  return bytes >= 1024 * 1024
+    ? `${(bytes / 1024 / 1024).toFixed(1)}MB`
+    : `${Math.max(1, Math.round(bytes / 1024))}KB`;
+}
+
+/** 허용하지 않은 곳에서 스크립트·스타일을 불러오는 주소의 호스트 */
+export function blockedHosts(html: string): string[] {
+  const allowed = new Set([
+    ...RUN_CDN.map((u) => new URL(u).host),
+    "fonts.googleapis.com",
+    "fonts.gstatic.com",
+  ]);
+  const out = new Set<string>();
+  for (const m of html.matchAll(EXTERNAL_SRC)) {
+    const host = (m[2] ?? "").toLowerCase();
+    if (host && !allowed.has(host)) out.add(host);
+  }
+  return [...out];
+}
+
+/** 올리기 전 검사. 서버도 같은 규칙(extractSecrets·크기)으로 다시 검사합니다. */
+export function checkHtml(source: string): HtmlCheck {
+  const items: CheckItem[] = [];
+  const fail = (text: string): HtmlCheck => ({
+    ok: false,
+    items: [...items, { level: "error", text }],
+    html: null,
+    secrets: null,
+  });
+  if (!source.trim()) return fail("코드를 붙여 넣거나 파일을 올려 주세요.");
+  const size = utf8Bytes(source);
+  if (size > HTML_MAX_BYTES) {
+    return fail(`파일이 너무 커요(${formatSize(size)}). 1MB 이하만 올릴 수 있어요.`);
+  }
+  if (!/<[a-z!][^>]*>/i.test(source)) {
+    return fail("HTML 코드가 아닌 것 같아요. AI가 준 코드 블록 안의 내용을 전부 붙여 넣어 주세요.");
+  }
+  const parsed = extractSecrets(source);
+  if (!parsed.ok) return fail(parsed.message);
+  items.push({ level: "ok", text: `크기 ${formatSize(size)} · 올릴 수 있어요` });
+
+  const s = parsed.secrets;
+  const answers = s ? Object.keys(s.answers).length : 0;
+  const locked = s ? Object.keys(s.locked).length : 0;
+  if (answers + locked > 0) {
+    const parts = [
+      answers ? `비밀 정답 ${answers}개` : "",
+      locked ? `잠긴 내용 ${locked}개` : "",
+    ].filter(Boolean);
+    items.push({
+      level: "info",
+      text: `${parts.join("와 ")}를 따로 보관했어요. 앱 화면에는 보이지 않아요.`,
+    });
+  }
+  if (usesLocalStorage(parsed.html)) {
+    items.push({
+      level: "warn",
+      text: "이 앱은 나만 보는 앱이에요. 함께 쓰려면 Ourkit 프롬프트로 다시 만들어 보세요.",
+    });
+  }
+  if (NETWORK.test(parsed.html)) {
+    items.push({ level: "warn", text: "외부로 보내는 기능은 동작하지 않아요." });
+  }
+  const hosts = blockedHosts(parsed.html);
+  if (hosts.length) {
+    items.push({
+      level: "warn",
+      text: `불러올 수 없는 곳이 있어요: ${hosts.slice(0, 3).join(", ")}${hosts.length > 3 ? " 외" : ""}. 화면이 깨질 수 있어요.`,
+    });
+  }
+  if (!/\bourkit\./.test(parsed.html) && !usesLocalStorage(parsed.html)) {
+    items.push({
+      level: "info",
+      text: "저장 기능이 없는 앱 같아요. 새로고침하면 처음으로 돌아가요.",
+    });
+  }
+  return { ok: true, items, html: parsed.html, secrets: s };
+}
+
+/** 오류 고치기 문장에 넣는 오류 수 */
+const FIX_ERRORS_MAX = 5;
+
+/** 실행 중 오류를 AI 에게 보낼 문장(설계 7장). 같은 오류는 한 번만. */
+export function fixRequest(errors: readonly RunError[]): string {
+  const lines: string[] = [];
+  for (const e of errors) {
+    const line = `${e.where ? `[${e.where}] ` : ""}${e.message}`.trim();
+    if (line && !lines.includes(line)) lines.push(line);
+    if (lines.length >= FIX_ERRORS_MAX) break;
+  }
+  const body = lines.length ? lines.map((l) => `- ${l}`).join("\n") : "- (오류 내용 없음)";
+  return `이 앱에서 아래 오류가 났어. 규칙은 그대로 지키고, 고친 HTML 전체를 코드 블록 하나로 다시 줘.\n오류:\n${body}`;
+}
+
+/** 지금 앱을 고쳐 달라고 할 때: 규칙 프롬프트 + 고칠 점 + 지금 코드(비밀 블록은 빠져 있음) */
+export function buildEditPrompt(note: string, html: string): string {
+  const what = `아래 [지금 코드]의 앱을 고쳐 줘. 비밀 블록이 없으면 새로 넣지 않아도 돼. 고칠 점: ${
+    note.trim().slice(0, AI_IDEA_MAX) || "이어서 말할게."
+  }`;
+  return `${promptFor(what)}\n\n[지금 코드]\n\`\`\`html\n${html}\n\`\`\``;
+}

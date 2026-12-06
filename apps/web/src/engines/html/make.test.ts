@@ -1,0 +1,121 @@
+import { HTML_MAX_BYTES } from "@ourkit/schema";
+import { describe, expect, it } from "vitest";
+import { RUN_CDN } from "../../../server/run";
+import {
+  blockedHosts,
+  buildEditPrompt,
+  buildPrompt,
+  checkHtml,
+  cleanPasted,
+  fixRequest,
+  guessTitle,
+} from "./make";
+
+const SECRETS =
+  '<script type="application/ourkit-secrets">{"answers":{"q1":["사과"]},"locked":{"letter":{"content":"안녕","openAt":"2027-05-01"}}}</script>';
+const APP = `<!doctype html><html><head><title>저녁 투표</title></head><body><button>투표</button><script>ourkit.ready()</script>${SECRETS}</body></html>`;
+
+describe("buildPrompt", () => {
+  it("설명과 허용 CDN·비밀 블록 규칙을 넣습니다", () => {
+    const p = buildPrompt("  우리 가족 저녁 메뉴 투표  ");
+    expect(p).toContain("[만들 앱] 우리 가족 저녁 메뉴 투표\n");
+    for (const u of RUN_CDN) expect(p).toContain(u.replace("https://", ""));
+    expect(p).toContain("application/ourkit-secrets");
+    expect(p).toContain("ourkit.members()");
+  });
+  it("설명이 없으면 이어서 설명한다고 적고, 긴 설명은 자릅니다", () => {
+    expect(buildPrompt(" ")).toContain("내가 이어서 설명할게");
+    expect(buildPrompt("가".repeat(500))).toContain(`${"가".repeat(300)}\n`);
+    expect(buildPrompt("가".repeat(500))).not.toContain("가".repeat(301));
+  });
+  it("고치기 프롬프트에는 지금 코드가 그대로 붙습니다(설명 길이 제한에 잘리지 않음)", () => {
+    const html = `<p>${"x".repeat(1000)}</p>`;
+    const p = buildEditPrompt("버튼 크게", html);
+    expect(p).toContain("고칠 점: 버튼 크게");
+    expect(p).toContain(`[지금 코드]\n\`\`\`html\n${html}\n\`\`\``);
+  });
+});
+
+describe("cleanPasted", () => {
+  it("코드 블록 표시를 뗍니다", () => {
+    expect(cleanPasted("```html\n<p>a</p>\n```")).toBe("<p>a</p>");
+    expect(cleanPasted("  ```\n<p>a</p>```  ")).toBe("<p>a</p>");
+  });
+  it("코드 블록이 아니면 앞뒤 공백만 뗍니다", () => {
+    expect(cleanPasted("  <p>```</p>\n")).toBe("<p>```</p>");
+  });
+});
+
+describe("guessTitle", () => {
+  it("<title> 을 풀어 40자까지", () => {
+    expect(guessTitle("<title>\n  A &amp; B  </title>")).toBe("A & B");
+    expect(guessTitle(`<title>${"가".repeat(50)}</title>`)).toBe("가".repeat(40));
+    expect(guessTitle("<p>없음</p>")).toBe("");
+  });
+});
+
+describe("checkHtml", () => {
+  it("빈 값·HTML 아님·너무 큼은 올릴 수 없습니다", () => {
+    expect(checkHtml("").ok).toBe(false);
+    const notHtml = checkHtml("그냥 글이에요");
+    expect(notHtml.ok).toBe(false);
+    expect(notHtml.items.at(-1)?.text).toContain("HTML 코드가 아닌 것 같아요");
+    const big = checkHtml(`<p>${"a".repeat(HTML_MAX_BYTES)}</p>`);
+    expect(big.ok).toBe(false);
+    expect(big.items.at(-1)?.text).toContain("1MB 이하");
+  });
+  it("비밀 블록을 떼고 따로 보관했다고 알립니다", () => {
+    const c = checkHtml(APP);
+    expect(c.ok).toBe(true);
+    expect(c.html).not.toContain("ourkit-secrets");
+    expect(c.html).not.toContain("사과");
+    expect(c.secrets?.answers.q1).toEqual(["사과"]);
+    expect(c.items.map((i) => i.text)).toContain(
+      "비밀 정답 1개와 잠긴 내용 1개를 따로 보관했어요. 앱 화면에는 보이지 않아요.",
+    );
+  });
+  it("비밀 블록이 깨지면 올릴 수 없습니다", () => {
+    const c = checkHtml('<p>x</p><script type="application/ourkit-secrets">{깨짐</script>');
+    expect(c.ok).toBe(false);
+    expect(c.html).toBeNull();
+  });
+  it("localStorage·외부 전송·허용 안 된 주소·저장 없음을 경고합니다", () => {
+    const c = checkHtml(
+      '<script src="https://evil.example/x.js"></script><link href="https://fonts.googleapis.com/css2" rel="stylesheet"><script>fetch("/x");localStorage.x=1</script>',
+    );
+    expect(c.ok).toBe(true);
+    const texts = c.items.map((i) => `${i.level}:${i.text}`).join("\n");
+    expect(texts).toContain("warn:이 앱은 나만 보는 앱이에요");
+    expect(texts).toContain("warn:외부로 보내는 기능은 동작하지 않아요.");
+    expect(texts).toContain("evil.example");
+    expect(texts).not.toContain("fonts.googleapis.com");
+    expect(texts).not.toContain("저장 기능이 없는 앱");
+    expect(checkHtml("<p>hi</p>").items.map((i) => i.level)).toEqual(["ok", "info"]);
+  });
+});
+
+describe("blockedHosts", () => {
+  it("허용한 CDN 과 구글 글꼴은 빼고, 중복 없이", () => {
+    const cdn = new URL(RUN_CDN[0] as string).host;
+    expect(
+      blockedHosts(
+        `<script src="https://${cdn}/a.js"></script><script src="//A.example/x"></script><link href='https://a.example/y'><img src="https://img.example/z">`,
+      ),
+    ).toEqual(["a.example"]);
+  });
+});
+
+describe("fixRequest", () => {
+  it("같은 오류는 한 번만, 최대 5줄", () => {
+    const errs = Array.from({ length: 8 }, (_, i) => ({
+      kind: "error" as const,
+      message: `오류 ${i % 6}`,
+      where: i === 0 ? "line 3" : "",
+    }));
+    errs.push({ kind: "error", message: "오류 0", where: "line 3" });
+    const t = fixRequest(errs);
+    expect(t).toContain("- [line 3] 오류 0");
+    expect(t.match(/^- /gm)).toHaveLength(5);
+    expect(fixRequest([])).toContain("- (오류 내용 없음)");
+  });
+});
