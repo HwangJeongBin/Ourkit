@@ -13,6 +13,7 @@ import {
   linkWriteNeedsNickname,
   webUrls,
 } from "@ourkit/schema";
+import { HTML_TEMPLATES } from "@ourkit/schema/html-templates";
 import { type SQL, and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import type { z } from "zod";
 import type { Config } from "../config";
@@ -165,11 +166,23 @@ export async function createApp(
   if (input.templateId !== undefined && findTemplate(input.templateId)?.engine !== input.engine) {
     throw errors.badRequest("없는 템플릿이거나 엔진이 다릅니다.");
   }
-  if ((input.engine === "html") !== (input.html !== undefined)) {
-    throw errors.badRequest("html 은 HTML 앱에만, HTML 앱에는 꼭 넣어 주세요.");
+  // HTML 앱: 기본 템플릿이면 서버에 있는 코드를 쓰고(클라이언트가 보낸 코드는 받지 않음),
+  // 직접 만든 앱이면 html 이 꼭 있어야 합니다. 다른 엔진은 html 을 받지 않습니다.
+  const fromTemplate = input.engine === "html" && input.templateId !== undefined;
+  const wantsHtml = input.engine === "html" && !fromTemplate;
+  if (wantsHtml !== (input.html !== undefined)) {
+    throw errors.badRequest(
+      fromTemplate
+        ? "기본 템플릿 앱은 html 을 보내지 않습니다."
+        : "html 은 HTML 앱에만, HTML 앱에는 꼭 넣어 주세요.",
+    );
   }
-  // HTML 앱: 비밀은 HTML 의 비밀 블록으로만 받고, 설정은 서버가 채웁니다(사용자는 테마만).
-  const html = input.html === undefined ? null : await prepareHtml(input.html);
+  const source = fromTemplate ? HTML_TEMPLATES[input.templateId ?? ""] : input.html;
+  if (input.engine === "html" && source === undefined) {
+    throw errors.badRequest("템플릿 코드를 찾을 수 없습니다.");
+  }
+  // 비밀은 HTML 의 비밀 블록으로만 받고, 설정은 서버가 채웁니다(사용자는 테마만).
+  const html = source === undefined ? null : await prepareHtml(source);
   if (html && (input.privateConfig !== undefined || input.seed !== undefined)) {
     throw errors.badRequest("HTML 앱은 privateConfig·seed 를 쓰지 않습니다.");
   }

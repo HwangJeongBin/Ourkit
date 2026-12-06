@@ -5,6 +5,7 @@ import {
   findTemplate,
   toTemplateSummary,
 } from "@ourkit/schema";
+import { HTML_TEMPLATES } from "@ourkit/schema/html-templates";
 import { Hono } from "hono";
 import { errors } from "../lib/http";
 import { findOpenLink } from "../services/app-access";
@@ -26,7 +27,9 @@ export function publicRoutes(deps: Deps) {
   r.get("/templates/:id", (c) => {
     const t = findTemplate(c.req.param("id"));
     if (!t) throw errors.notFound();
-    return c.json(t);
+    // HTML 템플릿은 코드를 함께 줍니다(미리보기용). 앱을 만들 때는 서버가 같은 코드를 씁니다.
+    const html = t.engine === "html" ? HTML_TEMPLATES[t.id] : undefined;
+    return c.json(html === undefined ? t : { ...t, html });
   });
 
   /** 웹 서버가 /l/{token} 페이지의 OG 태그를 만들 때 호출. 제목·안내 문구·이모지만 돌려줍니다. */

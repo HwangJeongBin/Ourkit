@@ -1,5 +1,6 @@
 import { randomBytes } from "node:crypto";
-import { HTML_VERSIONS_KEPT, SPACE_HTML_MAX_BYTES } from "@ourkit/schema";
+import { HTML_VERSIONS_KEPT, SPACE_HTML_MAX_BYTES, TEMPLATES } from "@ourkit/schema";
+import { HTML_TEMPLATES } from "@ourkit/schema/html-templates";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { appHtmlVersions } from "../src/db/schema";
@@ -305,5 +306,54 @@ describe.each(["cookie", "bearer"] as AuthMode[])("HTML 앱 저장 (%s)", (mode)
     expect((await call(t, owner, "PUT", `/v1/apps/${qna}/link`, { enabled: true })).status).toBe(
       200,
     );
+  });
+
+  it("기본 HTML 템플릿: 서버에 있는 코드로 만들고, 클라이언트가 보낸 코드는 받지 않음", async () => {
+    const { t, owner, friend, spaceId } = await setup();
+    const base = `/v1/spaces/${spaceId}/apps`;
+    const theme = { preset: "mint", accent: "green", emoji: "🎁" };
+    // 템플릿 id 와 함께 html 을 보내면 거부(가짜 코드를 템플릿처럼 보이게 하지 못하게)
+    const forged = await call(t, owner, "POST", base, {
+      engine: "html",
+      templateId: "manitto",
+      title: "마니또",
+      config: { theme },
+      html: page("가짜 코드"),
+    });
+    expect(forged.status).toBe(400);
+    // 없는 템플릿·다른 엔진 템플릿은 거부
+    for (const templateId of ["no-such", "couple-questions"]) {
+      const r = await call(t, owner, "POST", base, { engine: "html", templateId, title: "x" });
+      expect(r.status, templateId).toBe(400);
+    }
+
+    const r = await call(t, owner, "POST", base, {
+      engine: "html",
+      templateId: "manitto",
+      title: "우리끼리 마니또",
+      config: { theme },
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    expect(r.body.config).toMatchObject({
+      source: "template:manitto",
+      usesLocalStorage: false,
+      theme,
+    });
+    const src = await call(t, owner, "GET", `/v1/apps/${r.body.id}/html`);
+    expect(src.body.html).toBe(HTML_TEMPLATES.manitto);
+    // 일반 멤버도 앱을 볼 수 있음(실행 화면은 run.test 에서 확인)
+    expect((await call(t, friend, "GET", `/v1/apps/${r.body.id}`)).status).toBe(200);
+  });
+
+  it("GET /templates/:id 는 HTML 템플릿에만 코드를 붙이고, 목록에는 코드가 없음", async () => {
+    const { t } = await setup();
+    const list = await call(t, null, "GET", "/v1/templates");
+    expect(JSON.stringify(list.body)).not.toContain("<!doctype");
+    for (const tpl of TEMPLATES) {
+      const r = await call(t, null, "GET", `/v1/templates/${tpl.id}`);
+      expect(r.status).toBe(200);
+      if (tpl.engine === "html") expect(r.body.html, tpl.id).toBe(HTML_TEMPLATES[tpl.id]);
+      else expect(r.body.html, tpl.id).toBeUndefined();
+    }
   });
 });
