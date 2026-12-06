@@ -361,6 +361,8 @@ export function createOurkitClient(options: OurkitClientOptions) {
         },
         data: dataApi(`${p}/data`, opts),
         htmlData: htmlDataApi(`${p}/data`, opts),
+        /** 기본 템플릿 HTML 앱의 실행 표(참여한 뒤). iframe 은 웹의 /run/h/{ticket} 을 엽니다. */
+        run: () => request("POST", `${p}/run`, RunTicket, {}, opts),
       };
     },
     /** 공유 링크 미리보기(OG). 로그인·참여 없이 제목·안내·이모지만. */

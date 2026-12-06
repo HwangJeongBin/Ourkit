@@ -150,6 +150,43 @@ export async function resolveLinkAccess(
   };
 }
 
+/**
+ * 실행 표(run ticket) 안의 참여자 id 로 다시 확인합니다. 표에는 참여자 토큰이 없으므로
+ * 링크가 지금도 켜져 있고, 그 참여자가 이 앱·같은 세대(재발급 이후)일 때만 인정합니다.
+ */
+export async function resolveParticipantById(
+  db: DbOrTx,
+  appId: string,
+  participantId: string,
+): Promise<AppAccess<ParticipantPrincipal>> {
+  if (!isUuid(appId) || !isUuid(participantId)) throw errors.notFound();
+  const [row] = await db
+    .select({ link: appLinks, app: apps, participant: linkParticipants })
+    .from(appLinks)
+    .innerJoin(apps, and(eq(apps.id, appLinks.appId), isNull(apps.deletedAt)))
+    .innerJoin(spaces, and(eq(spaces.id, apps.spaceId), isNull(spaces.deletedAt)))
+    .innerJoin(
+      linkParticipants,
+      and(
+        eq(linkParticipants.id, participantId),
+        eq(linkParticipants.appId, appLinks.appId),
+        eq(linkParticipants.generation, appLinks.generation),
+      ),
+    )
+    .where(and(eq(appLinks.appId, appId), eq(appLinks.enabled, true)))
+    .limit(1);
+  if (!row) throw errors.notFound();
+  const { app, link, participant: p } = row;
+  return {
+    appId: app.id,
+    spaceId: app.spaceId,
+    engine: app.engine,
+    app,
+    principal: { kind: "participant", participantId: p.id, nickname: p.nickname, seq: p.seq },
+    link,
+  };
+}
+
 /** 링크 참여자에게 적용할 권한 단계. 단계를 고를 수 없는 엔진은 의미 없음. */
 export const linkLevelOf = (link: LinkRow | null): LinkLevel => link?.level ?? "view";
 

@@ -50,6 +50,7 @@ import {
 import { drawManitto, drawPick, resetDraw } from "../services/draws";
 import {
   getHtmlSource,
+  issueLinkRunTicket,
   issueRunTicket,
   listHtmlVersions,
   readRunTicket,
@@ -445,6 +446,19 @@ export function appRoutes(deps: Deps) {
       maxAge: 60 * 60 * 24 * 365,
     });
   }
+
+  // 기본 템플릿 HTML 앱의 실행 표(참여자만). iframe 은 멤버와 같은 /run/h/{ticket} 을 엽니다.
+  r.post("/l/:token/run", async (c) => {
+    const t = await issueLinkRunTicket(
+      c.var.db,
+      c.req.param("token"),
+      readSecret(c),
+      c.var.auth?.userId,
+      config.runTicketSecret,
+      deps.now(),
+    );
+    return c.json(t);
+  });
 
   r.route(
     "/l/:token/data",

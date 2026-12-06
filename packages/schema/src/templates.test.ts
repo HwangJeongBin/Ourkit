@@ -13,7 +13,7 @@ import {
 } from "./engines";
 import { HTML_MAX_BYTES, extractSecrets, usesLocalStorage, utf8Bytes } from "./html";
 import { HTML_TEMPLATES } from "./html-templates.gen";
-import { TEMPLATES } from "./templates";
+import { HTML_MEMBER_ONLY_TEMPLATES, TEMPLATES, htmlLinkShareable } from "./templates";
 
 const htmlTemplates = TEMPLATES.filter((t) => t.engine === "html");
 
@@ -103,6 +103,16 @@ describe("HTML 템플릿 코드", () => {
         expect(u).toMatch(/^https:\/\/cdn\.jsdelivr\.net\/gh\/orioncactus\/pretendard@v1\.3\.9\//);
     },
   );
+});
+
+describe("HTML 앱 링크 공유", () => {
+  it("고치지 않은 기본 템플릿만, 멤버끼리만 쓰는 템플릿은 빼고", () => {
+    for (const id of HTML_MEMBER_ONLY_TEMPLATES) expect(HTML_TEMPLATES[id], id).toBeDefined();
+    expect(htmlLinkShareable("template:family-trip")).toBe(true);
+    expect(htmlLinkShareable("template:manitto")).toBe(false);
+    expect(htmlLinkShareable("user")).toBe(false);
+    expect(htmlLinkShareable(undefined)).toBe(false);
+  });
 });
 
 describe("퀴즈 채점", () => {

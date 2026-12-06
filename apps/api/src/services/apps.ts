@@ -10,6 +10,7 @@ import {
   type UpdateAppInput,
   type UpdateLinkInput,
   findTemplate,
+  htmlLinkShareable,
   linkWriteNeedsNickname,
   webUrls,
 } from "@ourkit/schema";
@@ -191,7 +192,10 @@ export async function createApp(
     ? validateConfig(
         "html",
         {
-          theme: input.config.theme,
+          // 테마를 안 보내면 기본 템플릿의 테마(링크 미리보기 이모지·색)
+          theme:
+            input.config.theme ??
+            (fromTemplate ? findTemplate(input.templateId ?? "")?.config.theme : undefined),
           versionId,
           source: input.templateId ? `template:${input.templateId}` : "user",
           usesLocalStorage: html.usesLocalStorage,
@@ -449,9 +453,12 @@ export async function updateLinkSettings(
   onlyCreator(a, "링크 설정");
   const manifest = ENGINES[a.engine];
   // 사용자가 올린 HTML 은 별도 실행 주소(도메인)를 마련하기 전까지 링크로 공개하지 않습니다.
-  if (input.enabled && a.engine === "html" && a.app.config.source === "user") {
+  // 기본 템플릿 중 멤버끼리만 쓰는 것(마니또)도 링크로 공개하지 않습니다.
+  if (input.enabled && a.engine === "html" && !htmlLinkShareable(a.app.config.source)) {
     throw errors.forbidden(
-      "직접 올린 HTML 앱은 아직 링크로 공개할 수 없어요. 공간 멤버끼리만 쓸 수 있어요.",
+      a.app.config.source === "user"
+        ? "직접 올린 HTML 앱은 아직 링크로 공개할 수 없어요. 공간 멤버끼리만 쓸 수 있어요."
+        : "이 템플릿은 공간 멤버끼리만 쓸 수 있어요.",
     );
   }
   if (input.level !== undefined && !manifest.linkLevels?.includes(input.level)) {

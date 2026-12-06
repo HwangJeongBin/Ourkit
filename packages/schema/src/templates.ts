@@ -282,3 +282,15 @@ export const LinkPreview = z.object({
   theme: z.enum(THEME_IDS).catch("cream"),
 });
 export type LinkPreview = z.infer<typeof LinkPreview>;
+
+/** 공간 멤버끼리만 쓰는 기본 HTML 템플릿(마니또: 멤버끼리 짝을 뽑음). 링크로 공유하지 않습니다. */
+export const HTML_MEMBER_ONLY_TEMPLATES: readonly string[] = ["manitto"];
+
+/**
+ * HTML 앱을 링크로 공유할 수 있는지(설계 6장). 고치지 않은 기본 템플릿만 되고,
+ * 직접 올린 HTML 은 별도 실행 주소(도메인)를 마련할 때까지 안 됩니다.
+ */
+export function htmlLinkShareable(source: unknown): boolean {
+  if (typeof source !== "string" || !source.startsWith("template:")) return false;
+  return !HTML_MEMBER_ONLY_TEMPLATES.includes(source.slice("template:".length));
+}

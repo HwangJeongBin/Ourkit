@@ -38,12 +38,17 @@ export function publicRoutes(deps: Deps) {
     const parsed = ENGINE_CONFIG[app.engine].config.safeParse(app.config);
     const config = (parsed.success ? parsed.data : {}) as {
       intro?: string;
+      source?: string;
       theme?: { emoji?: string; preset?: string };
     };
+    // 기본 템플릿 HTML 앱은 템플릿 소개 문구를 씁니다.
+    const tpl = config.source?.startsWith("template:")
+      ? findTemplate(config.source.slice("template:".length))
+      : undefined;
     c.header("cache-control", "public, max-age=60");
     return c.json({
       title: app.title,
-      description: config.intro?.trim() || DEFAULT_DESCRIPTION[app.engine],
+      description: config.intro?.trim() || tpl?.description || DEFAULT_DESCRIPTION[app.engine],
       emoji: config.theme?.emoji ?? "✨",
       engine: app.engine,
       theme: config.theme?.preset ?? "cream",

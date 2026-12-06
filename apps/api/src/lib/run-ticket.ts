@@ -9,17 +9,24 @@ export interface RunTicketClaims {
   appId: string;
   spaceId: string;
   versionId: string;
-  /** 보는 사람. 링크 참여자(participant)는 템플릿 앱(2-7)에서 더합니다. */
-  viewer: { kind: "member"; userId: string };
+  /** 보는 사람. 링크 참여자는 기본 템플릿 앱에서만 받습니다(설계 6장). */
+  viewer: RunViewer;
   /** 만료 시각(ms) */
   exp: number;
 }
+
+export type RunViewer =
+  | { kind: "member"; userId: string }
+  | { kind: "participant"; participantId: string };
 
 interface Wire {
   a: string;
   s: string;
   v: string;
+  /** 멤버면 userId, 참여자면 participantId */
   u: string;
+  /** 보는 사람 종류: 없으면 멤버, "p" 면 링크 참여자 */
+  k?: "p";
   e: number;
 }
 
@@ -27,7 +34,10 @@ const sign = (secret: string, body: string) =>
   createHmac("sha256", secret).update(`ourkit.run.v1.${body}`).digest("base64url");
 
 export function signRunTicket(secret: string, c: RunTicketClaims): string {
-  const wire: Wire = { a: c.appId, s: c.spaceId, v: c.versionId, u: c.viewer.userId, e: c.exp };
+  const wire: Wire =
+    c.viewer.kind === "member"
+      ? { a: c.appId, s: c.spaceId, v: c.versionId, u: c.viewer.userId, e: c.exp }
+      : { a: c.appId, s: c.spaceId, v: c.versionId, u: c.viewer.participantId, k: "p", e: c.exp };
   const body = Buffer.from(JSON.stringify(wire)).toString("base64url");
   return `${body}.${sign(secret, body)}`;
 }
@@ -51,6 +61,7 @@ export function verifyRunTicket(secret: string, ticket: string, now: Date): RunT
     typeof w.v !== "string" ||
     typeof w.u !== "string" ||
     typeof w.e !== "number" ||
+    (w.k !== undefined && w.k !== "p") ||
     w.e <= now.getTime()
   ) {
     return null;
@@ -59,7 +70,8 @@ export function verifyRunTicket(secret: string, ticket: string, now: Date): RunT
     appId: w.a,
     spaceId: w.s,
     versionId: w.v,
-    viewer: { kind: "member", userId: w.u },
+    viewer:
+      w.k === "p" ? { kind: "participant", participantId: w.u } : { kind: "member", userId: w.u },
     exp: w.e,
   };
 }

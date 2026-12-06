@@ -7,6 +7,7 @@ import {
   SPACE_HTML_MAX_BYTES,
   type UploadHtmlInput,
   extractSecrets,
+  htmlLinkShareable,
   usesLocalStorage,
   utf8Bytes,
 } from "@ourkit/schema";
@@ -17,7 +18,16 @@ import { gunzipText, gzipText } from "../lib/gzip";
 import { errors, iso } from "../lib/http";
 import { signRunTicket, verifyRunTicket } from "../lib/run-ticket";
 import { hashToken, isUuid } from "../lib/tokens";
-import { type AppAccess, type MemberPrincipal, isManager, resolveMemberAccess } from "./app-access";
+import {
+  type AppAccess,
+  type MemberPrincipal,
+  type Principal,
+  blockSurpriseHero,
+  isManager,
+  resolveLinkAccess,
+  resolveMemberAccess,
+  resolveParticipantById,
+} from "./app-access";
 import { getLocal } from "./records";
 
 /**
@@ -305,14 +315,58 @@ export async function issueRunTicket(
 }
 
 /**
+ * 링크 참여자에게 실행 표를 줍니다(설계 6장). 고치지 않은 기본 템플릿 앱만 링크로 열 수 있고,
+ * 직접 올린 HTML 은 별도 실행 주소(도메인)를 마련할 때까지 막습니다.
+ * 참여자는 지금 버전만 엽니다.
+ */
+export async function issueLinkRunTicket(
+  db: Db,
+  token: string,
+  participantSecret: string | null,
+  /** 로그인한 채 링크로 들어왔으면 그 사람(깜짝 숨김 주인공 막기) */
+  userId: string | null | undefined,
+  secret: string,
+  now: Date,
+) {
+  const a = await resolveLinkAccess(db, token, participantSecret);
+  blockSurpriseHero(a.app, userId, now);
+  if (!isLinkRunnable(a)) throw errors.notFound();
+  const exp = now.getTime() + RUN_TICKET_TTL_MS;
+  const ticket = signRunTicket(secret, {
+    appId: a.appId,
+    spaceId: a.spaceId,
+    versionId: String(a.app.config.versionId ?? ""),
+    viewer: { kind: "participant", participantId: a.principal.participantId },
+    exp,
+  });
+  return { ticket, expiresAt: new Date(exp).toISOString() };
+}
+
+/** 링크로 실행할 수 있는 HTML 앱: 고치지 않은 기본 템플릿(멤버끼리만 쓰는 것 빼고) */
+export function isLinkRunnable(a: AppAccess) {
+  return a.engine === "html" && htmlLinkShareable(a.app.config.source);
+}
+
+/**
  * 실행 표로 HTML 을 읽습니다. 위조·만료·권한 없음은 모두 404 입니다.
  * 표를 받은 뒤 공간을 나갔거나 앱이 지워졌으면 더는 열리지 않도록 접근 권한을 다시 확인합니다.
+ * 참여자 표는 링크가 꺼졌거나 재발급됐거나, 앱이 직접 올린 HTML 로 바뀌었거나, 버전이 바뀌면 열리지 않습니다.
  */
 export async function readRunTicket(db: Db, ticket: string, secret: string, now: Date) {
   const claims = verifyRunTicket(secret, ticket, now);
   if (!claims) throw errors.notFound();
-  const a = await resolveMemberAccess(db, claims.appId, claims.viewer.userId, now);
+  const v = claims.viewer;
+  const a: AppAccess<Principal> =
+    v.kind === "member"
+      ? await resolveMemberAccess(db, claims.appId, v.userId, now)
+      : await resolveParticipantById(db, claims.appId, v.participantId);
   if (a.engine !== "html" || a.spaceId !== claims.spaceId) throw errors.notFound();
+  if (
+    v.kind === "participant" &&
+    (!isLinkRunnable(a) || claims.versionId !== String(a.app.config.versionId ?? ""))
+  ) {
+    throw errors.notFound();
+  }
   const html = await loadHtml(db, a, claims.versionId);
   // 첫 내용은 표를 받은 사람 본인 것만 넣습니다(principal 은 표 안에 서명돼 있어 바꿀 수 없음).
   const local = await getLocal(db, a);
