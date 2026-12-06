@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>우리끼리 마니또</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #f2f8f3; --accent: #1f9d6b; --soft: #e1f2e7; --line: #d6eadc; }
+  .secret-card {
+    background: linear-gradient(135deg, #1f9d6b, #0f7a6a); color: #fff; border: 0; text-align: center; padding: 24px 16px;
+  }
+  .secret-card .label { opacity: 0.85; font-size: 14px; }
+  .secret-card .name { font-size: 30px; font-weight: 900; margin: 6px 0 4px; }
+  .secret-card .name.hidden { filter: blur(10px); user-select: none; }
+  .secret-card .btn { background: rgba(255, 255, 255, 0.2); color: #fff; }
+  .info { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 6px 12px; font-size: 15px; }
+  .info dt { color: var(--muted); }
+  .info dd { margin: 0; font-weight: 600; }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 공용 설정 "settings": { round, revealAt(YYYY-MM-DD), budget, note } — 만든 사람이 앱 안 설정에서 바꿈.
+// 짝은 Ourkit 이 판마다(round1, round2…) 한 번 뽑아 고정하고, 각자 자기 짝만 받습니다.
+boot(async ({ canEdit, members, root }) => {
+  let settings = { round: 1, revealAt: "", budget: "", note: "", ...((await OK.shared.get("settings")) || {}) };
+  let giveTo;
+  let hidden = true;
+
+  const head = h("div", { class: "top" },
+    h("div", { class: "emoji" }, "🎁"),
+    h("div", { style: { flex: 1, minWidth: 0 } }, h("h1", null, "우리끼리 마니또"), h("p", { class: "sub" }, "몰래 챙기고, 마지막 날 공개해요")),
+    canEdit && h("button", { class: "icon-btn", "aria-label": "설정", onclick: openSettings }, "⚙️"));
+  const mineBox = h("div");
+  const infoBox = h("div");
+  const revealBox = h("div");
+  const ideaBox = h("div");
+  root.append(head, mineBox, infoBox, revealBox, ideaBox);
+
+  const revealed = () => !!settings.revealAt && ymd() >= settings.revealAt;
+  const roundKey = () => `round${settings.round}`;
+
+  function drawMine() {
+    if (members.length < 2) {
+      mineBox.replaceChildren(h("div", { class: "card center" },
+        h("p", null, "마니또는 두 명 이상일 때 할 수 있어요."),
+        h("p", { class: "muted small", style: { marginTop: "6px" } }, "공간에 친구를 초대한 뒤 다시 열어 주세요.")));
+      return;
+    }
+    if (giveTo === undefined) {
+      mineBox.replaceChildren(h("div", { class: "card secret-card" },
+        h("p", { class: "label" }, `${settings.round}번째 마니또`),
+        h("p", { class: "name" }, "두근두근"),
+        h("button", { class: "btn block", onclick: (e) => act(async () => {
+          const r = await OK.draw.manitto(roundKey());
+          giveTo = r.giveTo;
+          hidden = false;
+          drawMine();
+        }, e.currentTarget) }, "내 마니또 확인하기")));
+      return;
+    }
+    if (!giveTo) {
+      mineBox.replaceChildren(h("div", { class: "card center" },
+        h("p", null, "짝을 뽑은 뒤에 들어와서 이번 판에는 짝이 없어요."),
+        h("p", { class: "muted small", style: { marginTop: "6px" } }, "만든 사람이 새 판을 시작하면 함께할 수 있어요.")));
+      return;
+    }
+    mineBox.replaceChildren(h("div", { class: "card secret-card" },
+      h("p", { class: "label" }, "내가 몰래 챙길 사람"),
+      h("p", { class: `name${hidden ? " hidden" : ""}`, "aria-hidden": String(hidden) }, hidden ? "비밀이에요" : `${giveTo}님`),
+      h("button", { class: "btn", onclick: () => { hidden = !hidden; drawMine(); } }, hidden ? "👀 다시 보기" : "🙈 가리기")));
+  }
+
+  function drawInfo() {
+    const rows = [
+      ["공개일", settings.revealAt ? `${prettyDay(settings.revealAt)}${revealed() ? " · 공개!" : ` · D-${daysBetween(ymd(), settings.revealAt)}`}` : "아직 안 정했어요"],
+      ["선물 예산", settings.budget || "자유"],
+      ["참여", `${members.length}명`]
+    ];
+    infoBox.replaceChildren(h("div", { class: "card" },
+      h("h2", null, "📌 이번 판 약속"),
+      h("dl", { class: "info", style: { margin: 0 } }, rows.map(([k, v]) => [h("dt", null, k), h("dd", null, v)])),
+      settings.note && h("p", { class: "small", style: { marginTop: "10px" } }, `💬 ${settings.note}`)));
+  }
+
+  // 공개일 이후: 각자 "내가 챙긴 사람"을 스스로 공개해서 모두가 짝을 봄
+  const wordInput = h("input", { placeholder: "한마디 (선택)", maxlength: 60, "aria-label": "한마디" });
+  const reveals = live("reveals", drawReveal);
+  function drawReveal(rows) {
+    if (!revealed()) { revealBox.replaceChildren(); return; }
+    const mine = rows.filter((r) => r.data.round === settings.round);
+    const done = mine.some((r) => r.author.isMe);
+    revealBox.replaceChildren(h("div", { class: "card" },
+      h("h2", null, "🎉 마니또 공개"),
+      mine.length
+        ? h("ul", { class: "list" }, mine.map((r) => h("li", null, h("span", { class: "grow" }, `${r.author.name} → ${r.data.to}`), r.data.word && h("span", { class: "muted small" }, r.data.word))))
+        : h("p", { class: "muted small" }, "아직 아무도 공개하지 않았어요."),
+      !done && giveTo !== null && h("div", { class: "stack", style: { marginTop: "12px" } },
+        wordInput,
+        h("button", { class: "btn block", onclick: (e) => act(async () => {
+          if (giveTo === undefined) giveTo = (await OK.draw.manitto(roundKey())).giveTo;
+          if (!giveTo) return toast("이번 판에는 짝이 없어요.");
+          await reveals.col.add({ round: settings.round, to: giveTo, word: wordInput.value.trim() });
+          await reveals.reload();
+          drawMine();
+        }, e.currentTarget) }, "내가 챙긴 사람 공개하기"))));
+  }
+
+  // 입력칸은 한 번만 만들고, 목록만 다시 그립니다(쓰던 글 유지).
+  const ideaInput = h("input", { placeholder: "예: 몰래 음료수 두고 가기", maxlength: 60, "aria-label": "미션 아이디어" });
+  const ideaList = h("div");
+  ideaBox.replaceChildren(h("div", { class: "card" },
+    h("h2", null, "💡 몰래 챙기기 아이디어"),
+    ideaList,
+    h("div", { class: "row", style: { marginTop: "10px" } }, h("div", { class: "grow" }, ideaInput),
+      h("button", { class: "btn", onclick: (e) => act(async () => {
+        if (!ideaInput.value.trim()) return;
+        await ideas.col.add({ text: ideaInput.value.trim() });
+        ideaInput.value = "";
+        await ideas.reload();
+      }, e.currentTarget) }, "올리기"))));
+  const ideas = live("missions", (rows) => {
+    ideaList.replaceChildren(rows.length
+      ? h("ul", { class: "list" }, rows.slice().reverse().map((r) => h("li", null,
+          h("span", { class: "grow" }, r.data.text),
+          r.author.isMe && h("button", { class: "btn ghost sm", onclick: (e) => act(async () => { await ideas.col.remove(r.id); await ideas.reload(); }, e.currentTarget) }, "지우기"))))
+      : h("p", { class: "muted small" }, "쓴 사람 이름은 화면에 나오지 않아요. 편하게 적어 주세요."));
+  });
+
+  function redraw() { drawMine(); drawInfo(); drawReveal(reveals.rows()); }
+  redraw();
+
+  function openSettings() {
+    const reveal = h("input", { type: "date", value: settings.revealAt || "" });
+    const budget = h("input", { placeholder: "예: 1만 원 이하", maxlength: 30, value: settings.budget || "" });
+    const note = h("textarea", { placeholder: "예: 크리스마스 파티 날 공개해요!", maxlength: 120 });
+    note.value = settings.note || "";
+    sheet("마니또 설정", h("div", null,
+      h("label", { class: "f" }, "공개일", reveal),
+      h("label", { class: "f" }, "선물 예산", budget),
+      h("label", { class: "f" }, "한마디", note),
+      h("div", { class: "card", style: { marginTop: "16px" } },
+        h("p", { class: "small" }, `지금은 ${settings.round}번째 판이에요. 새 판을 시작하면 지금 멤버로 짝을 새로 뽑아요.`),
+        h("button", { class: "btn line block", style: { marginTop: "10px" }, onclick: (e) => act(async () => {
+          settings = { ...settings, round: settings.round + 1 };
+          await OK.shared.set("settings", settings);
+          giveTo = undefined;
+          redraw();
+          toast(`${settings.round}번째 판을 시작했어요`);
+        }, e.currentTarget) }, "새 판 시작하기"))),
+      { onSave: async () => {
+        settings = { ...settings, revealAt: reveal.value, budget: budget.value.trim(), note: note.value.trim() };
+        await OK.shared.set("settings", settings);
+        redraw();
+        toast("저장했어요");
+      } });
+  }
+});
+</script>
+</body>
+</html>

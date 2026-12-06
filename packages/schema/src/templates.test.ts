@@ -1,6 +1,9 @@
+import { execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { APP_SEED_MAX } from "./apps";
 import {
+  AppTheme,
   ENGINES,
   ENGINE_CONFIG,
   QuizConfig,
@@ -8,11 +11,21 @@ import {
   RECORD_INPUT,
   gradeQuiz,
 } from "./engines";
+import { HTML_MAX_BYTES, extractSecrets, usesLocalStorage, utf8Bytes } from "./html";
+import { HTML_TEMPLATES } from "./html-templates.gen";
 import { TEMPLATES } from "./templates";
+
+const htmlTemplates = TEMPLATES.filter((t) => t.engine === "html");
 
 describe("템플릿", () => {
   it("모든 템플릿 설정이 자기 엔진의 설정 스키마를 통과", () => {
-    for (const t of TEMPLATES) {
+    // HTML 템플릿 설정(versionId·source)은 서버가 만들 때 채우므로 테마만 봅니다.
+    for (const t of htmlTemplates) {
+      expect(Object.keys(t.config), t.id).toEqual(["theme"]);
+      expect(AppTheme.safeParse(t.config.theme).success, t.id).toBe(true);
+      expect(t.privateConfig, t.id).toBeUndefined();
+    }
+    for (const t of TEMPLATES.filter((x) => x.engine !== "html")) {
       const r = ENGINE_CONFIG[t.engine].config.safeParse(t.config);
       expect(r.success, `${t.id}: ${JSON.stringify(r.error?.issues)}`).toBe(true);
       const spec = ENGINE_CONFIG[t.engine].privateConfig;
@@ -44,13 +57,52 @@ describe("템플릿", () => {
     }
   });
 
-  it("기획서의 6개(엔진 4개 모두 사용), id 가 겹치지 않음", () => {
-    expect(TEMPLATES).toHaveLength(6);
-    expect(new Set(TEMPLATES.map((t) => t.engine))).toEqual(
+  it("기획서의 6개(엔진 4개 모두 사용) + HTML 8개, id 가 겹치지 않음", () => {
+    const engineTemplates = TEMPLATES.filter((t) => t.engine !== "html");
+    expect(engineTemplates).toHaveLength(6);
+    expect(new Set(engineTemplates.map((t) => t.engine))).toEqual(
       new Set(["qna", "checklist", "quiz", "message"]),
     );
+    expect(htmlTemplates).toHaveLength(8);
     expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(TEMPLATES.length);
+    // 코드는 목록 상수에 넣지 않음(웹 번들 크기)
+    for (const t of TEMPLATES) expect(t.html, t.id).toBeUndefined();
   });
+});
+
+describe("HTML 템플릿 코드", () => {
+  it("html-templates.gen.ts 가 templates/ 원본과 같음(pnpm gen:templates)", () => {
+    const script = fileURLToPath(
+      new URL("../../../scripts/gen-html-templates.mjs", import.meta.url),
+    );
+    expect(() =>
+      execFileSync(process.execPath, [script, "--check"], { stdio: "pipe" }),
+    ).not.toThrow();
+  });
+
+  it("목록과 코드 파일이 하나씩 짝지어짐", () => {
+    expect(Object.keys(HTML_TEMPLATES).sort()).toEqual(htmlTemplates.map((t) => t.id).sort());
+  });
+
+  it.each(htmlTemplates.map((t) => [t.id]))(
+    "%s: 올리기 규칙을 통과하고 window.ourkit 으로만 저장",
+    (id) => {
+      const html = HTML_TEMPLATES[id] ?? "";
+      expect(utf8Bytes(html)).toBeLessThan(HTML_MAX_BYTES / 10);
+      const r = extractSecrets(html);
+      expect(r.ok && r.secrets).toBe(null); // 비밀 블록 없음(정답은 만든 사람이 앱 안에서 정함)
+      expect(usesLocalStorage(html)).toBe(false);
+      expect(html).not.toMatch(/bfetch\s*\(|XMLHttpRequest|WebSocket|EventSource|sendBeacon/);
+      expect(html).not.toMatch(/<!--@(style|script)-->/);
+      expect(html).toContain("window.ourkit");
+      expect(html).toMatch(/<meta name="viewport"/);
+      expect(html).toMatch(/<html lang="ko">/);
+      // 외부에서 불러오는 것은 Pretendard 글꼴(jsDelivr)뿐
+      const external = [...html.matchAll(/(?:src|href)="(https?:[^"]+)"/g)].map((m) => m[1]);
+      for (const u of external)
+        expect(u).toMatch(/^https:\/\/cdn\.jsdelivr\.net\/gh\/orioncactus\/pretendard@v1\.3\.9\//);
+    },
+  );
 });
 
 describe("퀴즈 채점", () => {

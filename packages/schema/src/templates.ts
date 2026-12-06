@@ -43,6 +43,11 @@ export const Template = TemplateSummary.extend({
   /** 앱과 함께 만들 처음 기록(CreateAppInput.seed 와 같은 모양) */
   seed: z.record(z.array(z.record(z.unknown()))).optional(),
   theme: AppTheme,
+  /**
+   * HTML 템플릿의 코드(GET /templates/:id 응답에만 붙음). 목록 상수에는 두지 않고
+   * 서버가 @ourkit/schema/html-templates 에서 채웁니다(웹 번들에 넣지 않으려고).
+   */
+  html: z.string().optional(),
 });
 export type Template = z.infer<typeof Template>;
 
@@ -61,6 +66,11 @@ const bucketTheme: AppTheme = { preset: "sky", accent: "blue", emoji: "🎈" };
 const quizTheme: AppTheme = { preset: "lavender", accent: "violet", emoji: "🧠" };
 const rollingTheme: AppTheme = { preset: "peach", accent: "coral", emoji: "💌" };
 const groceryTheme: AppTheme = { preset: "mint", accent: "green", emoji: "🛒" };
+
+/** HTML 템플릿(2-7): 코드는 packages/schema/templates/{id}.html, 설정은 앱 안 ⚙️ 화면에서. */
+const htmlTemplate = (
+  t: Pick<Template, "id" | "category" | "name" | "description" | "title"> & { theme: AppTheme },
+): Template => ({ ...t, engine: "html", emoji: t.theme.emoji, config: { theme: t.theme } });
 
 export const TEMPLATES: readonly Template[] = [
   {
@@ -180,6 +190,70 @@ export const TEMPLATES: readonly Template[] = [
     }),
     seed: items("우유", "계란", "두부"),
   },
+  htmlTemplate({
+    id: "balance-game",
+    category: "friends",
+    name: "밸런스 게임",
+    description: "둘 중 하나! 친구들은 뭘 골랐는지 바로 보여요.",
+    title: "우리끼리 밸런스 게임",
+    theme: { preset: "lavender", accent: "violet", emoji: "⚖️" },
+  }),
+  htmlTemplate({
+    id: "manitto",
+    category: "friends",
+    name: "마니또",
+    description: "짝은 Ourkit이 공정하게 뽑고, 각자 자기 짝만 볼 수 있어요.",
+    title: "우리끼리 마니또",
+    theme: { preset: "mint", accent: "green", emoji: "🎁" },
+  }),
+  htmlTemplate({
+    id: "trip-prep",
+    category: "friends",
+    name: "여행 준비 · 정산",
+    description: "준비물은 나눠 챙기고, 쓴 돈은 누가 누구에게 보낼지 계산해요.",
+    title: "여행 준비 · 정산",
+    theme: { preset: "sky", accent: "blue", emoji: "🧳" },
+  }),
+  htmlTemplate({
+    id: "surprise-rolling",
+    category: "friends",
+    name: "깜짝 롤링페이퍼",
+    description: "주인공 몰래 쪽지를 모았다가 그날 축하 화면으로 보여 줘요.",
+    title: "깜짝 롤링페이퍼",
+    theme: { preset: "blossom", accent: "violet", emoji: "🎂" },
+  }),
+  htmlTemplate({
+    id: "memory-quiz",
+    category: "couple",
+    name: "추억 퀴즈 · 가로세로",
+    description: "우리만 아는 정답으로 퀴즈와 가로세로 낱말 퀴즈를 만들어요.",
+    title: "우리 추억 퀴즈",
+    theme: { preset: "blossom", accent: "rose", emoji: "🧩" },
+  }),
+  htmlTemplate({
+    id: "time-capsule",
+    category: "couple",
+    name: "타임캡슐",
+    description: "지금 쓴 편지를 정한 날에 함께 열어 봐요.",
+    title: "우리의 타임캡슐",
+    theme: { preset: "lavender", accent: "indigo", emoji: "⏳" },
+  }),
+  htmlTemplate({
+    id: "chore-chart",
+    category: "family",
+    name: "집안일 당번표",
+    description: "주마다 당번이 돌아가고, 한 일을 체크하면 수고왕이 나와요.",
+    title: "우리집 집안일 당번",
+    theme: { preset: "lemon", accent: "orange", emoji: "🧹" },
+  }),
+  htmlTemplate({
+    id: "family-trip",
+    category: "family",
+    name: "가족 여행 일정표",
+    description: "날짜별 일정을 가족이 함께 채우고 D-day를 세요.",
+    title: "가족 여행 일정표",
+    theme: { preset: "mint", accent: "teal", emoji: "🗺️" },
+  }),
 ];
 
 export function findTemplate(id: string): Template | undefined {

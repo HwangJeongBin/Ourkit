@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>깜짝 롤링페이퍼</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #fdf4ff; --accent: #c026d3; --soft: #f7e3fb; --line: #efd3f5; }
+  body { overflow-x: hidden; }
+  .party { text-align: center; padding: 28px 16px; background: linear-gradient(160deg, #f0abfc, #fda4af); border: 0; color: #4a044e; }
+  .party .big { font-size: 26px; font-weight: 900; margin: 8px 0 4px; }
+  .notes { columns: 2 150px; column-gap: 10px; }
+  .note { break-inside: avoid; border-radius: 16px; padding: 14px; margin: 0 0 10px; box-shadow: 0 2px 6px rgba(80, 20, 80, 0.08); }
+  .note .text { white-space: pre-wrap; font-size: 15px; }
+  .note .by { margin-top: 8px; font-size: 13px; font-weight: 700; opacity: 0.75; text-align: right; }
+  .colors { display: flex; gap: 8px; margin-top: 8px; }
+  .colors button { width: 36px; height: 36px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+  .colors button[aria-pressed="true"] { border-color: var(--ink); }
+  .confetti { position: fixed; top: -12px; width: 8px; height: 14px; border-radius: 2px; pointer-events: none; z-index: 60; animation: fall linear forwards; }
+  @keyframes fall { to { transform: translateY(110vh) rotate(720deg); } }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 공용 "party": {to(주인공 이름), date(공개일), message} — 만든 사람이 설정에서 정함.
+// 쪽지 "notes": {text, color}. 공개일 전에는 주인공 화면에 쪽지가 보이지 않아요(화면에서만 가림).
+// 주인공이 아예 못 열게 하려면 Ourkit [고치기]의 '깜짝 숨김'을 함께 쓰세요.
+const COLORS = ["#fff3b0", "#ffd6e0", "#d3f4ff", "#dcfce7", "#ede9fe"];
+
+boot(async ({ me, canEdit, root }) => {
+  let party = (await OK.shared.get("party")) || { to: "", date: "", message: "" };
+  let notes = [];
+  const top = h("div", { class: "top" },
+    h("div", { class: "emoji" }, "🎂"),
+    h("div", { style: { flex: 1, minWidth: 0 } }, h("h1", null, "깜짝 롤링페이퍼"), h("p", { class: "sub" }, "주인공 몰래 마음을 모아요")),
+    canEdit && h("button", { class: "icon-btn", "aria-label": "설정", onclick: openSettings }, "⚙️"));
+  const body = h("div");
+  root.append(top, body);
+  let celebrated = false;
+  // 쪽지 입력칸은 한 번만 만들어 다시 그려도 쓰던 글이 남게 합니다.
+  let color = COLORS[0];
+  const text = h("textarea", { maxlength: 300, "aria-label": "쪽지" });
+  const colors = h("div", { class: "colors" });
+  const paint = () => colors.replaceChildren(...COLORS.map((c, i) => h("button", { style: { background: c }, "aria-label": `쪽지 색 ${i + 1}`, "aria-pressed": String(c === color), onclick: () => { color = c; paint(); } })));
+  paint();
+  const N = live("notes", (rows) => { notes = rows; draw(); });
+
+  const isStar = () => !!party.to && party.to === me.name;
+  const opened = () => !party.date || ymd() >= party.date;
+
+  function noteCard(n) {
+    return h("div", { class: "note", style: { background: COLORS.includes(n.data.color) ? n.data.color : COLORS[0] } },
+      h("p", { class: "text" }, n.data.text),
+      h("p", { class: "by" }, `- ${n.author.name}`),
+      n.author.isMe && !isStar() && h("button", { class: "btn ghost sm", onclick: (e) => act(async () => { await N.col.remove(n.id); await N.reload(); }, e.currentTarget) }, "지우기"));
+  }
+
+  function draw() {
+    if (isStar()) return drawStar();
+    const dday = party.date ? daysBetween(ymd(), party.date) : null;
+    text.placeholder = party.to ? `${party.to}님에게 하고 싶은 말` : "하고 싶은 말을 적어 주세요";
+    body.replaceChildren(
+      h("div", { class: "card party" },
+        h("p", { style: { fontSize: "36px" } }, "🎉"),
+        h("p", { class: "big" }, party.to ? `${party.to}님 깜짝 파티` : "누구를 축하할까요?"),
+        h("p", { class: "small" }, party.date ? (dday > 0 ? `공개까지 D-${dday} · ${prettyDay(party.date)}` : "오늘 공개해요!") : canEdit ? "⚙️에서 주인공과 공개일을 정해 주세요" : "만든 사람이 준비하고 있어요")),
+      canEdit && party.to && h("p", { class: "notice" }, `💡 ${party.to}님도 이 공간에 있다면, Ourkit [고치기]에서 '깜짝 숨김'을 켜 두세요. 공개일 전까지 ${party.to}님은 이 앱을 열 수 없어요.`),
+      h("div", { class: "card" },
+        h("h2", null, "✍️ 쪽지 쓰기"),
+        text, colors,
+        h("button", { class: "btn block", style: { marginTop: "12px" }, onclick: (e) => act(async () => {
+          if (!text.value.trim()) return toast("쪽지 내용을 적어 주세요.");
+          await N.col.add({ text: text.value.trim(), color });
+          text.value = "";
+          await N.reload();
+          toast("쪽지를 붙였어요 💌");
+        }, e.currentTarget) }, "쪽지 붙이기")),
+      h("p", { class: "muted small", style: { margin: "4px 0 10px" } }, `지금까지 ${notes.length}장 모였어요`),
+      h("div", { class: "notes" }, notes.map(noteCard)));
+  }
+
+  function drawStar() {
+    if (!opened()) {
+      body.replaceChildren(h("div", { class: "card party" },
+        h("p", { style: { fontSize: "40px" } }, "🎁"),
+        h("p", { class: "big" }, "아직 비밀이에요!"),
+        h("p", { class: "small" }, `${prettyDay(party.date)}에 열려요. 그날까지 화면에 보이지 않아요.`)));
+      return;
+    }
+    body.replaceChildren(
+      h("div", { class: "card party" },
+        h("p", { style: { fontSize: "44px" } }, "🥳"),
+        h("p", { class: "big" }, `${party.to}님, 축하해요!`),
+        party.message && h("p", null, party.message),
+        h("p", { class: "small", style: { marginTop: "6px" } }, `${notes.length}명의 마음이 도착했어요`)),
+      h("div", { class: "notes" }, notes.map(noteCard)));
+    if (!celebrated) { celebrated = true; confetti(); }
+  }
+
+  function openSettings() {
+    const to = h("input", { maxlength: 20, placeholder: "예: 민지", value: party.to || "" });
+    const date = h("input", { type: "date", value: party.date || "" });
+    const message = h("textarea", { maxlength: 120, placeholder: "예: 생일 축하해! 올해도 함께라서 행복해" });
+    message.value = party.message || "";
+    sheet("파티 설정", h("div", null,
+      h("label", { class: "f" }, "주인공 이름 (Ourkit 이름과 똑같이)", to),
+      h("label", { class: "f" }, "공개일", date),
+      h("label", { class: "f" }, "축하 한마디 (공개 화면에 나와요)", message)),
+      { onSave: async () => {
+        party = { to: to.value.trim(), date: date.value, message: message.value.trim() };
+        await OK.shared.set("party", party);
+        draw();
+        toast("저장했어요");
+      } });
+  }
+});
+
+function confetti() {
+  const colors = ["#f472b6", "#facc15", "#60a5fa", "#34d399", "#c084fc"];
+  for (let i = 0; i < 80; i++) {
+    const s = h("span", { class: "confetti", style: {
+      left: `${Math.random() * 100}vw`, background: colors[i % colors.length],
+      animationDuration: `${2.4 + Math.random() * 2}s`, animationDelay: `${Math.random() * 0.8}s`
+    } });
+    document.body.append(s);
+    setTimeout(() => s.remove(), 5500);
+  }
+}
+</script>
+</body>
+</html>

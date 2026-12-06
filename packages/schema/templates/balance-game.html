@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>밸런스 게임</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #f4f1ff; --accent: #6c4cf5; --soft: #ebe5ff; --line: #e2dbfa; }
+  .vs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: stretch; margin-top: 10px; }
+  .vs .mid { align-self: center; font-weight: 900; color: var(--muted); font-size: 13px; }
+  .pick {
+    border: 2px solid var(--line); background: #fff; border-radius: 16px; padding: 14px 10px; min-height: 84px;
+    font-weight: 700; cursor: pointer; display: flex; flex-direction: column; justify-content: center; gap: 6px;
+  }
+  .pick.a[aria-pressed="true"] { border-color: #ff6b8a; background: #fff0f3; }
+  .pick.b[aria-pressed="true"] { border-color: #3d8bfd; background: #edf4ff; }
+  .pick .pct { font-size: 22px; font-weight: 900; }
+  .pick.a .pct { color: #e0466b; }
+  .pick.b .pct { color: #2f76e0; }
+  .who { font-size: 12px; color: var(--muted); font-weight: 500; }
+  .q-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); }
+  .progress { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; font-size: 14px; }
+  .progress .bar { flex: 1; }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 기본 질문(만든 사람이 설정에서 숨길 수 있음). 멤버가 만든 질문은 "questions" 기록에 쌓입니다.
+const DEFAULTS = [
+  { id: "d1", a: "평생 짜장면만 먹기", b: "평생 짬뽕만 먹기" },
+  { id: "d2", a: "여름에 에어컨 없이 살기", b: "겨울에 난방 없이 살기" },
+  { id: "d3", a: "10년 전으로 돌아가기", b: "10년 뒤로 가 보기" },
+  { id: "d4", a: "동물과 대화하기", b: "모든 외국어 하기" },
+  { id: "d5", a: "연락 자주 하는 애인", b: "연락은 적어도 만나면 최고인 애인" },
+  { id: "d6", a: "월 300 받고 칼퇴", b: "월 500 받고 매일 야근" },
+  { id: "d7", a: "평생 여름", b: "평생 겨울" },
+  { id: "d8", a: "속마음이 다 들리는 능력", b: "내 속마음이 다 들리는 저주 없이 평범하게" }
+];
+
+boot(async ({ canEdit, root }) => {
+  let settings = (await OK.shared.get("settings")) || { hideDefaults: false, showBeforeVote: false };
+  let questions = [];
+  let votes = [];
+
+  const head = h("div", { class: "top" },
+    h("div", { class: "emoji" }, "⚖️"),
+    h("div", { class: "grow", style: { flex: 1, minWidth: 0 } }, h("h1", null, "밸런스 게임"), h("p", { class: "sub" }, "둘 중 하나만 고를 수 있어요!")),
+    canEdit && h("button", { class: "icon-btn", "aria-label": "설정", onclick: openSettings }, "⚙️"));
+  const progress = h("div", { class: "progress" });
+  const list = h("div");
+  const form = addForm();
+  root.append(head, progress, list, form);
+
+  const qLive = live("questions", (rows) => { questions = rows; draw(); });
+  const vLive = live("votes", (rows) => { votes = rows; draw(); });
+
+  function allQuestions() {
+    const base = settings.hideDefaults ? [] : DEFAULTS.map((d) => ({ ...d, mine: false, by: null }));
+    const added = questions.map((r) => ({ id: r.id, a: r.data.a, b: r.data.b, mine: r.author.isMe, by: r.author.name }));
+    return [...added.reverse(), ...base];
+  }
+  const myVote = (qid) => votes.find((v) => v.author.isMe && v.data.q === qid);
+
+  function draw() {
+    const qs = allQuestions();
+    const done = qs.filter((q) => myVote(q.id)).length;
+    progress.replaceChildren(
+      h("span", null, `${qs.length}개 중 ${done}개 골랐어요`),
+      h("div", { class: "bar" }, h("i", { style: { width: qs.length ? `${(done / qs.length) * 100}%` : "0" } })));
+    list.replaceChildren(...(qs.length ? qs.map(card) : [h("p", { class: "empty card" }, "아직 질문이 없어요. 아래에서 첫 질문을 만들어 보세요!")]));
+  }
+
+  function card(q) {
+    const mine = myVote(q.id);
+    const forQ = votes.filter((v) => v.data.q === q.id);
+    const names = (side) => forQ.filter((v) => v.data.pick === side).map((v) => v.author.name);
+    const total = forQ.length;
+    const show = !!mine || settings.showBeforeVote;
+    const side = (s, text) => {
+      const n = names(s).length;
+      return h("button", {
+        class: `pick ${s}`, "aria-pressed": String(mine?.data.pick === s),
+        onclick: (e) => act(() => vote(q.id, s), e.currentTarget)
+      },
+        h("span", null, text),
+        show && h("span", { class: "pct" }, total ? `${Math.round((n / total) * 100)}%` : "0%"),
+        show && n > 0 && h("span", { class: "who" }, names(s).join(", ")));
+    };
+    return h("div", { class: "card" },
+      h("div", { class: "q-meta" },
+        h("span", null, q.by ? `${q.by}님이 만든 질문` : "기본 질문", total ? ` · ${total}명 참여` : ""),
+        q.mine && h("button", { class: "btn ghost sm", onclick: (e) => act(async () => { await qLive.col.remove(q.id); await qLive.reload(); }, e.currentTarget) }, "지우기")),
+      h("div", { class: "vs" }, side("a", q.a), h("span", { class: "mid" }, "VS"), side("b", q.b)));
+  }
+
+  async function vote(q, pick) {
+    const mine = myVote(q);
+    if (mine && mine.data.pick === pick) return;
+    if (mine) await vLive.col.update(mine.id, { q, pick });
+    else await vLive.col.add({ q, pick });
+    await vLive.reload();
+  }
+
+  function addForm() {
+    const a = h("input", { placeholder: "예: 평생 라면", maxlength: 40, "aria-label": "첫 번째 선택" });
+    const b = h("input", { placeholder: "예: 평생 떡볶이", maxlength: 40, "aria-label": "두 번째 선택" });
+    return h("div", { class: "card" },
+      h("h2", null, "✏️ 질문 만들기"),
+      h("div", { class: "stack" }, a, h("p", { class: "center muted tiny" }, "VS"), b,
+        h("button", { class: "btn block", onclick: (e) => act(async () => {
+          if (!a.value.trim() || !b.value.trim()) return toast("두 가지를 모두 적어 주세요.");
+          await qLive.col.add({ a: a.value.trim(), b: b.value.trim() });
+          a.value = ""; b.value = "";
+          await qLive.reload();
+          toast("질문을 올렸어요!");
+        }, e.currentTarget) }, "질문 올리기")));
+  }
+
+  function openSettings() {
+    const hide = h("input", { type: "checkbox", style: { width: "24px", minHeight: "24px" } });
+    hide.checked = !!settings.hideDefaults;
+    const before = h("input", { type: "checkbox", style: { width: "24px", minHeight: "24px" } });
+    before.checked = !!settings.showBeforeVote;
+    sheet("설정", h("div", { class: "stack" },
+      h("label", { class: "row card" }, hide, h("span", { class: "grow" }, "기본 질문 숨기기", h("br"), h("span", { class: "muted small" }, "우리가 만든 질문만 보여요"))),
+      h("label", { class: "row card" }, before, h("span", { class: "grow" }, "고르기 전에도 결과 보이기", h("br"), h("span", { class: "muted small" }, "끄면 내가 고른 뒤에 결과가 보여요")))),
+      { onSave: async () => {
+        settings = { hideDefaults: hide.checked, showBeforeVote: before.checked };
+        await OK.shared.set("settings", settings);
+        draw();
+        toast("저장했어요");
+      } });
+  }
+});
+</script>
+</body>
+</html>

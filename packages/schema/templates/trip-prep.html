@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>여행 준비 · 정산</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #eef6ff; --accent: #2f7de1; --soft: #dfeeff; --line: #d3e4f7; }
+  .item-text { font-weight: 600; }
+  .item-text.done { color: var(--muted); }
+  .claim[aria-pressed="true"] { background: var(--accent); color: #fff; }
+  .money { font-weight: 800; white-space: nowrap; }
+  .sum { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .sum b { font-size: 24px; }
+  .send { display: flex; align-items: center; gap: 8px; padding: 10px 12px; background: var(--soft); border-radius: 12px; }
+  .send + .send { margin-top: 6px; }
+  .who-pick { display: flex; flex-wrap: wrap; gap: 6px; }
+  .who-pick label { display: inline-flex; align-items: center; gap: 4px; background: #fff; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; font-size: 14px; }
+  .who-pick input { width: 18px; min-height: 18px; }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 준비물 "items" {text}, 챙길 사람 "claims" {item}, 쓴 돈 "expenses" {title, amount, payer, split[]}
+// 남의 기록은 고칠 수 없으니 "챙길게요"는 각자 자기 claim 기록을 넣고 지우는 방식입니다.
+boot(async ({ me, members, canEdit, root }) => {
+  let trip = (await OK.shared.get("trip")) || { title: "", date: "" };
+  const names = members.map((m) => m.name);
+  const title = h("h1");
+  const sub = h("p", { class: "sub" });
+  root.append(h("div", { class: "top" },
+    h("div", { class: "emoji" }, "🧳"),
+    h("div", { style: { flex: 1, minWidth: 0 } }, title, sub),
+    canEdit && h("button", { class: "icon-btn", "aria-label": "설정", onclick: openSettings }, "⚙️")));
+  const body = h("div");
+  // 입력칸은 한 번만 만들어 다시 그려도 쓰던 글이 남게 합니다.
+  const packInput = h("input", { placeholder: "예: 보조배터리", maxlength: 40, "aria-label": "준비물" });
+  const leftNote = h("p", { class: "muted small", style: { marginTop: "8px" } });
+  const addItem = (btn) => act(async () => {
+    if (!packInput.value.trim()) return;
+    await I.col.add({ text: packInput.value.trim() });
+    packInput.value = "";
+    await I.reload();
+  }, btn);
+  packInput.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) addItem(null); });
+  const packForm = h("div", { class: "card" },
+    h("div", { class: "row" }, h("div", { class: "grow" }, packInput), h("button", { class: "btn", onclick: (e) => addItem(e.currentTarget) }, "추가")),
+    leftNote);
+
+  let tab = "pack";
+  let items = [], claims = [], expenses = [];
+  root.append(tabs([["pack", "🎒 준비물"], ["money", "💸 정산"]], tab, (t) => { tab = t; draw(); }), body);
+
+  function drawHead() {
+    title.textContent = trip.title || "여행 준비 · 정산";
+    sub.textContent = trip.date ? `${prettyDay(trip.date)}${ymd() <= trip.date ? ` · D-${daysBetween(ymd(), trip.date)}` : ""}` : "준비물 나누고, 쓴 돈은 똑같이 나눠요";
+  }
+  drawHead();
+
+  const I = live("items", (r) => { items = r; draw(); });
+  const C = live("claims", (r) => { claims = r; draw(); });
+  const E = live("expenses", (r) => { expenses = r; draw(); });
+
+  function draw() { if (tab === "pack") drawPack(); else drawMoney(); }
+
+  function drawPack() {
+    const left = items.filter((it) => !claims.some((c) => c.data.item === it.id)).length;
+    leftNote.textContent = !items.length ? "" : left ? `아직 ${left}개는 챙길 사람이 없어요` : "모든 준비물에 챙길 사람이 있어요 👍";
+    leftNote.hidden = !items.length;
+    body.replaceChildren(
+      packForm,
+      h("div", { class: "card" }, items.length
+        ? h("ul", { class: "list" }, items.map((it) => {
+            const by = claims.filter((c) => c.data.item === it.id);
+            const mine = by.find((c) => c.author.isMe);
+            return h("li", null,
+              h("div", { class: "grow" },
+                h("p", { class: `item-text${by.length ? " done" : ""}` }, it.data.text),
+                by.length > 0 && h("div", { class: "chips", style: { marginTop: "4px" } }, by.map((c) => h("span", { class: "chip" }, c.author.name)))),
+              h("button", { class: "btn sub sm claim", "aria-pressed": String(!!mine), onclick: (e) => act(async () => {
+                if (mine) await C.col.remove(mine.id);
+                else await C.col.add({ item: it.id });
+                await C.reload();
+              }, e.currentTarget) }, mine ? "내가 챙겨요 ✓" : "챙길게요"),
+              (it.author.isMe || canEdit) && h("button", { class: "btn ghost sm", "aria-label": `${it.data.text} 지우기`, onclick: (e) => act(async () => { await I.col.remove(it.id); await I.reload(); }, e.currentTarget) }, "✕"));
+          }))
+        : h("p", { class: "empty" }, "필요한 준비물을 적어 보세요")));
+  }
+
+  // 각자 낸 돈 - 각자 쓸 몫 = 받을 돈(+)/보낼 돈(-). 큰 쪽끼리 짝지어 송금 횟수를 줄입니다.
+  function settle() {
+    const bal = {};
+    expenses.forEach((x) => {
+      const split = (x.data.split || []).length ? x.data.split : names;
+      const amt = Number(x.data.amount) || 0;
+      bal[x.data.payer] = (bal[x.data.payer] || 0) + amt;
+      split.forEach((n) => { bal[n] = (bal[n] || 0) - amt / split.length; });
+    });
+    const give = Object.entries(bal).filter(([, v]) => v < -0.5).map(([n, v]) => [n, -v]).sort((a, b) => b[1] - a[1]);
+    const get = Object.entries(bal).filter(([, v]) => v > 0.5).sort((a, b) => b[1] - a[1]);
+    const out = [];
+    let i = 0, j = 0;
+    while (i < give.length && j < get.length) {
+      const m = Math.min(give[i][1], get[j][1]);
+      if (Math.round(m) > 0) out.push({ from: give[i][0], to: get[j][0], amount: m });
+      give[i][1] -= m; get[j][1] -= m;
+      if (give[i][1] < 0.5) i++;
+      if (get[j][1] < 0.5) j++;
+    }
+    return out;
+  }
+
+  function drawMoney() {
+    const total = expenses.reduce((s, x) => s + (Number(x.data.amount) || 0), 0);
+    const sends = settle();
+    body.replaceChildren(
+      h("div", { class: "card" },
+        h("div", { class: "sum" }, h("span", { class: "muted" }, "모두 쓴 돈"), h("b", null, won(total))),
+        h("p", { class: "muted small" }, `${names.length}명이 똑같이 나누면 1명당 약 ${won(names.length ? total / names.length : 0)}`)),
+      h("div", { class: "card" },
+        h("h2", null, "누가 누구에게 보내면 될까요?"),
+        sends.length
+          ? sends.map((s) => h("div", { class: "send" }, h("span", { class: "grow", style: { flex: 1, minWidth: 0 } }, `${s.from} → ${s.to}`), h("span", { class: "money" }, won(s.amount))))
+          : h("p", { class: "muted small" }, expenses.length ? "보낼 돈이 없어요. 깔끔해요!" : "쓴 돈을 적으면 여기서 계산해 줘요.")),
+      h("button", { class: "btn block", style: { marginBottom: "12px" }, onclick: openExpense }, "+ 쓴 돈 적기"),
+      h("div", { class: "card" }, expenses.length
+        ? h("ul", { class: "list" }, expenses.slice().reverse().map((x) => h("li", null,
+            h("div", { class: "grow" },
+              h("p", { style: { fontWeight: 600 } }, x.data.title),
+              h("p", { class: "muted tiny" }, `${x.data.payer}님이 냄 · ${(x.data.split || []).length && x.data.split.length < names.length ? `${x.data.split.join(", ")} 나눔` : "모두 나눔"}`)),
+            h("span", { class: "money" }, won(Number(x.data.amount) || 0)),
+            (x.author.isMe || canEdit) && h("button", { class: "btn ghost sm", "aria-label": `${x.data.title} 지우기`, onclick: (e) => act(async () => { await E.col.remove(x.id); await E.reload(); }, e.currentTarget) }, "✕"))))
+        : h("p", { class: "empty" }, "아직 적은 돈이 없어요")));
+  }
+
+  function openExpense() {
+    const what = h("input", { placeholder: "예: 저녁 고기", maxlength: 40 });
+    const amount = h("input", { inputmode: "numeric", placeholder: "예: 84000" });
+    const payer = h("select", null, names.map((n) => h("option", { value: n }, n)));
+    payer.value = me.name;
+    const boxes = names.map((n) => { const b = h("input", { type: "checkbox", value: n }); b.checked = true; return b; });
+    sheet("쓴 돈 적기", h("div", null,
+      h("label", { class: "f" }, "어디에 썼나요?", what),
+      h("label", { class: "f" }, "얼마인가요? (원)", amount),
+      h("label", { class: "f" }, "누가 냈나요?", payer),
+      h("p", { class: "f", style: { fontWeight: 700, fontSize: "14px", margin: "14px 0 6px" } }, "누구랑 나눌까요?"),
+      h("div", { class: "who-pick" }, boxes.map((b, i) => h("label", null, b, names[i])))),
+      { saveText: "적기", onSave: async () => {
+        const amt = Number(amount.value.replace(/[^0-9]/g, ""));
+        const split = boxes.filter((b) => b.checked).map((b) => b.value);
+        if (!what.value.trim() || !amt) { toast("어디에 얼마 썼는지 적어 주세요."); return false; }
+        if (!split.length) { toast("나눌 사람을 한 명 이상 골라 주세요."); return false; }
+        await E.col.add({ title: what.value.trim(), amount: amt, payer: payer.value, split: split.length === names.length ? [] : split });
+        await E.reload();
+      } });
+  }
+
+  function openSettings() {
+    const t = h("input", { placeholder: "예: 부산 1박 2일", maxlength: 30, value: trip.title || "" });
+    const d = h("input", { type: "date", value: trip.date || "" });
+    sheet("여행 정보", h("div", null, h("label", { class: "f" }, "여행 이름", t), h("label", { class: "f" }, "출발일", d)),
+      { onSave: async () => {
+        trip = { title: t.value.trim(), date: d.value };
+        await OK.shared.set("trip", trip);
+        drawHead();
+        toast("저장했어요");
+      } });
+  }
+});
+</script>
+</body>
+</html>

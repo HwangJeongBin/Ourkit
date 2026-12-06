@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>우리의 타임캡슐</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #f3f1fb; --accent: #4f46e5; --soft: #e4e2fa; --line: #dcd9f3; }
+  .capsule { text-align: center; padding: 28px 16px; background: linear-gradient(160deg, #312e81, #6d28d9); color: #fff; border: 0; }
+  .capsule .icon { font-size: 52px; }
+  .capsule .big { font-size: 28px; font-weight: 900; margin: 6px 0 2px; }
+  .capsule p { opacity: 0.92; }
+  .letter { background: #fffdf7; border: 1px solid #eee3c9; border-radius: 16px; padding: 16px; margin-bottom: 10px; }
+  .letter .to { font-size: 13px; color: var(--muted); font-weight: 700; }
+  .letter .text { white-space: pre-wrap; margin: 6px 0 10px; }
+  .letter .from { text-align: right; font-weight: 700; font-size: 14px; }
+  .sealed { display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 14px; background: var(--soft); margin-bottom: 8px; }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 공용 "capsule": {title, openAt(YYYY-MM-DD)} — 만든 사람이 설정에서 정함.
+// 편지 "letters": {to, text}. 여는 날 전에는 내가 쓴 편지만 화면에 보여요.
+// ※ 화면에서만 가리는 것이라 정말 비밀이어야 하는 내용은 적지 않도록 안내합니다.
+boot(async ({ canEdit, members, root }) => {
+  let capsule = (await OK.shared.get("capsule")) || { title: "", openAt: "" };
+  let letters = [];
+  const top = h("div", { class: "top" },
+    h("div", { class: "emoji" }, "⏳"),
+    h("div", { style: { flex: 1, minWidth: 0 } }, h("h1", null, "우리의 타임캡슐"), h("p", { class: "sub" }, "지금의 마음을 묻어 두고, 그날 함께 열어요")),
+    canEdit && h("button", { class: "icon-btn", "aria-label": "설정", onclick: openSettings }, "⚙️"));
+  const body = h("div");
+  root.append(top, body);
+  // 편지 입력칸은 한 번만 만들어 다시 그려도 쓰던 글이 남게 합니다.
+  const toSel = h("select", { "aria-label": "받는 사람" }, h("option", { value: "" }, "우리 모두"), members.map((m) => h("option", { value: m.name }, m.name)));
+  const text = h("textarea", { maxlength: 1000, placeholder: "그날의 우리에게 하고 싶은 말", "aria-label": "편지" });
+  const L = live("letters", (rows) => { letters = rows; draw(); });
+
+  const isOpen = () => !!capsule.openAt && ymd() >= capsule.openAt;
+
+  function letterCard(l) {
+    return h("div", { class: "letter" },
+      h("p", { class: "to" }, `To. ${l.data.to || "우리 모두"}`),
+      h("p", { class: "text" }, l.data.text),
+      h("p", { class: "from" }, `From. ${l.author.name}`),
+      l.author.isMe && !isOpen() && h("button", { class: "btn ghost sm", onclick: (e) => act(async () => { await L.col.remove(l.id); await L.reload(); }, e.currentTarget) }, "꺼내서 지우기"));
+  }
+
+  function draw() {
+    const open = isOpen();
+    const left = capsule.openAt ? daysBetween(ymd(), capsule.openAt) : null;
+    const hero = h("div", { class: "card capsule" },
+      h("p", { class: "icon" }, open ? "📬" : "🔒"),
+      h("p", { class: "small" }, capsule.title || "우리의 타임캡슐"),
+      h("p", { class: "big" }, !capsule.openAt ? "언제 열까요?" : open ? "타임캡슐이 열렸어요!" : `D-${left}`),
+      h("p", { class: "small" }, capsule.openAt ? `${prettyDay(capsule.openAt)}에 열려요 · 편지 ${letters.length}통` : canEdit ? "⚙️에서 여는 날을 정해 주세요" : "만든 사람이 여는 날을 정하고 있어요"));
+    if (open) {
+      body.replaceChildren(hero, letters.length ? h("div", null, letters.map(letterCard)) : h("p", { class: "empty card" }, "편지가 한 통도 없어요"));
+      return;
+    }
+    const mine = letters.filter((l) => l.author.isMe);
+    const others = letters.length - mine.length;
+    body.replaceChildren(hero,
+      h("div", { class: "card" },
+        h("h2", null, "✉️ 편지 묻기"),
+        h("label", { class: "f" }, "받는 사람", toSel),
+        h("label", { class: "f" }, "내용", text),
+        h("p", { class: "muted tiny", style: { marginTop: "6px" } }, "여는 날 전까지 다른 사람 화면에는 보이지 않아요. 아주 민감한 비밀은 적지 말아 주세요."),
+        h("button", { class: "btn block", style: { marginTop: "10px" }, disabled: !capsule.openAt, onclick: (e) => act(async () => {
+          if (!text.value.trim()) return toast("편지 내용을 적어 주세요.");
+          await L.col.add({ to: toSel.value, text: text.value.trim() });
+          text.value = "";
+          await L.reload();
+          toast("타임캡슐에 넣었어요 🔒");
+        }, e.currentTarget) }, capsule.openAt ? "타임캡슐에 넣기" : "여는 날을 정하면 쓸 수 있어요")),
+      others > 0 && h("div", { class: "sealed" }, h("span", { style: { fontSize: "24px" } }, "🔒"), h("span", null, `다른 사람의 편지 ${others}통이 잠들어 있어요`)),
+      mine.length > 0 && h("p", { class: "muted small", style: { margin: "12px 0 8px" } }, "내가 묻은 편지"),
+      mine.map(letterCard));
+  }
+
+  function openSettings() {
+    const title = h("input", { maxlength: 30, placeholder: "예: 2027년의 우리에게", value: capsule.title || "" });
+    const openAt = h("input", { type: "date", value: capsule.openAt || "" });
+    sheet("타임캡슐 설정", h("div", null,
+      h("label", { class: "f" }, "이름", title),
+      h("label", { class: "f" }, "여는 날", openAt),
+      h("p", { class: "muted small", style: { marginTop: "8px" } }, "여는 날을 미루거나 당길 수 있어요. 지난 날로 바꾸면 바로 열려요.")),
+      { onSave: async () => {
+        if (!openAt.value) { toast("여는 날을 골라 주세요."); return false; }
+        capsule = { title: title.value.trim(), openAt: openAt.value };
+        await OK.shared.set("capsule", capsule);
+        draw();
+        toast("저장했어요");
+      } });
+  }
+});
+</script>
+</body>
+</html>

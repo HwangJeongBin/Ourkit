@@ -1,0 +1,285 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>우리 추억 퀴즈</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #fff3f6; --accent: #ec4f7c; --soft: #ffe3eb; --line: #f6d5df; }
+  .q-num { color: var(--accent); font-weight: 900; font-size: 14px; }
+  .q-text { font-weight: 700; font-size: 17px; margin: 2px 0 10px; }
+  .solved { color: var(--good); font-weight: 700; }
+  .grid { display: grid; gap: 2px; margin: 0 auto 12px; max-width: 100%; }
+  .cell { aspect-ratio: 1; border-radius: 6px; position: relative; display: flex; align-items: center; justify-content: center; font-weight: 800; font-size: min(5vw, 20px); }
+  .cell.on { background: #fff; border: 1.5px solid var(--line); }
+  .cell.filled { background: var(--soft); border-color: var(--accent); }
+  .cell sup { position: absolute; top: 1px; left: 3px; font-size: 9px; font-weight: 700; color: var(--muted); line-height: 1; }
+  .clue-dir { font-weight: 800; font-size: 14px; color: var(--muted); margin: 12px 0 4px; }
+  .rank { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .rank:first-child { border-top: 0; }
+  .rank .no { width: 28px; text-align: center; font-weight: 900; }
+  .edit-row { background: #fff; border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+  .edit-row + .edit-row { margin-top: 10px; }
+  .edit-row .row { margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 공용 "quiz": { v, intro, questions:[{id,text,hint,len}], cross:{w,h,words:[{id,n,row,col,dir,len,clue}]} }
+// 정답은 공용 값에 두지 않고 Ourkit 비밀(q1…, c1…)에만 저장 → secret.check 로만 채점합니다.
+// 내 진행 "progress": { v, q:{id:정답}, c:{id:정답} }
+const MAX_Q = 10, MAX_C = 8;
+const letters = (s) => Array.from(String(s).replace(/\s+/g, ""));
+
+boot(async ({ canEdit, root }) => {
+  let quiz = await OK.shared.get("quiz");
+  let progress = { v: 0, q: {}, c: {} };
+  let tab = "q";
+
+  const head = h("div", { class: "top" },
+    h("div", { class: "emoji" }, "🧩"),
+    h("div", { style: { flex: 1, minWidth: 0 } }, h("h1", null, "우리 추억 퀴즈"), h("p", { class: "sub", id: "intro" })),
+    canEdit && h("button", { class: "icon-btn", "aria-label": "문제 만들기", onclick: openEditor }, "⚙️"));
+  const body = h("div");
+  root.append(head, h("div", { id: "tabs" }), body);
+
+  async function load() {
+    $("#intro").textContent = quiz?.intro || "우리만 아는 정답을 맞혀 보세요";
+    const saved = await OK.me.get("progress");
+    progress = saved && quiz && saved.v === quiz.v ? { q: {}, c: {}, ...saved } : { v: quiz?.v || 0, q: {}, c: {} };
+    const items = [["q", "💬 퀴즈"]];
+    if (quiz?.cross?.words?.length) items.push(["c", "✏️ 가로세로"]);
+    items.push(["r", "🏆 순위"]);
+    if (!items.some((i) => i[0] === tab)) tab = "q";
+    $("#tabs").replaceChildren(tabs(items, tab, (t) => { tab = t; draw(); }));
+  }
+
+  function draw() {
+    if (!quiz || (!quiz.questions?.length && !quiz.cross?.words?.length)) {
+      body.replaceChildren(h("div", { class: "card center" },
+        h("p", { style: { fontSize: "40px" } }, "💌"),
+        h("p", { style: { fontWeight: 700, margin: "8px 0 4px" } }, "아직 문제가 없어요"),
+        h("p", { class: "muted small" }, canEdit ? "오른쪽 위 ⚙️에서 우리만 아는 문제를 만들어 주세요." : "만든 사람이 문제를 준비하고 있어요."),
+        canEdit && h("button", { class: "btn", style: { marginTop: "14px" }, onclick: openEditor }, "문제 만들기")));
+      return;
+    }
+    if (tab === "q") drawQuestions();
+    else if (tab === "c") drawCross();
+    else drawRank();
+  }
+
+  const total = () => (quiz.questions?.length || 0) + (quiz.cross?.words?.length || 0);
+  const solvedCount = () => Object.keys(progress.q).length + Object.keys(progress.c).length;
+
+  async function check(kind, id, value) {
+    const v = value.trim();
+    if (!v) return toast("정답을 적어 주세요.");
+    const { correct } = await OK.secret.check(id, v);
+    if (!correct) return toast("아쉬워요, 다시 생각해 보세요 🤔");
+    progress = { ...progress, v: quiz.v, [kind]: { ...progress[kind], [id]: v.replace(/\s+/g, "") } };
+    await OK.me.set("progress", progress);
+    await OK.scores(`s${quiz.v}`).submit(solvedCount());
+    toast(solvedCount() === total() ? "모두 맞혔어요! 🎉" : "정답이에요! 💕");
+    draw();
+  }
+
+  function drawQuestions() {
+    const qs = quiz.questions || [];
+    body.replaceChildren(
+      h("p", { class: "muted small", style: { margin: "0 0 10px" } }, `${total()}문제 중 ${solvedCount()}문제 맞혔어요`),
+      ...(qs.length ? qs.map((q, i) => {
+        const done = progress.q[q.id];
+        const input = h("input", { placeholder: `${q.len ? `${q.len}글자` : "정답"}`, maxlength: 40, "aria-label": `${i + 1}번 정답` });
+        const hint = h("p", { class: "muted small", hidden: true, style: { marginTop: "8px" } }, `💡 ${q.hint}`);
+        return h("div", { class: "card" },
+          h("p", { class: "q-num" }, `Q${i + 1}`),
+          h("p", { class: "q-text" }, q.text),
+          done
+            ? h("p", { class: "solved" }, `✓ ${done}`)
+            : h("div", null,
+                h("div", { class: "row" }, h("div", { class: "grow" }, input),
+                  h("button", { class: "btn", onclick: (e) => act(() => check("q", q.id, input.value), e.currentTarget) }, "확인")),
+                q.hint && h("button", { class: "btn ghost sm", style: { marginTop: "4px" }, onclick: (e) => { hint.hidden = false; e.currentTarget.remove(); } }, "힌트 보기"),
+                hint));
+      }) : [h("p", { class: "empty card" }, "가로세로 탭에서 풀어 보세요")]));
+  }
+
+  function drawCross() {
+    const { w, h: ht, words } = quiz.cross;
+    const cells = {};
+    words.forEach((wd) => {
+      const got = progress.c[wd.id] ? letters(progress.c[wd.id]) : null;
+      for (let i = 0; i < wd.len; i++) {
+        const r = wd.row + (wd.dir === "d" ? i : 0), c = wd.col + (wd.dir === "a" ? i : 0);
+        const k = `${r},${c}`;
+        cells[k] = cells[k] || { ch: "", n: null };
+        if (got) cells[k].ch = got[i] || "";
+        if (i === 0) cells[k].n = wd.n;
+      }
+    });
+    const grid = h("div", { class: "grid", style: { gridTemplateColumns: `repeat(${w}, minmax(0, 1fr))`, width: `min(100%, ${w * 44}px)` } });
+    for (let r = 0; r < ht; r++) for (let c = 0; c < w; c++) {
+      const cell = cells[`${r},${c}`];
+      grid.append(cell ? h("div", { class: `cell on${cell.ch ? " filled" : ""}` }, cell.n && h("sup", null, cell.n), cell.ch) : h("div", { class: "cell" }));
+    }
+    const clue = (wd) => {
+      const done = progress.c[wd.id];
+      const input = h("input", { placeholder: `${wd.len}글자`, maxlength: 20, "aria-label": `${wd.n}번 ${wd.dir === "a" ? "가로" : "세로"} 정답` });
+      return h("li", { style: { display: "block" } },
+        h("p", null, h("b", null, `${wd.n}. `), wd.clue, h("span", { class: "muted small" }, ` (${wd.len})`)),
+        done ? h("p", { class: "solved small" }, `✓ ${done}`)
+          : h("div", { class: "row", style: { marginTop: "6px" } }, h("div", { class: "grow" }, input),
+              h("button", { class: "btn sm", onclick: (e) => act(() => check("c", wd.id, input.value), e.currentTarget) }, "확인")));
+    };
+    const group = (dir, label) => {
+      const ws = words.filter((x) => x.dir === dir).sort((a, b) => a.n - b.n);
+      return ws.length ? [h("p", { class: "clue-dir" }, label), h("ul", { class: "list" }, ws.map(clue))] : [];
+    };
+    body.replaceChildren(h("div", { class: "card" }, grid, group("a", "가로 ➡️"), group("d", "세로 ⬇️")));
+  }
+
+  async function drawRank() {
+    body.replaceChildren(h("p", { class: "muted center pad" }, "불러오는 중…"));
+    const top = await act(() => OK.scores(`s${quiz.v}`).top(10));
+    if (tab !== "r") return;
+    body.replaceChildren(h("div", { class: "card" },
+      h("h2", null, `맞힌 문제 수 (총 ${total()}문제)`),
+      top && top.length
+        ? top.map((t) => h("div", { class: "rank" }, h("span", { class: "no" }, ["🥇", "🥈", "🥉"][t.rank - 1] || t.rank),
+            h("span", { class: "grow", style: { flex: 1, minWidth: 0, fontWeight: t.isMe ? 800 : 500 } }, `${t.name}${t.isMe ? " (나)" : ""}`),
+            h("b", null, `${t.score}개`)))
+        : h("p", { class: "empty" }, "아직 아무도 맞히지 않았어요")));
+  }
+
+  // ───── 만든 사람·편집자용 문제 만들기 ─────
+  async function openEditor() {
+    const secrets = await act(() => OK.secret.get());
+    if (!secrets) return;
+    const ans = (id) => (secrets.answers[id] || []).join(", ");
+    const intro = h("input", { maxlength: 60, placeholder: "예: 100일 기념 퀴즈! 다 맞히면 소원 하나", value: quiz?.intro || "" });
+    const qList = h("div");
+    const cList = h("div");
+    const qRow = (q = {}) => h("div", { class: "edit-row q-row" },
+      h("input", { class: "q-text-in", maxlength: 80, placeholder: "질문 예: 우리가 처음 만난 곳은?", value: q.text || "" }),
+      h("div", { class: "row" }, h("div", { class: "grow" }, h("input", { class: "q-ans", maxlength: 60, placeholder: "정답 (여러 개면 쉼표로)", value: q.id ? ans(q.id) : "" })),
+        h("button", { class: "btn ghost sm", "aria-label": "이 질문 빼기", onclick: (e) => e.currentTarget.closest(".edit-row").remove() }, "✕")),
+      h("div", { class: "row" }, h("input", { class: "q-hint", maxlength: 60, placeholder: "힌트 (선택)", value: q.hint || "" })));
+    const cRow = (wd = {}) => h("div", { class: "edit-row c-row" },
+      h("div", { class: "row" }, h("div", { class: "grow" }, h("input", { class: "c-ans", maxlength: 10, placeholder: "단어 예: 한강공원", value: wd.id ? ans(wd.id) : "" })),
+        h("button", { class: "btn ghost sm", "aria-label": "이 단어 빼기", onclick: (e) => e.currentTarget.closest(".edit-row").remove() }, "✕")),
+      h("div", { class: "row" }, h("input", { class: "c-clue", maxlength: 60, placeholder: "설명 예: 첫 데이트 장소", value: wd.clue || "" })));
+    (quiz?.questions?.length ? quiz.questions : [{}, {}, {}]).forEach((q) => qList.append(qRow(q)));
+    (quiz?.cross?.words || []).forEach((wd) => cList.append(cRow(wd)));
+
+    sheet("문제 만들기", h("div", null,
+      h("p", { class: "notice" }, "정답은 Ourkit에 따로 잠가 두고, 맞혔는지만 알려 줘요. 함께 쓰는 사람에게 정답이 보이지 않아요."),
+      h("label", { class: "f" }, "한마디", intro),
+      h("p", { class: "f" }, `💬 퀴즈 (최대 ${MAX_Q}개)`),
+      qList,
+      h("button", { class: "btn sub block", style: { marginTop: "8px" }, onclick: () => { if (qList.children.length < MAX_Q) qList.append(qRow()); else toast(`퀴즈는 ${MAX_Q}개까지예요.`); } }, "+ 질문 추가"),
+      h("p", { class: "f", style: { marginTop: "20px" } }, `✏️ 가로세로 단어 (선택, 2~${MAX_C}개)`),
+      h("p", { class: "muted small", style: { marginBottom: "8px" } }, "단어끼리 같은 글자가 있으면 자동으로 엮어서 판을 만들어요. 2~8글자, 띄어쓰기 없이."),
+      cList,
+      h("button", { class: "btn sub block", style: { marginTop: "8px" }, onclick: () => { if (cList.children.length < MAX_C) cList.append(cRow()); else toast(`단어는 ${MAX_C}개까지예요.`); } }, "+ 단어 추가")),
+      { onSave: async () => {
+        const qs = [...qList.querySelectorAll(".q-row")].map((r) => ({
+          text: r.querySelector(".q-text-in").value.trim(),
+          answers: r.querySelector(".q-ans").value.split(",").map((s) => s.trim()).filter(Boolean),
+          hint: r.querySelector(".q-hint").value.trim()
+        })).filter((q) => q.text || q.answers.length);
+        if (qs.some((q) => !q.text || !q.answers.length)) { toast("질문과 정답을 모두 적어 주세요."); return false; }
+        const cw = [...cList.querySelectorAll(".c-row")].map((r) => ({
+          word: r.querySelector(".c-ans").value.replace(/\s+/g, ""),
+          clue: r.querySelector(".c-clue").value.trim()
+        })).filter((c) => c.word || c.clue);
+        if (cw.some((c) => !c.clue || letters(c.word).length < 2 || letters(c.word).length > 8)) { toast("가로세로 단어는 2~8글자, 설명도 함께 적어 주세요."); return false; }
+        if (cw.length === 1) { toast("가로세로는 단어가 2개 이상 필요해요."); return false; }
+        if (!qs.length && !cw.length) { toast("문제를 하나 이상 만들어 주세요."); return false; }
+        const laid = cw.length ? layout(cw) : { words: [], skipped: [] };
+        if (laid.skipped.length) { toast(`'${laid.skipped.join("', '")}'은(는) 겹치는 글자가 없어 넣지 못했어요. 단어를 바꿔 주세요.`); return false; }
+
+        const v = (quiz?.v || 0) + 1;
+        const answers = {};
+        const questions = qs.map((q, i) => {
+          const id = `q${i + 1}`;
+          answers[id] = q.answers;
+          return { id, text: q.text, hint: q.hint, len: q.answers.length === 1 ? letters(q.answers[0]).length : 0 };
+        });
+        const words = laid.words.map((wd, i) => {
+          const id = `c${i + 1}`;
+          answers[id] = [wd.word];
+          return { id, n: wd.n, row: wd.row, col: wd.col, dir: wd.dir, len: wd.len, clue: wd.clue };
+        });
+        Object.keys(secrets.answers).forEach((k) => { if (/^[qc]\d+$/.test(k) && !(k in answers)) answers[k] = null; });
+        await OK.secret.set({ answers });
+        quiz = { v, intro: intro.value.trim(), questions, cross: { w: laid.w || 0, h: laid.h || 0, words } };
+        await OK.shared.set("quiz", quiz);
+        await load();
+        toast("문제를 저장했어요");
+      } });
+  }
+
+  await load();
+});
+
+/** 가로세로 배치: 긴 단어부터 놓고, 이미 놓인 글자와 겹치는 자리에 수직으로 엮습니다. */
+function layout(list) {
+  const cells = new Map();
+  const dirs = new Map();
+  const key = (r, c) => `${r},${c}`;
+  const placed = [];
+  const fits = (ch, r, c, d) => {
+    const dr = d === "d" ? 1 : 0, dc = d === "a" ? 1 : 0;
+    if (cells.has(key(r - dr, c - dc)) || cells.has(key(r + dr * ch.length, c + dc * ch.length))) return -1;
+    let cross = 0;
+    for (let i = 0; i < ch.length; i++) {
+      const rr = r + dr * i, cc = c + dc * i, cur = cells.get(key(rr, cc));
+      if (cur !== undefined) {
+        if (cur !== ch[i] || dirs.get(key(rr, cc)).has(d)) return -1;
+        cross++;
+      } else if (cells.has(key(rr + dc, cc + dr)) || cells.has(key(rr - dc, cc - dr))) return -1;
+    }
+    return cross;
+  };
+  const put = (w, r, c, d) => {
+    w.letters.forEach((ch, i) => {
+      const k = key(r + (d === "d" ? i : 0), c + (d === "a" ? i : 0));
+      cells.set(k, ch);
+      if (!dirs.has(k)) dirs.set(k, new Set());
+      dirs.get(k).add(d);
+    });
+    placed.push({ ...w, row: r, col: c, dir: d });
+  };
+  let rest = list.map((x) => ({ word: x.word, clue: x.clue, letters: letters(x.word) })).sort((a, b) => b.letters.length - a.letters.length);
+  put(rest.shift(), 0, 0, "a");
+  for (let pass = 0; pass < 2; pass++) {
+    rest = rest.filter((w) => {
+      let best = null;
+      placed.forEach((p) => p.letters.forEach((pc, pi) => w.letters.forEach((wc, wi) => {
+        if (pc !== wc) return;
+        const d = p.dir === "a" ? "d" : "a";
+        const pr = p.row + (p.dir === "d" ? pi : 0), pcn = p.col + (p.dir === "a" ? pi : 0);
+        const r = pr - (d === "d" ? wi : 0), c = pcn - (d === "a" ? wi : 0);
+        const score = fits(w.letters, r, c, d);
+        if (score > 0 && (!best || score > best.score)) best = { r, c, d, score };
+      })));
+      if (!best) return true;
+      put(w, best.r, best.c, best.d);
+      return false;
+    });
+  }
+  const minR = Math.min(...placed.map((p) => p.row)), minC = Math.min(...placed.map((p) => p.col));
+  const words = placed.map((p) => ({ word: p.word, clue: p.clue, row: p.row - minR, col: p.col - minC, dir: p.dir, len: p.letters.length }));
+  const w = Math.max(...words.map((p) => p.col + (p.dir === "a" ? p.len : 1)));
+  const ht = Math.max(...words.map((p) => p.row + (p.dir === "d" ? p.len : 1)));
+  const starts = [...new Set(words.map((p) => p.row * 100 + p.col))].sort((a, b) => a - b);
+  words.forEach((p) => { p.n = starts.indexOf(p.row * 100 + p.col) + 1; });
+  return { w, h: ht, words, skipped: rest.map((x) => x.word) };
+}
+</script>
+</body>
+</html>

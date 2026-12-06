@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>우리집 집안일 당번</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #fffaea; --accent: #f08c00; --soft: #fff0c9; --line: #f3e3b5; }
+  .chore { display: flex; align-items: center; gap: 12px; }
+  .chore .em { font-size: 28px; width: 40px; text-align: center; flex: none; }
+  .chore .who { font-size: 13px; color: var(--muted); }
+  .chore.done .name { text-decoration: line-through; color: var(--muted); }
+  .check { min-width: 88px; }
+  .check[aria-pressed="true"] { background: var(--good); color: #fff; }
+  .king { text-align: center; }
+  .king .crown { font-size: 40px; }
+  .king .who { font-size: 22px; font-weight: 900; margin-top: 4px; }
+  .week-nav { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 12px; }
+  .week-nav b { font-size: 15px; }
+  .count-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; }
+  .count-row .n { width: 72px; flex: none; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .count-row .bar { flex: 1; }
+  .count-row .v { width: 36px; text-align: right; font-weight: 700; }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 공용 "chores": [{id, name, emoji}] — 만든 사람이 설정에서 바꿈. 없으면 아래 기본 목록.
+// 당번: 이름 가나다순으로 줄 세우고 주마다 한 칸씩 돌아갑니다(월요일 시작, 한국 시간).
+// 한 일 "done": {chore, week} — 각자 자기 기록만 넣고 지울 수 있어요.
+const DEFAULT_CHORES = [
+  { id: "dish", name: "설거지", emoji: "🍽️" },
+  { id: "laundry", name: "빨래", emoji: "🧺" },
+  { id: "trash", name: "분리수거", emoji: "♻️" },
+  { id: "vacuum", name: "청소기 돌리기", emoji: "🧹" },
+  { id: "bath", name: "화장실 청소", emoji: "🛁" }
+];
+const EPOCH = "2024-01-01"; // 월요일
+const mondayOf = (day) => addDays(day, -((new Date(`${day}T00:00:00Z`).getUTCDay() + 6) % 7));
+const weekNo = (monday) => Math.floor(daysBetween(EPOCH, monday) / 7);
+
+boot(async ({ members, canEdit, root }) => {
+  let chores = (await OK.shared.get("chores")) || DEFAULT_CHORES;
+  const people = members.map((m) => m.name).sort((a, b) => a.localeCompare(b, "ko"));
+  const thisMonday = mondayOf(ymd());
+  let monday = thisMonday;
+  let tab = "week";
+  let done = [];
+
+  root.append(h("div", { class: "top" },
+    h("div", { class: "emoji" }, "🧹"),
+    h("div", { style: { flex: 1, minWidth: 0 } }, h("h1", null, "우리집 집안일 당번"), h("p", { class: "sub" }, "매주 월요일에 당번이 바뀌어요")),
+    canEdit && h("button", { class: "icon-btn", "aria-label": "설정", onclick: openSettings }, "⚙️")));
+  const body = h("div");
+  root.append(tabs([["week", "📅 이번 주"], ["stats", "📊 기록"]], tab, (t) => { tab = t; draw(); }), body);
+  const D = live("done", (rows) => { done = rows; draw(); });
+
+  const assignee = (i, mon) => people.length ? people[(((i + weekNo(mon)) % people.length) + people.length) % people.length] : "";
+
+  function draw() { if (tab === "week") drawWeek(); else drawStats(); }
+
+  function drawWeek() {
+    const week = monday;
+    const rows = done.filter((r) => r.data.week === week);
+    const nav = h("div", { class: "week-nav" },
+      h("button", { class: "icon-btn", "aria-label": "지난주", onclick: () => { monday = addDays(monday, -7); draw(); } }, "‹"),
+      h("b", null, week === thisMonday ? "이번 주" : `${prettyDay(week)} 주`),
+      h("button", { class: "icon-btn", "aria-label": "다음 주", disabled: week >= thisMonday, onclick: () => { monday = addDays(monday, 7); draw(); } }, "›"));
+    const card = h("div", { class: "card" }, h("ul", { class: "list" }, chores.map((c, i) => {
+      const by = rows.filter((r) => r.data.chore === c.id);
+      const mine = by.find((r) => r.author.isMe);
+      return h("li", { class: `chore${by.length ? " done" : ""}` },
+        h("span", { class: "em" }, c.emoji || "✨"),
+        h("div", { class: "grow" },
+          h("p", { class: "name", style: { fontWeight: 700 } }, c.name),
+          h("p", { class: "who" }, `당번 ${assignee(i, week)}`, by.length ? ` · ${by.map((r) => r.author.name).join(", ")} 완료` : "")),
+        h("button", { class: "btn sub sm check", "aria-pressed": String(!!mine), onclick: (e) => act(async () => {
+          if (mine) await D.col.remove(mine.id);
+          else await D.col.add({ chore: c.id, week });
+          await D.reload();
+          if (!mine) toast("수고했어요! 👏");
+        }, e.currentTarget) }, mine ? "했어요 ✓" : "내가 했어요"));
+    })));
+    const counts = {};
+    rows.forEach((r) => { counts[r.author.name] = (counts[r.author.name] || 0) + 1; });
+    const best = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    const kings = best.filter((b) => b[1] === best[0]?.[1]).map((b) => b[0]);
+    body.replaceChildren(nav,
+      h("div", { class: "card king" },
+        h("p", { class: "crown" }, "👑"),
+        h("p", { class: "muted small" }, week === thisMonday ? "이번 주 수고왕" : "이 주의 수고왕"),
+        h("p", { class: "who" }, kings.length ? kings.join(", ") : "아직 없어요"),
+        kings.length > 0 && h("p", { class: "muted small" }, `${best[0][1]}가지 했어요`)),
+      card,
+      people.length < 2 && h("p", { class: "muted small center" }, "가족을 공간에 초대하면 당번이 돌아가요."));
+  }
+
+  function drawStats() {
+    const weeks = [0, 1, 2, 3].map((k) => addDays(thisMonday, -7 * k));
+    const counts = Object.fromEntries(people.map((p) => [p, 0]));
+    done.filter((r) => weeks.includes(r.data.week)).forEach((r) => { counts[r.author.name] = (counts[r.author.name] || 0) + 1; });
+    const max = Math.max(1, ...Object.values(counts));
+    body.replaceChildren(h("div", { class: "card" },
+      h("h2", null, "최근 4주 동안 한 집안일"),
+      Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([n, v]) => h("div", { class: "count-row" },
+        h("span", { class: "n" }, n),
+        h("div", { class: "bar" }, h("i", { style: { width: `${(v / max) * 100}%` } })),
+        h("span", { class: "v" }, `${v}`)))));
+  }
+
+  function openSettings() {
+    const list = h("div", { class: "stack" });
+    const row = (c = {}) => h("div", { class: "row c-row" },
+      h("input", { class: "c-em", value: c.emoji || "", placeholder: "🧽", maxlength: 4, style: { width: "64px", flex: "none", textAlign: "center" }, "aria-label": "이모지" }),
+      h("div", { class: "grow" }, h("input", { class: "c-name", value: c.name || "", placeholder: "예: 강아지 산책", maxlength: 20, "aria-label": "집안일" })),
+      h("button", { class: "btn ghost sm", "aria-label": "빼기", onclick: (e) => e.currentTarget.closest(".c-row").remove() }, "✕"));
+    chores.forEach((c) => list.append(row(c)));
+    sheet("집안일 목록", h("div", null, list,
+      h("button", { class: "btn sub block", style: { marginTop: "10px" }, onclick: () => { if (list.children.length < 15) list.append(row()); } }, "+ 집안일 추가"),
+      h("p", { class: "muted small", style: { marginTop: "10px" } }, "순서를 바꾸면 이번 주 당번도 함께 바뀌어요.")),
+      { onSave: async () => {
+        const next = [...list.querySelectorAll(".c-row")].map((r) => {
+          const name = r.querySelector(".c-name").value.trim();
+          const old = chores.find((c) => c.name === name);
+          return { id: old ? old.id : uid(), name, emoji: r.querySelector(".c-em").value.trim() || "✨" };
+        }).filter((c) => c.name);
+        if (!next.length) { toast("집안일을 하나 이상 적어 주세요."); return false; }
+        chores = next;
+        await OK.shared.set("chores", chores);
+        draw();
+        toast("저장했어요");
+      } });
+  }
+});
+</script>
+</body>
+</html>
