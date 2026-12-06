@@ -53,6 +53,9 @@ function promptFor(what: string): string {
    - ourkit.secret.check(키, 답) → { correct }               : 정답 확인
    - ourkit.locked.open(키) → { open, content }              : 날짜·정답으로 잠긴 내용
    - ourkit.draw.manitto(키) → { giveTo } / ourkit.draw.pick(키, 후보들, 개수)
+   - ourkit.photo.add(input.files[0]) → { id }                : 사진 올리기(자동으로 줄여 줌)
+       img.src = await ourkit.photo.url(id) / ourkit.photo.list() → [{ id, author, canRemove }] / ourkit.photo.remove(id)
+       사진 id 는 collection 기록 데이터에 함께 저장해. <img src> 에 다른 주소를 만들어 넣지 마.
 5. 정답이나 숨길 내용은 HTML 본문·스크립트에 절대 쓰지 말고, 맨 끝에 아래 형식으로만 적어.
    <script type="application/ourkit-secrets">{ "answers": { "q1": ["답"] }, "locked": { "letter": { "content": "내용", "openAt": "2027-05-01" } } }</script>
 6. window.ourkit 이 없으면(미리보기) 화면 위에 "Ourkit에 올리면 저장돼요"를 띄우고 임시로 메모리에서 동작하게 해.`;

@@ -97,19 +97,21 @@ function bridgeError(code, message) {
   e.code = code;
   return e;
 }
-function call(method, args) {
+function call(method, args, o) {
   return new Promise(function (resolve, reject) {
     var payload;
-    try { payload = JSON.parse(JSON.stringify(args)); } catch (e) {
-      reject(bridgeError("bad_request", "JSON으로 바꿀 수 없는 값이에요."));
-      return;
+    if (o && o.raw) { payload = args; } else {
+      try { payload = JSON.parse(JSON.stringify(args)); } catch (e) {
+        reject(bridgeError("bad_request", "JSON으로 바꿀 수 없는 값이에요."));
+        return;
+      }
     }
     seq++;
     var id = seq;
     var timer = setTimeout(function () {
       waiting.delete(id);
       reject(bridgeError("timeout", "Ourkit이 응답하지 않아요. 잠시 뒤 다시 해 주세요."));
-    }, 20000);
+    }, o && o.ms ? o.ms : 20000);
     waiting.set(id, { resolve: resolve, reject: reject, timer: timer });
     if (!post({ type: "call", id: id, method: method, args: payload })) {
       clearTimeout(timer);
@@ -165,6 +167,34 @@ function collection(name) {
     }
   });
 }
+var photoUrls = new Map();
+var photo = Object.freeze({
+  add: function (file) {
+    if (!(file instanceof Blob)) return Promise.reject(bridgeError("bad_request", "사진 파일(File)을 넘겨 주세요."));
+    return call("photo.add", [file], { raw: true, ms: 90000 });
+  },
+  list: function () { return call("photo.list", []); },
+  url: function (id) {
+    id = String(id);
+    var hit = photoUrls.get(id);
+    if (hit) return hit;
+    var p = call("photo.get", [id], { ms: 60000 }).then(function (r) {
+      return URL.createObjectURL(new Blob([r.bytes], { type: r.type }));
+    });
+    photoUrls.set(id, p);
+    p.catch(function () { photoUrls.delete(id); });
+    return p;
+  },
+  remove: function (id) {
+    id = String(id);
+    return call("photo.remove", [id]).then(function (v) {
+      var hit = photoUrls.get(id);
+      photoUrls.delete(id);
+      if (hit) hit.then(function (u) { URL.revokeObjectURL(u); }, function () {});
+      return v;
+    });
+  }
+});
 function scores(name) {
   name = String(name);
   return Object.freeze({
@@ -187,6 +217,7 @@ var ourkit = Object.freeze({
   }),
   collection: collection,
   scores: scores,
+  photo: photo,
   secret: Object.freeze({
     check: function (k, answer) { return call("secret.check", [String(k), String(answer)]); },
     get: function () { return call("secret.get", []); },

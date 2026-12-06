@@ -254,4 +254,5 @@ export const PhotoInfo = z.object({
 });
 export type PhotoInfo = z.infer<typeof PhotoInfo>;
 export const PhotoList = z.object({ photos: z.array(PhotoInfo) });
+export const PhotoUploadResult = z.object({ id: z.string() });
 export type PhotoList = z.infer<typeof PhotoList>;

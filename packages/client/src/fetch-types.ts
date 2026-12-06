@@ -6,12 +6,16 @@ export interface FetchResponseLike {
   readonly ok: boolean;
   readonly status: number;
   text(): Promise<string>;
+  /** 사진처럼 바이트로 받을 때만 씁니다(브라우저·RN·Node fetch 모두 있음). */
+  arrayBuffer?(): Promise<ArrayBuffer>;
+  readonly headers?: { get(name: string): string | null };
 }
 
 export interface FetchInitLike {
   method: string;
   headers: Record<string, string>;
-  body?: string;
+  /** JSON 문자열, 또는 사진 바이트 */
+  body?: string | Uint8Array;
   credentials?: "include" | "omit" | "same-origin";
   /** 페이지가 닫혀도 끝까지 보냄(브라우저 fetch). 본문은 64KB 이하만 됩니다. */
   keepalive?: boolean;

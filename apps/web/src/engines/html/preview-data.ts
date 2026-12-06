@@ -1,5 +1,11 @@
 import { OurkitApiError } from "@ourkit/client";
-import { type HtmlSecrets, normalizeAnswer, secretOpenAt } from "@ourkit/schema";
+import {
+  type HtmlSecrets,
+  PHOTO_SPACE_MAX,
+  type PhotoInfo,
+  normalizeAnswer,
+  secretOpenAt,
+} from "@ourkit/schema";
 import { createMemoryDataApi } from "../memory-data";
 import type { BridgeApi } from "./bridge";
 
@@ -19,6 +25,8 @@ export function createPreviewApi(opts: {
   let local: Record<string, string> = {};
   const scores = new Map<string, { best: number; lower: boolean }>();
   const draws = new Map<string, string[]>();
+  const photos = new Map<string, PhotoInfo & { bytes: Uint8Array }>();
+  const notFound = () => new OurkitApiError(404, "not_found", "찾을 수 없습니다.");
 
   const html: BridgeApi["html"] = {
     local: {
@@ -29,6 +37,35 @@ export function createPreviewApi(opts: {
       },
     },
     members: async () => ({ members: [{ name: opts.me, isMe: true }] }),
+    // 미리보기 사진은 이 화면 메모리에만 둡니다(올리면 사라짐).
+    photos: {
+      list: async () => ({ photos: [...photos.values()].map(({ bytes: _, ...p }) => p) }),
+      upload: async (bytes, type) => {
+        if (photos.size >= PHOTO_SPACE_MAX) {
+          throw new OurkitApiError(409, "quota_exceeded", "사진을 더 올릴 수 없어요.");
+        }
+        const id = crypto.randomUUID();
+        photos.set(id, {
+          id,
+          type,
+          size: bytes.length,
+          author: { name: opts.me, isMe: true },
+          canRemove: true,
+          createdAt: now().toISOString(),
+          bytes,
+        });
+        return { id };
+      },
+      get: async (id) => {
+        const p = photos.get(id);
+        if (!p) throw notFound();
+        return { bytes: p.bytes, type: p.type };
+      },
+      remove: async (id) => {
+        if (!photos.delete(id)) throw notFound();
+        return { ok: true as const };
+      },
+    },
     scores: (name) => ({
       submit: async (input) => {
         const lower = input.lowerIsBetter ?? false;
@@ -56,7 +93,7 @@ export function createPreviewApi(opts: {
       open: async () => {
         // 서버(services/secrets.ts openLocked)와 같은 규칙
         const item = Object.hasOwn(locked, key) ? locked[key] : undefined;
-        if (!item) throw new OurkitApiError(404, "not_found", "찾을 수 없습니다.");
+        if (!item) throw notFound();
         const at = item.openAt ? secretOpenAt(item.openAt) : null;
         if ((at && now().getTime() >= at.getTime()) || (item.or && solved.has(item.or))) {
           return { open: true as const, content: item.content };

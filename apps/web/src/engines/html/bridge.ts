@@ -9,6 +9,7 @@ import {
   PickInput,
 } from "@ourkit/schema";
 import { z } from "zod";
+import { shrinkPhoto } from "./photo-shrink";
 
 /**
  * HTML 앱 연결 다리의 부모 쪽 처리기. 설계: docs/stage2-design.md 4장.
@@ -76,6 +77,11 @@ const ARGS = {
   "secret.set": z.tuple([SecretPatch]),
   "draw.manitto": z.tuple([drawKey]),
   "draw.pick": z.tuple([drawKey, PickInput.shape.candidates, PickInput.shape.count]),
+  // 사진(설계 11장): add 만 JSON 이 아닌 File(Blob) 을 그대로 받습니다.
+  "photo.add": z.tuple([z.instanceof(Blob)]),
+  "photo.list": z.tuple([]),
+  "photo.get": z.tuple([id]),
+  "photo.remove": z.tuple([id]),
 } as const;
 
 type Method = keyof typeof ARGS;
@@ -113,7 +119,17 @@ export type Bridge = ((method: string, args: unknown[]) => Promise<BridgeResult>
   flush(): void;
 };
 
-export function createBridge(api: BridgeApi, app: { title: string }): Bridge {
+export interface BridgeOptions {
+  /** 올리기 전 사진 줄이기(기본: 캔버스로 1600px JPEG). 테스트에서 바꿔 끼웁니다. */
+  shrink?: (file: Blob) => Promise<{ bytes: Uint8Array; type: string }>;
+}
+
+export function createBridge(
+  api: BridgeApi,
+  app: { title: string },
+  opts: BridgeOptions = {},
+): Bridge {
+  const shrink = opts.shrink ?? shrinkPhoto;
   /**
    * localStorage 저장은 마지막 내용만 남기고 한 번에 하나씩 보냅니다(순서 뒤바뀜 방지).
    * keepalive 로 보내 화면을 새로고침·닫아도 이미 보낸 저장은 끝까지 갑니다.
@@ -255,6 +271,35 @@ export function createBridge(api: BridgeApi, app: { title: string }): Bridge {
       case "draw.pick": {
         const [k, candidates, count] = ARGS["draw.pick"].parse(args);
         return (await api.html.draws(k).pick({ candidates, count })).result;
+      }
+      case "photo.add": {
+        const [file] = ARGS["photo.add"].parse(args);
+        const p = await shrink(file);
+        return api.html.photos.upload(p.bytes, p.type);
+      }
+      case "photo.list": {
+        const { photos } = await api.html.photos.list();
+        return photos.map((p) => ({
+          id: p.id,
+          author: p.author,
+          canRemove: p.canRemove,
+          createdAt: p.createdAt,
+        }));
+      }
+      case "photo.get": {
+        const [pid] = ARGS["photo.get"].parse(args);
+        const p = await api.html.photos.get(pid);
+        // 칸으로 넘길 땐 딱 그 바이트만 담은 ArrayBuffer 로(복사되어 넘어감)
+        const bytes = p.bytes.buffer.slice(
+          p.bytes.byteOffset,
+          p.bytes.byteOffset + p.bytes.byteLength,
+        );
+        return { bytes, type: p.type };
+      }
+      case "photo.remove": {
+        const [pid] = ARGS["photo.remove"].parse(args);
+        await api.html.photos.remove(pid);
+        return true;
       }
     }
   }

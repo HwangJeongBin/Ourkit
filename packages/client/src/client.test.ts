@@ -254,4 +254,46 @@ describe("HTML 앱 연결 다리 표면", () => {
     expect(f3.calls[0]?.init.method).toBe("DELETE");
     expect(f3.calls[0]?.url).toBe("http://api.test/v1/apps/a1/data/draws/r1");
   });
+  it("사진: 바이트 그대로 올리고, 바이트와 종류로 받음, 오류는 OurkitApiError", async () => {
+    const calls: { url: string; init: FetchInitLike }[] = [];
+    let next: { status: number; body?: string; bytes?: Uint8Array; type?: string } = {
+      status: 201,
+      body: JSON.stringify({ id: "p1" }),
+    };
+    const fn: FetchLike = async (url, init) => {
+      calls.push({ url, init });
+      const r = next;
+      return {
+        ok: r.status < 300,
+        status: r.status,
+        text: async () => r.body ?? "",
+        arrayBuffer: async () => (r.bytes ?? new Uint8Array()).slice().buffer,
+        headers: { get: (n: string) => (n === "content-type" ? (r.type ?? null) : null) },
+      };
+    };
+    const c = createOurkitClient({
+      baseUrl: "http://api.test",
+      auth: { kind: "cookie" },
+      fetch: fn,
+    });
+    const photos = c.apps.htmlData("a1").photos;
+    const jpeg = new Uint8Array([0xff, 0xd8, 0xff]);
+    await expect(photos.upload(jpeg, "image/jpeg")).resolves.toEqual({ id: "p1" });
+    expect(calls[0]?.url).toBe("http://api.test/v1/apps/a1/data/photos");
+    expect(calls[0]?.init.body).toBe(jpeg);
+    expect(calls[0]?.init.headers["content-type"]).toBe("image/jpeg");
+
+    next = { status: 200, bytes: jpeg, type: "image/jpeg" };
+    const got = await photos.get("p1");
+    expect([...got.bytes]).toEqual([0xff, 0xd8, 0xff]);
+    expect(got.type).toBe("image/jpeg");
+
+    next = {
+      status: 403,
+      body: JSON.stringify({ error: { code: "forbidden", message: "멤버만" } }),
+    };
+    const err = await photos.get("p1").catch((e) => e);
+    expect(err).toBeInstanceOf(OurkitApiError);
+    expect(err.code).toBe("forbidden");
+  });
 });

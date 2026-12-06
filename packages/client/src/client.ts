@@ -31,6 +31,8 @@ import {
   Me,
   Ok,
   PARTICIPANT_HEADER,
+  PhotoList,
+  PhotoUploadResult,
   type PickInput,
   PickResult,
   RecordPage,
@@ -97,6 +99,12 @@ export type ParticipantAdapter =
       setToken: (token: string) => void | Promise<void>;
     };
 
+/** JSON 대신 바이트를 그대로 보낼 때(사진) */
+interface RawBody {
+  raw: Uint8Array;
+  type: string;
+}
+
 interface RequestOpts {
   /** 멤버 인증 대신 링크 참여자 인증으로 보냄 */
   participant?: ParticipantAdapter;
@@ -111,15 +119,13 @@ export function createOurkitClient(options: OurkitClientOptions) {
   const doFetch: FetchLike =
     options.fetch ?? ((globalThis as unknown as { fetch: FetchLike }).fetch as FetchLike);
 
-  async function request<T>(
-    method: string,
-    path: string,
-    schema: ZodType<T, ZodTypeDef, unknown>,
-    body?: unknown,
-    opts: RequestOpts = {},
-  ): Promise<T> {
+  const isRaw = (b: unknown): b is RawBody =>
+    typeof b === "object" && b !== null && (b as RawBody).raw instanceof Uint8Array;
+
+  async function send(method: string, path: string, body: unknown, opts: RequestOpts) {
     const headers: Record<string, string> = { accept: "application/json" };
-    if (body !== undefined) headers["content-type"] = "application/json";
+    if (isRaw(body)) headers["content-type"] = body.type;
+    else if (body !== undefined) headers["content-type"] = "application/json";
     let cookie: boolean;
     if (opts.anonymous) {
       cookie = false;
@@ -142,14 +148,36 @@ export function createOurkitClient(options: OurkitClientOptions) {
       res = await doFetch(`${base}${path}`, {
         method,
         headers,
-        body: body === undefined ? undefined : JSON.stringify(body),
+        body: body === undefined ? undefined : isRaw(body) ? body.raw : JSON.stringify(body),
         credentials: cookie ? "include" : "omit",
         ...(opts.keepalive && { keepalive: true }),
       });
     } catch (e) {
       throw new OurkitApiError(0, "network", e instanceof Error ? e.message : String(e));
     }
+    return res;
+  }
 
+  async function fail(res: Awaited<ReturnType<FetchLike>>): Promise<never> {
+    let json: unknown;
+    try {
+      json = JSON.parse(await res.text());
+    } catch {}
+    const parsed = ApiErrorBody.safeParse(json);
+    if (parsed.success) {
+      throw new OurkitApiError(res.status, parsed.data.error.code, parsed.data.error.message);
+    }
+    throw new OurkitApiError(res.status, "invalid_response", `HTTP ${res.status}`);
+  }
+
+  async function request<T>(
+    method: string,
+    path: string,
+    schema: ZodType<T, ZodTypeDef, unknown>,
+    body?: unknown,
+    opts: RequestOpts = {},
+  ): Promise<T> {
+    const res = await send(method, path, body, opts);
     const text = await res.text();
     let json: unknown;
     try {
@@ -171,6 +199,22 @@ export function createOurkitClient(options: OurkitClientOptions) {
       throw new OurkitApiError(res.status, "invalid_response", parsed.error.message);
     }
     return parsed.data;
+  }
+
+  /** 바이트로 받는 GET(사진). */
+  async function requestBytes(path: string, opts: RequestOpts = {}) {
+    const res = await send("GET", path, undefined, opts);
+    if (!res.ok) return fail(res);
+    if (!res.arrayBuffer) {
+      throw new OurkitApiError(
+        res.status,
+        "invalid_response",
+        "이 환경에서는 사진을 받을 수 없어요.",
+      );
+    }
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const type = res.headers?.get("content-type") ?? "application/octet-stream";
+    return { bytes, type };
   }
 
   const seg = encodeURIComponent;
@@ -246,6 +290,15 @@ export function createOurkitClient(options: OurkitClientOptions) {
       locked: (key: string) => ({
         open: () => request("GET", `${prefix}/locked/${seg(key)}`, LockedResult, undefined, opts),
       }),
+      /** 사진(⑤): 공간 멤버만. 올리기는 JPEG·PNG·WebP 1MB 까지, 지우기는 올린 사람·앱 만든 사람. */
+      photos: {
+        list: () => request("GET", `${prefix}/photos`, PhotoList, undefined, opts),
+        upload: (bytes: Uint8Array, type: string) =>
+          request("POST", `${prefix}/photos`, PhotoUploadResult, { raw: bytes, type }, opts),
+        get: (photoId: string) => requestBytes(`${prefix}/photos/${seg(photoId)}`, opts),
+        remove: (photoId: string) =>
+          request("DELETE", `${prefix}/photos/${seg(photoId)}`, Ok, undefined, opts),
+      },
       /** 공정한 뽑기·마니또. 처음 한 번 서버가 뽑아 고정하고, 다시 뽑기(reset)는 만든 사람만. */
       draws: (key: string) => {
         const p = `${prefix}/draws/${seg(key)}`;

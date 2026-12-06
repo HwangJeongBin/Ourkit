@@ -83,6 +83,27 @@ function fakeApi() {
         manitto: log(`manitto:${key}`, { giveTo: "민지" }),
         pick: log(`pick:${key}`, { result: ["짬뽕"] }),
       }),
+      photos: {
+        list: log("photos.list", {
+          photos: [
+            {
+              id: "p1",
+              type: "image/jpeg",
+              size: 10,
+              author: { name: "민지", isMe: false },
+              canRemove: false,
+              createdAt: "2026-12-07T00:00:00Z",
+            },
+          ],
+        }),
+        upload: log("photos.upload", { id: "p2" }),
+        // 더 큰 버퍼의 일부를 가리키는 바이트: 칸에는 그 부분만 넘어가야 함
+        get: log("photos.get", {
+          bytes: new Uint8Array([9, 1, 2, 3, 9]).subarray(1, 4),
+          type: "image/png",
+        }),
+        remove: log("photos.remove", { ok: true }),
+      },
     },
   } as unknown as BridgeApi;
   return { api, calls };
@@ -325,5 +346,51 @@ describe("HTML 앱 연결 다리(부모 쪽)", () => {
       { fn: "manitto:round1", args: [] },
       { fn: "pick:lunch", args: [{ candidates: ["짜장", "짬뽕"], count: 1 }] },
     ]);
+  });
+  it("사진: 올리기 전 줄이고, 받은 바이트는 그 부분만, 목록은 정해 둔 정보만", async () => {
+    const { api, calls } = fakeApi();
+    const shrink = vi.fn(async () => ({
+      bytes: new Uint8Array([0xff, 0xd8, 0xff]),
+      type: "image/jpeg",
+    }));
+    const h = createBridge(api, { title: "t" }, { shrink });
+    const file = new Blob([new Uint8Array(5)], { type: "image/heic" });
+    expect(await h("photo.add", [file])).toEqual({ ok: true, value: { id: "p2" } });
+    expect(shrink).toHaveBeenCalledWith(file);
+    expect(calls.at(-1)).toEqual({
+      fn: "photos.upload",
+      args: [new Uint8Array([0xff, 0xd8, 0xff]), "image/jpeg"],
+    });
+
+    const got = (await h("photo.get", ["p1"])) as { value: { bytes: ArrayBuffer; type: string } };
+    expect(got.value.type).toBe("image/png");
+    expect(got.value.bytes).toBeInstanceOf(ArrayBuffer);
+    expect([...new Uint8Array(got.value.bytes)]).toEqual([1, 2, 3]);
+
+    expect(await h("photo.list", [])).toEqual({
+      ok: true,
+      value: [
+        {
+          id: "p1",
+          author: { name: "민지", isMe: false },
+          canRemove: false,
+          createdAt: "2026-12-07T00:00:00Z",
+        },
+      ],
+    });
+    expect(await h("photo.remove", ["p1"])).toEqual({ ok: true, value: true });
+  });
+
+  it("사진: 파일이 아니면 줄이지도 올리지도 않고 거절", async () => {
+    const { api, calls } = fakeApi();
+    const shrink = vi.fn();
+    const h = createBridge(api, { title: "t" }, { shrink });
+    for (const args of [["data:image/png;base64,AAAA"], [{}], [], [new Blob([]), 1]]) {
+      const r = await h("photo.add", args);
+      expect(r.ok).toBe(false);
+    }
+    expect(await h("photo.get", [""])).toMatchObject({ ok: false });
+    expect(shrink).not.toHaveBeenCalled();
+    expect(calls).toEqual([]);
   });
 });
