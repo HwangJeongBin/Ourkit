@@ -13,7 +13,10 @@ const fixture = (name: string) =>
 
 /** 만든 사람과 초대로 들어온 멤버가 같은 공간에 있는 상태 */
 async function twoMembers(browser: Browser, owner: string, member: string) {
-  const oc = await browser.newContext({ viewport: { width: 360, height: 740 } });
+  const oc = await browser.newContext({
+    viewport: { width: 360, height: 740 },
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
   const o = await oc.newPage();
   await devLogin(o, owner);
   await o
@@ -37,7 +40,13 @@ async function twoMembers(browser: Browser, owner: string, member: string) {
 }
 
 /** AI로 만들기 → 코드 붙여 넣기 → 검사 결과 확인 → 공간에 올리기. 앱 주소를 돌려줌 */
-async function upload(page: Page, spaceUrl: string, html: string, expectChecks: string[] = []) {
+async function upload(
+  page: Page,
+  spaceUrl: string,
+  html: string,
+  expectChecks: string[] = [],
+  fixable = false,
+) {
   await page.goto(spaceUrl);
   await page.getByRole("link", { name: /새 앱 만들기/ }).click();
   await page.getByRole("link", { name: /AI로 만들기/ }).click();
@@ -45,6 +54,14 @@ async function upload(page: Page, spaceUrl: string, html: string, expectChecks: 
   const checks = page.getByRole("list", { name: "올리기 전 검사" });
   await expect(checks).toContainText("올릴 수 있어요");
   for (const c of expectChecks) await expect(checks).toContainText(c);
+  // 고칠 점이 있을 때만(할 일 앱의 localStorage) AI에게 보낼 글 복사가 보임
+  const fix = page.getByRole("button", { name: "고쳐 달라는 글 복사" });
+  if (fixable) {
+    await fix.click();
+    const copied = await page.evaluate(() => navigator.clipboard.readText());
+    expect(copied).toContain("localStorage 대신 window.ourkit 으로 저장");
+    expect(copied).toContain("[지금 코드]");
+  } else await expect(fix).toHaveCount(0);
   await page.getByRole("button", { name: "공간에 올리기" }).click();
   await expect(page).toHaveURL(/\/a\/[0-9a-f-]{36}$/);
   return page.url();
@@ -126,9 +143,13 @@ test("검증 앱 3: 커플 추억 퀴즈 — 정답은 코드에 없고 서버�
 
 test("검증 앱 4: 프롬프트 없이 만든 할 일 앱(localStorage) — 나만 보는 앱", async ({ browser }) => {
   const { o, m, spaceUrl, close } = await twoMembers(browser, "검증4 민지", "검증4 준호");
-  const appUrl = await upload(o, spaceUrl, fixture("todo"), [
-    "이 앱은 나만 보는 앱이에요. 함께 쓰려면 Ourkit 프롬프트로 다시 만들어 보세요.",
-  ]);
+  const appUrl = await upload(
+    o,
+    spaceUrl,
+    fixture("todo"),
+    ["나만 보는 앱이에요. 내가 적은 내용은 나에게만 보이고, 함께 쓰는 사람들과 나눠 보지 못해요."],
+    true,
+  );
   const run = frame(o, "할 일 목록");
   await run.getByPlaceholder("할 일을 입력하세요").fill("우유 사기");
   await run.getByRole("button", { name: "추가" }).click();

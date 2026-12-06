@@ -211,7 +211,7 @@ function CodeSection(props: { app: AppDetail; me: Me; onSaved: (a: AppDetail) =>
 
       <Section title="새 코드로 바꾸기">
         <HtmlSourceField id="new-code" value={code} onChange={setCode} onError={r.setErr} />
-        {check && <CheckList check={check} />}
+        {check && <CheckList check={check} source={source} />}
         {check?.ok && (
           <div className="flex gap-2">
             <Button variant="secondary" className="flex-1" onClick={() => setPreview(true)}>

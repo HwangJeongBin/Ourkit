@@ -137,7 +137,7 @@ export function HtmlMakeScreen(props: { spaceId: string; myName: string }) {
           }}
           onError={setErr}
         />
-        {check && <CheckList check={check} />}
+        {check && <CheckList check={check} source={source} />}
       </Card>
 
       {check?.ok && (

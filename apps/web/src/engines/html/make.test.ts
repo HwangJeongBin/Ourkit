@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { RUN_CDN } from "../../../server/run";
 import {
   blockedHosts,
+  buildCheckFixPrompt,
   buildEditPrompt,
   buildPrompt,
   checkHtml,
@@ -87,17 +88,17 @@ describe("checkHtml", () => {
     );
     expect(c.ok).toBe(true);
     const texts = c.items.map((i) => `${i.level}:${i.text}`).join("\n");
-    expect(texts).toContain("warn:이 앱은 나만 보는 앱이에요");
-    expect(texts).toContain("warn:외부로 보내는 기능은 동작하지 않아요.");
+    expect(texts).toContain("warn:나만 보는 앱이에요");
+    expect(texts).toContain("warn:인터넷에서 정보를 가져오거나 보내는 부분은 동작하지 않아요.");
     expect(texts).toContain("evil.example");
     expect(texts).not.toContain("fonts.googleapis.com");
-    expect(texts).not.toContain("저장 기능이 없는 앱");
+    expect(texts).not.toContain("기록이 남지 않는 앱");
     expect(checkHtml("<p>hi</p>").items.map((i) => i.level)).toEqual(["ok", "info"]);
   });
   it("window.ourkit 을 다른 이름으로 받아 써도 저장 기능이 있다고 봅니다", () => {
     const noSave = (code: string) =>
       checkHtml(`<p>x</p><script>${code}</script>`).items.some((i) =>
-        i.text.includes("저장 기능이 없는 앱"),
+        i.text.includes("기록이 남지 않는 앱"),
       );
     // AI가 실제로 자주 쓰는 모양(검증 앱 1에서 경고가 잘못 뜬 경우)
     expect(
@@ -112,6 +113,24 @@ describe("checkHtml", () => {
     // 화면 글자의 "Ourkit"·이름에 ourkit 이 들어간 변수는 저장으로 치지 않음
     expect(noSave("document.title = 'Ourkit에 올리면 저장돼요'; let myourkit = 1")).toBe(true);
     expect(noSave("let count = 0")).toBe(true);
+  });
+});
+
+describe("buildCheckFixPrompt", () => {
+  it("고칠 점이 있으면 규칙·고칠 점·지금 코드를 한 번에 담습니다", () => {
+    const html =
+      '<script src="https://evil.example/x.js"></script><script>localStorage.x=1</script>';
+    const p = buildCheckFixPrompt(checkHtml(html), html);
+    expect(p).toContain("window.ourkit"); // 규칙(프롬프트 없이 만든 코드여도 새 대화에서 고칠 수 있게)
+    expect(p).toContain("- localStorage 대신 window.ourkit 으로 저장");
+    expect(p).toContain("- evil.example 에서 불러오는 부분을 빼거나");
+    expect(p).toContain(`[지금 코드]\n\`\`\`html\n${html}\n\`\`\``);
+  });
+  it("저장 없음도 고칠 점으로 넣고, 고칠 것이 없으면 null", () => {
+    expect(buildCheckFixPrompt(checkHtml("<p>hi</p>"), "<p>hi</p>")).toContain(
+      "앱을 나갔다 다시 들어와도 내용이 남도록",
+    );
+    expect(buildCheckFixPrompt(checkHtml(APP), APP)).toBeNull();
   });
 });
 

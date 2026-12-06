@@ -83,6 +83,8 @@ export type CheckLevel = "ok" | "info" | "warn" | "error";
 export interface CheckItem {
   level: CheckLevel;
   text: string;
+  /** AI에게 고쳐 달라고 할 때 보낼 고칠 점(있으면 "고쳐 달라는 글 복사"에 들어감) */
+  fix?: string;
 }
 export interface HtmlCheck {
   /** 올릴 수 있는지(error 가 하나도 없음) */
@@ -162,26 +164,46 @@ export function checkHtml(source: string): HtmlCheck {
   if (usesLocalStorage(parsed.html)) {
     items.push({
       level: "warn",
-      text: "이 앱은 나만 보는 앱이에요. 함께 쓰려면 Ourkit 프롬프트로 다시 만들어 보세요.",
+      text: "나만 보는 앱이에요. 내가 적은 내용은 나에게만 보이고, 함께 쓰는 사람들과 나눠 보지 못해요.",
+      fix: "localStorage 대신 window.ourkit 으로 저장해서 함께 쓰는 사람들이 서로 남긴 것을 볼 수 있게 바꿔 줘. 나만 볼 내용은 ourkit.me, 함께 볼 내용은 ourkit.collection 으로.",
     });
   }
   if (NETWORK.test(parsed.html)) {
-    items.push({ level: "warn", text: "외부로 보내는 기능은 동작하지 않아요." });
+    items.push({
+      level: "warn",
+      text: "인터넷에서 정보를 가져오거나 보내는 부분은 동작하지 않아요.",
+      fix: "fetch·XMLHttpRequest 같은 외부 요청을 빼 줘. 필요한 내용은 코드 안에 넣고, 저장은 window.ourkit 으로 해.",
+    });
   }
   const hosts = blockedHosts(parsed.html);
   if (hosts.length) {
+    const list = `${hosts.slice(0, 3).join(", ")}${hosts.length > 3 ? " 외" : ""}`;
     items.push({
       level: "warn",
-      text: `불러올 수 없는 곳이 있어요: ${hosts.slice(0, 3).join(", ")}${hosts.length > 3 ? " 외" : ""}. 화면이 깨질 수 있어요.`,
+      text: `다른 사이트(${list})에서 불러오는 부분이 막혀 있어 화면이 깨질 수 있어요.`,
+      fix: `${hosts.join(", ")} 에서 불러오는 부분을 빼거나, 규칙 3의 주소에서만 불러오게 바꿔 줘.`,
     });
   }
   if (!USES_OURKIT.test(parsed.html) && !usesLocalStorage(parsed.html)) {
     items.push({
       level: "info",
-      text: "저장 기능이 없는 앱 같아요. 새로고침하면 처음으로 돌아가요.",
+      text: "기록이 남지 않는 앱 같아요. 앱을 나갔다 다시 들어오면 처음 화면으로 돌아가요.",
+      fix: "앱을 나갔다 다시 들어와도 내용이 남도록 window.ourkit 으로 저장하게 바꿔 줘. 나만 볼 내용은 ourkit.me, 함께 볼 내용은 ourkit.collection 으로.",
     });
   }
   return { ok: true, items, html: parsed.html, secrets: s };
+}
+
+/**
+ * 올리기 전 검사에서 나온 고칠 점을 AI 에게 보낼 글. 프롬프트 없이 만든 코드일 수도 있어서
+ * 규칙 전체와 지금 코드를 함께 넣습니다(같은 대화가 아니어도, 다른 AI여도 됨).
+ */
+export function buildCheckFixPrompt(check: HtmlCheck, html: string): string | null {
+  const fixes = check.items.flatMap((i) => (i.fix ? [i.fix] : []));
+  if (!fixes.length) return null;
+  const list = fixes.map((f) => `- ${f}`).join("\n");
+  const what = `아래 [지금 코드]의 앱을 고쳐 줘. 앱의 모양과 기능은 그대로 두고 아래만 바꿔.\n${list}`;
+  return `${promptFor(what)}\n\n[지금 코드]\n\`\`\`html\n${html}\n\`\`\``;
 }
 
 /** 오류 고치기 문장에 넣는 오류 수 */
