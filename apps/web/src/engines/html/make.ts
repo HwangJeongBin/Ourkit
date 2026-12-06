@@ -93,6 +93,13 @@ export interface HtmlCheck {
   secrets: HtmlSecrets | null;
 }
 
+/**
+ * window.ourkit 을 쓰는지. AI 는 흔히 `const api = window.ourkit || 임시` 처럼 다른 이름으로 받거나
+ * `ourkit?.` · `const { collection } = ourkit` 로 쓰므로 `ourkit.` 글자만 찾으면 놓칩니다.
+ */
+const USES_OURKIT =
+  /\b(?:window|globalThis|self)\s*(?:\.\s*ourkit\b|\[\s*["']ourkit["']\s*\])|\bourkit\s*(?:\?\.|\.|\[)|=\s*ourkit\b/;
+
 const NETWORK = /\bfetch\s*\(|\bXMLHttpRequest\b|\bWebSocket\b|\bEventSource\b|\bsendBeacon\b/;
 const EXTERNAL_SRC =
   /<(?:script|link)\b[^>]*\b(?:src|href)\s*=\s*["']?(https?:)?\/\/([^/"'\s>]+)/gi;
@@ -168,7 +175,7 @@ export function checkHtml(source: string): HtmlCheck {
       text: `불러올 수 없는 곳이 있어요: ${hosts.slice(0, 3).join(", ")}${hosts.length > 3 ? " 외" : ""}. 화면이 깨질 수 있어요.`,
     });
   }
-  if (!/\bourkit\./.test(parsed.html) && !usesLocalStorage(parsed.html)) {
+  if (!USES_OURKIT.test(parsed.html) && !usesLocalStorage(parsed.html)) {
     items.push({
       level: "info",
       text: "저장 기능이 없는 앱 같아요. 새로고침하면 처음으로 돌아가요.",

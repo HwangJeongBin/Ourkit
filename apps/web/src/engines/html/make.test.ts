@@ -94,6 +94,25 @@ describe("checkHtml", () => {
     expect(texts).not.toContain("저장 기능이 없는 앱");
     expect(checkHtml("<p>hi</p>").items.map((i) => i.level)).toEqual(["ok", "info"]);
   });
+  it("window.ourkit 을 다른 이름으로 받아 써도 저장 기능이 있다고 봅니다", () => {
+    const noSave = (code: string) =>
+      checkHtml(`<p>x</p><script>${code}</script>`).items.some((i) =>
+        i.text.includes("저장 기능이 없는 앱"),
+      );
+    // AI가 실제로 자주 쓰는 모양(검증 앱 1에서 경고가 잘못 뜬 경우)
+    expect(
+      noSave("const api = window.ourkit || makeMemoryStore(); api.collection('v').add({})"),
+    ).toBe(false);
+    expect(noSave("const ok = window.ourkit ?? fake; await ok.ready()")).toBe(false);
+    expect(noSave("await window.ourkit?.ready()")).toBe(false);
+    expect(noSave("await ourkit?.ready()")).toBe(false);
+    expect(noSave('const s = window["ourkit"]; s.me.get("a")')).toBe(false);
+    expect(noSave("const { collection } = ourkit")).toBe(false);
+    expect(noSave("await ourkit.ready()")).toBe(false);
+    // 화면 글자의 "Ourkit"·이름에 ourkit 이 들어간 변수는 저장으로 치지 않음
+    expect(noSave("document.title = 'Ourkit에 올리면 저장돼요'; let myourkit = 1")).toBe(true);
+    expect(noSave("let count = 0")).toBe(true);
+  });
 });
 
 describe("blockedHosts", () => {
