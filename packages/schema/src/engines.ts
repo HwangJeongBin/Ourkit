@@ -264,13 +264,17 @@ const secretKey = z.string().regex(HTML_SECRET_KEY, "키는 영문·숫자·_·-
  */
 export const HtmlSecrets = z
   .object({
-    /** 정답(여러 개 허용). 비교할 때 공백·대소문자를 무시합니다. */
+    /**
+     * 정답(여러 개 허용). 비교할 때 공백·대소문자를 무시합니다.
+     * AI가 정답 칸을 비워 두는 일이 있어(검증 앱 3) 빈 값은 거절하지 않고 "정답 없음"(늘 틀림)으로 둡니다.
+     * 올리기 전 검사가 이를 알려 줍니다.
+     */
     answers: z
       .record(
         secretKey,
         z
-          .union([text(200), z.array(text(200)).min(1).max(20)])
-          .transform((v) => (Array.isArray(v) ? v : [v])),
+          .union([z.string().trim().max(200), z.array(z.string().trim().max(200)).max(20)])
+          .transform((v) => (Array.isArray(v) ? v : [v]).filter((x) => x.length > 0)),
       )
       .default({}),
     /** 잠긴 내용: openAt 이 지나거나, or 에 적은 정답을 맞히면 열립니다. */

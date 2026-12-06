@@ -62,6 +62,32 @@ describe("비밀 블록 떼어 내기", () => {
   });
 });
 
+describe("비밀 블록: AI가 자주 내는 모양", () => {
+  const block = (json: string) =>
+    extractSecrets(page(`<script type="application/ourkit-secrets">${json}</script>`));
+  it("정답 칸이 비어 있어도 거절하지 않고 '정답 없음'으로 둡니다(검증 앱 3)", () => {
+    const r = block('{"answers":{"q1":[],"q2":"","q3":["  ","제주"]}}');
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.secrets?.answers).toEqual({ q1: [], q2: [], q3: ["제주"] });
+  });
+  it("거절할 때는 쉬운 말과, AI에게 줄 정확한 위치를 따로", () => {
+    const r = block(`{"answers":{"q1":["${"가".repeat(201)}"]}}`);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.message).toBe(
+      '정답을 숨겨 두는 부분(비밀 블록)에 문제가 있어요. "q1" 정답: 너무 길거나 많아요',
+    );
+    expect(r.message).not.toMatch(/[A-Za-z]{4,}/); // 영어 오류 문장이 보이지 않음
+    expect(r.detail).toContain("answers.q1.0");
+    const keys = block('{"hint":"x"}');
+    expect(!keys.ok && keys.message).toContain("규칙에 없는 항목(hint)");
+    const bad = block('{"answers":{"a b":"x"}}');
+    expect(!bad.ok && bad.message).toContain(
+      '"a b" 정답: 이름에 띄어쓰기·한글 같은 쓸 수 없는 글자가 있어요',
+    );
+  });
+});
+
 describe("올리기 전 검사 도우미", () => {
   it("localStorage 사용 여부와 UTF-8 크기", () => {
     expect(usesLocalStorage("localStorage.setItem('a','b')")).toBe(true);

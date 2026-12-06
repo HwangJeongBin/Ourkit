@@ -54,7 +54,10 @@ test("HTML 앱: 붙여 넣기 → 검사 → 미리보기 → 올리기 → 실�
     "target",
     "_blank",
   );
-  await expect(owner.getByRole("button", { name: "공간에 올리기" })).toBeDisabled();
+  // 코드 없이 올리기를 누르면 무엇을 먼저 할지 알려 주고 붙여 넣는 칸으로
+  await owner.getByRole("button", { name: "공간에 올리기" }).click();
+  await expect(owner.getByText("AI가 준 코드를 먼저 붙여 넣어 주세요")).toBeVisible();
+  await expect(owner.getByLabel("코드 붙여 넣기")).toBeFocused();
   await owner.getByLabel("코드 붙여 넣기").fill(APP_HTML);
   const checks = owner.getByRole("list", { name: "올리기 전 검사" });
   await expect(checks).toContainText("올릴 수 있어요");

@@ -12,6 +12,7 @@ import {
   guessTitle,
 } from "../engines/html/make";
 import { PreviewSheet } from "../engines/html/preview";
+import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
 import { copyText } from "../lib/share";
 import { navigate } from "../router";
@@ -70,7 +71,25 @@ export function HtmlMakeScreen(props: { spaceId: string; myName: string }) {
   };
 
   const upload = async () => {
-    if (!canUpload) return;
+    if (busy) return;
+    // 버튼을 꺼 두기만 하면 왜 안 되는지 모름: 무엇을 하면 되는지 있는 곳으로 데려갑니다.
+    if (!check) {
+      toast("AI가 준 코드를 먼저 붙여 넣어 주세요");
+      document.getElementById("ai-code")?.focus();
+      return;
+    }
+    if (!check.ok) {
+      toast("아직 올릴 수 없어요. 안내대로 코드를 고쳐 주세요");
+      document
+        .querySelector('[aria-label="이렇게 고쳐요"]')
+        ?.scrollIntoView({ behavior: "smooth", block: "center" });
+      return;
+    }
+    if (!canUpload) {
+      toast("앱 이름을 적어 주세요");
+      document.getElementById("ai-title")?.focus();
+      return;
+    }
     setBusy(true);
     setErr(null);
     try {
@@ -167,7 +186,12 @@ export function HtmlMakeScreen(props: { spaceId: string; myName: string }) {
 
       {!preview && (
         <BottomBar>
-          <Button size="lg" onClick={upload} disabled={!canUpload}>
+          <Button
+            size="lg"
+            onClick={upload}
+            disabled={busy}
+            className={cn(!canUpload && "opacity-60")}
+          >
             공간에 올리기
           </Button>
         </BottomBar>

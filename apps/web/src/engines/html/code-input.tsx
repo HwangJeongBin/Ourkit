@@ -1,4 +1,5 @@
 import {
+  ArrowSquareOut,
   CheckCircle,
   Copy,
   FileArrowUp,
@@ -13,7 +14,7 @@ import { copyText } from "../../lib/share";
 import { Button } from "../../ui/button";
 import { Textarea } from "../../ui/input";
 import { useToast } from "../../ui/toast";
-import { type CheckLevel, type HtmlCheck, buildCheckFixPrompt } from "./make";
+import { AI_LINKS, type CheckLevel, type HtmlCheck, buildCheckFixPrompt } from "./make";
 
 /**
  * 코드 넣는 두 가지 방법: ① AI 답의 코드를 붙여 넣기(대부분) ② AI 가 파일로 줬을 때 .html 파일에서 불러오기.
@@ -118,17 +119,7 @@ const ICON: Record<CheckLevel, { Icon: typeof Info; className: string }> = {
  * 바로 복사하게 해 줍니다. 저장·서버를 몰라도 "복사 → AI에 붙여 넣기 → 새 코드 넣기"만 하면 되게.
  */
 export function CheckList(props: { check: HtmlCheck; source: string }) {
-  const toast = useToast();
-  const fixPrompt = buildCheckFixPrompt(props.check, props.source);
-  const copy = async () => {
-    if (!fixPrompt) return;
-    const ok = await copyText(fixPrompt);
-    toast(
-      ok
-        ? "복사했어요. AI 대화창에 붙여 넣고, 받은 새 코드를 위 칸에 다시 넣어 주세요"
-        : "복사하지 못했어요",
-    );
-  };
+  const fix = buildCheckFixPrompt(props.check, props.source);
   return (
     <div className="space-y-3">
       <ul className="space-y-1.5" aria-label="올리기 전 검사">
@@ -142,18 +133,101 @@ export function CheckList(props: { check: HtmlCheck; source: string }) {
           );
         })}
       </ul>
-      {props.check.ok && fixPrompt && (
-        <div className="space-y-2 rounded-md bg-bg px-3 py-3">
-          <p className="text-sm">
-            AI에게 고쳐 달라고 할 수 있어요. 아래 글을 복사해 AI 대화창에 붙여 넣으면 고친 코드를
-            줘요.
+      {fix && <FixGuide key={fix.text} fix={fix} blocked={!props.check.ok} />}
+    </div>
+  );
+}
+
+const FIX_STEPS = {
+  ask: {
+    button: "AI에게 보낼 말 복사",
+    steps: [
+      "아래 버튼을 눌러 AI에게 보낼 말을 복사해요.",
+      "코드를 받았던 그 AI 대화창에 이어서 붙여 넣고 보내요.",
+      "AI가 새로 준 코드 상자 오른쪽 위 '복사'를 누르고, 위 칸의 코드를 지운 뒤 붙여 넣어요.",
+    ],
+  },
+  fix: {
+    button: "고쳐 달라는 글 복사",
+    steps: [
+      "아래 버튼을 눌러 고쳐 달라는 글을 복사해요. 지금 코드도 함께 들어가요.",
+      "ChatGPT나 Claude 대화창에 붙여 넣고 보내요. 새 대화여도 괜찮아요.",
+      "AI가 새로 준 코드 상자 오른쪽 위 '복사'를 누르고, 위 칸의 코드를 지운 뒤 붙여 넣어요.",
+    ],
+  },
+} as const;
+
+/**
+ * 검사에서 문제가 나왔을 때 "그래서 뭘 하면 되는지"를 순서대로 알려 줍니다(2-8 휴대폰 검증: 오류만 보이고
+ * 할 일이 안 보였음). 복사됐는지 버튼 모양으로도 남기고, 복사가 막힌 브라우저에서는 글을 직접 보여 줍니다.
+ */
+function FixGuide(props: { fix: { kind: "ask" | "fix"; text: string }; blocked: boolean }) {
+  const toast = useToast();
+  const [copied, setCopied] = useState<boolean | null>(null);
+  const guide = FIX_STEPS[props.fix.kind];
+  const copy = async () => {
+    const ok = await copyText(props.fix.text);
+    setCopied(ok);
+    toast(ok ? "복사했어요. 이제 AI 대화창에 붙여 넣어 주세요" : "복사하지 못했어요");
+  };
+  return (
+    <section
+      aria-label="이렇게 고쳐요"
+      className={cn("space-y-3 rounded-md px-3 py-3", props.blocked ? "bg-red-50" : "bg-bg")}
+    >
+      <p className="text-sm font-semibold">
+        {props.blocked
+          ? "이대로는 올릴 수 없어요. 이렇게 고쳐요"
+          : "AI에게 고쳐 달라고 할 수 있어요"}
+      </p>
+      <ol className="list-decimal space-y-1 pl-5 text-sm">
+        {guide.steps.map((s) => (
+          <li key={s}>{s}</li>
+        ))}
+      </ol>
+      <Button
+        type="button"
+        variant={copied ? "secondary" : props.blocked ? "default" : "secondary"}
+        className="w-full"
+        onClick={copy}
+      >
+        {copied ? (
+          <>
+            <CheckCircle size={18} weight="fill" className="text-emerald-600" /> 복사했어요 · 다시
+            복사
+          </>
+        ) : (
+          <>
+            <Copy size={18} /> {guide.button}
+          </>
+        )}
+      </Button>
+      {copied === false && (
+        <div className="space-y-1">
+          <p className="text-xs text-muted">
+            이 브라우저에서는 버튼으로 복사가 안 돼요. 아래 글을 꾹 눌러 전체 선택한 뒤 복사해
+            주세요.
           </p>
-          <Button type="button" variant="secondary" className="w-full" onClick={copy}>
-            <Copy size={18} /> 고쳐 달라는 글 복사
-          </Button>
-          <p className="text-xs text-muted">이대로 올려도 앱은 열려요.</p>
+          <Textarea
+            readOnly
+            value={props.fix.text}
+            rows={4}
+            aria-label="AI에게 보낼 글"
+            className="font-mono text-xs"
+            onFocus={(e) => e.currentTarget.select()}
+          />
         </div>
       )}
-    </div>
+      <div className="grid grid-cols-2 gap-2">
+        {AI_LINKS.map((l) => (
+          <Button key={l.name} variant="secondary" size="sm" asChild>
+            <a href={l.url} target="_blank" rel="noopener noreferrer">
+              {l.name} 열기 <ArrowSquareOut size={14} />
+            </a>
+          </Button>
+        ))}
+      </div>
+      {!props.blocked && <p className="text-xs text-muted">이대로 올려도 앱은 열려요.</p>}
+    </section>
   );
 }

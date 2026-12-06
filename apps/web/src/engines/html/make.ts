@@ -85,7 +85,17 @@ export interface CheckItem {
   text: string;
   /** AI에게 고쳐 달라고 할 때 보낼 고칠 점(있으면 "고쳐 달라는 글 복사"에 들어감) */
   fix?: string;
+  /** 코드가 없거나 잘려서 고칠 수 없을 때, 같은 AI 대화창에 이어서 보낼 짧은 말 */
+  ask?: string;
 }
+
+/** AI가 코드 대신 설명만 줬거나, 일부만 복사해 왔을 때 */
+const ASK_WHOLE_CODE =
+  "방금 말한 앱을 HTML 파일 하나로 된 전체 코드로 다시 줘. CSS와 JavaScript도 모두 그 파일 안에 넣고, 처음(<!doctype html>)부터 끝(</html>)까지 코드 블록 하나에 담아 줘.";
+/** 코드가 중간에 끊겼을 때(AI 답 길이 제한, 휴대폰에서 일부만 선택) */
+const ASK_CUT_CODE =
+  "코드가 중간에 끊겼어. 이어서 쓰지 말고, 처음(<!doctype html>)부터 끝(</html>)까지 전체 코드를 코드 블록 하나에 다시 줘. 설명은 빼고 코드만.";
+const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
 export interface HtmlCheck {
   /** 올릴 수 있는지(error 가 하나도 없음) */
   ok: boolean;
@@ -130,22 +140,40 @@ export function blockedHosts(html: string): string[] {
 /** 올리기 전 검사. 서버도 같은 규칙(extractSecrets·크기)으로 다시 검사합니다. */
 export function checkHtml(source: string): HtmlCheck {
   const items: CheckItem[] = [];
-  const fail = (text: string): HtmlCheck => ({
+  const fail = (text: string, more: { fix?: string; ask?: string } = {}): HtmlCheck => ({
     ok: false,
-    items: [...items, { level: "error", text }],
+    items: [...items, { level: "error", text, ...more }],
     html: null,
     secrets: null,
   });
   if (!source.trim()) return fail("코드를 붙여 넣거나 파일을 올려 주세요.");
   const size = utf8Bytes(source);
   if (size > HTML_MAX_BYTES) {
-    return fail(`파일이 너무 커요(${formatSize(size)}). 1MB 이하만 올릴 수 있어요.`);
+    return fail(`파일이 너무 커요(${formatSize(size)}). 1MB 이하만 올릴 수 있어요.`, {
+      fix: "코드 전체를 1MB 이하로 줄여 줘. 코드 안에 넣은 큰 그림(data:)은 빼고, 같은 내용이 반복되는 부분은 반복문으로 바꿔.",
+    });
   }
   if (!/<[a-z!][^>]*>/i.test(source)) {
-    return fail("HTML 코드가 아닌 것 같아요. AI가 준 코드 블록 안의 내용을 전부 붙여 넣어 주세요.");
+    return fail(
+      "앱 코드가 아닌 것 같아요. AI의 설명 글을 복사했거나, 코드의 일부만 복사했을 수 있어요.",
+      { ask: ASK_WHOLE_CODE },
+    );
   }
   const parsed = extractSecrets(source);
-  if (!parsed.ok) return fail(parsed.message);
+  if (!parsed.ok) {
+    return fail(parsed.message, { fix: `${parsed.detail} 규칙 5의 모양에 맞게 고쳐 줘.` });
+  }
+  // 여는 태그만 있고 닫는 태그가 모자라면 끊긴 코드(대부분 화면이 하얗게 나옴)
+  if (
+    count(parsed.html, /<script\b/gi) > count(parsed.html, /<\/script\s*>/gi) ||
+    (/<html\b/i.test(parsed.html) && !/<\/html\s*>/i.test(parsed.html))
+  ) {
+    items.push({
+      level: "warn",
+      text: "코드가 중간에 끊긴 것 같아요. 이대로 올리면 앱이 하얗게 나오거나 버튼이 동작하지 않을 수 있어요.",
+      ask: ASK_CUT_CODE,
+    });
+  }
   items.push({ level: "ok", text: `크기 ${formatSize(size)} · 올릴 수 있어요` });
 
   const s = parsed.secrets;
@@ -159,6 +187,15 @@ export function checkHtml(source: string): HtmlCheck {
     items.push({
       level: "info",
       text: `${parts.join("와 ")}를 따로 보관했어요. 앱 화면에는 보이지 않아요.`,
+    });
+  }
+  const noAnswer = s ? Object.keys(s.answers).filter((k) => s.answers[k]?.length === 0) : [];
+  if (noAnswer.length) {
+    const keys = noAnswer.map((k) => `"${k}"`).join(", ");
+    items.push({
+      level: "warn",
+      text: `정답이 비어 있는 문제가 있어요(${keys}). 이 문제는 누가 답해도 틀렸다고 나와요.`,
+      fix: `비밀 블록(application/ourkit-secrets)의 answers 에서 ${noAnswer.join(", ")} 정답이 비어 있어. 정답을 채워 줘. 정답이 따로 없는 문제(자유롭게 쓰는 답 등)라면 비밀 블록에서 빼고 ourkit.secret.check 대신 ourkit.collection 에 답을 저장하게 해 줘.`,
     });
   }
   if (usesLocalStorage(parsed.html)) {
@@ -198,12 +235,21 @@ export function checkHtml(source: string): HtmlCheck {
  * 올리기 전 검사에서 나온 고칠 점을 AI 에게 보낼 글. 프롬프트 없이 만든 코드일 수도 있어서
  * 규칙 전체와 지금 코드를 함께 넣습니다(같은 대화가 아니어도, 다른 AI여도 됨).
  */
-export function buildCheckFixPrompt(check: HtmlCheck, html: string): string | null {
+export function buildCheckFixPrompt(
+  check: HtmlCheck,
+  html: string,
+): { kind: "ask" | "fix"; text: string } | null {
+  // 코드가 없거나 잘렸으면 고칠 수 없으니, 같은 대화창에서 전체 코드를 다시 받는 게 먼저
+  const ask = check.items.find((i) => i.ask)?.ask;
+  if (ask) return { kind: "ask", text: ask };
   const fixes = check.items.flatMap((i) => (i.fix ? [i.fix] : []));
   if (!fixes.length) return null;
   const list = fixes.map((f) => `- ${f}`).join("\n");
   const what = `아래 [지금 코드]의 앱을 고쳐 줘. 앱의 모양과 기능은 그대로 두고 아래만 바꿔.\n${list}`;
-  return `${promptFor(what)}\n\n[지금 코드]\n\`\`\`html\n${html}\n\`\`\``;
+  return {
+    kind: "fix",
+    text: `${promptFor(what)}\n\n[지금 코드]\n\`\`\`html\n${html}\n\`\`\``,
+  };
 }
 
 /** 오류 고치기 문장에 넣는 오류 수 */

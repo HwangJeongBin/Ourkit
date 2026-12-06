@@ -87,6 +87,29 @@ describe.each(["cookie", "bearer"] as AuthMode[])("HTML 앱 비밀 (%s)", (mode)
     expect((await check(friend, app, "q1", "x".repeat(501))).status).toBe(400);
   });
 
+  it("정답이 비어 있는 문제(AI가 자주 내는 모양)도 올릴 수 있고, 어떤 답도 틀림", async () => {
+    const { t, owner, friend, spaceId, check } = await setup();
+    const html = `<p>퀴즈</p><script type="application/ourkit-secrets">${JSON.stringify({ answers: { q1: [], q2: "", q3: ["  ", "제주"] } })}</script>`;
+    const r = await call(t, owner, "POST", `/v1/spaces/${spaceId}/apps`, {
+      engine: "html",
+      title: "빈 정답",
+      html,
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const id = r.body.id as string;
+    for (const [key, answer, correct] of [
+      ["q1", "", false],
+      ["q1", "아무거나", false],
+      ["q2", "", false],
+      ["q3", "", false],
+      ["q3", "제주", true],
+    ] as const) {
+      const c = await check(friend, id, key, answer);
+      expect(c.status, `${key} ${answer}`).toBe(200);
+      expect(c.body, `${key} ${answer}`).toEqual({ correct });
+    }
+  });
+
   it("정답 확인은 사람·키마다 분당 10회, 1분 지나면 다시", async () => {
     const { t, owner, friend, app, check } = await setup();
     for (let i = 0; i < 10; i++) {

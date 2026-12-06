@@ -62,7 +62,7 @@ describe("checkHtml", () => {
     expect(checkHtml("").ok).toBe(false);
     const notHtml = checkHtml("그냥 글이에요");
     expect(notHtml.ok).toBe(false);
-    expect(notHtml.items.at(-1)?.text).toContain("HTML 코드가 아닌 것 같아요");
+    expect(notHtml.items.at(-1)?.text).toContain("앱 코드가 아닌 것 같아요");
     const big = checkHtml(`<p>${"a".repeat(HTML_MAX_BYTES)}</p>`);
     expect(big.ok).toBe(false);
     expect(big.items.at(-1)?.text).toContain("1MB 이하");
@@ -81,6 +81,23 @@ describe("checkHtml", () => {
     const c = checkHtml('<p>x</p><script type="application/ourkit-secrets">{깨짐</script>');
     expect(c.ok).toBe(false);
     expect(c.html).toBeNull();
+    // 올릴 수 없어도 AI에게 고쳐 달라는 글은 만들 수 있음(정확한 위치 포함)
+    const src =
+      '<p>x</p><script type="application/ourkit-secrets">{"answers":{"q 1":"a"}}</script>';
+    const p = buildCheckFixPrompt(checkHtml(src), src)?.text;
+    expect(p).toContain("application/ourkit-secrets 블록의 answers.q 1");
+    expect(p).toContain(src);
+  });
+  it("정답이 빈 문제는 올릴 수 있되, 늘 틀린다고 알리고 고칠 점을 줍니다(검증 앱 3)", () => {
+    const c = checkHtml(
+      '<p>x</p><script>ourkit.ready()</script><script type="application/ourkit-secrets">{"answers":{"q1":[],"q2":"제주"}}</script>',
+    );
+    expect(c.ok).toBe(true);
+    const warn = c.items.find((i) => i.level === "warn");
+    expect(warn?.text).toBe(
+      '정답이 비어 있는 문제가 있어요("q1"). 이 문제는 누가 답해도 틀렸다고 나와요.',
+    );
+    expect(warn?.fix).toContain("q1 정답이 비어 있어");
   });
   it("localStorage·외부 전송·허용 안 된 주소·저장 없음을 경고합니다", () => {
     const c = checkHtml(
@@ -120,17 +137,35 @@ describe("buildCheckFixPrompt", () => {
   it("고칠 점이 있으면 규칙·고칠 점·지금 코드를 한 번에 담습니다", () => {
     const html =
       '<script src="https://evil.example/x.js"></script><script>localStorage.x=1</script>';
-    const p = buildCheckFixPrompt(checkHtml(html), html);
+    const p = buildCheckFixPrompt(checkHtml(html), html)?.text;
     expect(p).toContain("window.ourkit"); // 규칙(프롬프트 없이 만든 코드여도 새 대화에서 고칠 수 있게)
     expect(p).toContain("- localStorage 대신 window.ourkit 으로 저장");
     expect(p).toContain("- evil.example 에서 불러오는 부분을 빼거나");
     expect(p).toContain(`[지금 코드]\n\`\`\`html\n${html}\n\`\`\``);
   });
   it("저장 없음도 고칠 점으로 넣고, 고칠 것이 없으면 null", () => {
-    expect(buildCheckFixPrompt(checkHtml("<p>hi</p>"), "<p>hi</p>")).toContain(
+    expect(buildCheckFixPrompt(checkHtml("<p>hi</p>"), "<p>hi</p>")?.text).toContain(
       "앱을 나갔다 다시 들어와도 내용이 남도록",
     );
     expect(buildCheckFixPrompt(checkHtml(APP), APP)).toBeNull();
+  });
+  it("코드가 아니거나 끊겼으면, 고칠 글 대신 같은 대화창에 보낼 말(전체 코드 다시 받기)", () => {
+    const text = "네! 아래처럼 만들면 돼요. 먼저 index.html 파일을 만들고…";
+    const notCode = checkHtml(text);
+    expect(notCode.ok).toBe(false);
+    expect(notCode.items.at(-1)?.text).toContain("앱 코드가 아닌 것 같아요");
+    expect(buildCheckFixPrompt(notCode, text)).toEqual({
+      kind: "ask",
+      text: expect.stringContaining("HTML 파일 하나로 된 전체 코드"),
+    });
+    // 휴대폰에서 일부만 복사: 여는 script 만 있고 닫는 태그가 없음
+    const cut = "<!doctype html><html><body><button>투표</button><script>ourkit.ready();\nfunc";
+    const c = checkHtml(cut);
+    expect(c.ok).toBe(true);
+    expect(c.items.some((i) => i.text.startsWith("코드가 중간에 끊긴 것 같아요"))).toBe(true);
+    expect(buildCheckFixPrompt(c, cut)?.kind).toBe("ask");
+    // 온전한 코드에는 끊김 경고 없음
+    expect(checkHtml(APP).items.some((i) => i.text.includes("끊긴"))).toBe(false);
   });
 });
 

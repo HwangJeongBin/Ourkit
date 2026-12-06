@@ -14,7 +14,35 @@ const SECRETS_BLOCK =
 
 export type SecretsParse =
   | { ok: true; html: string; secrets: HtmlSecrets | null }
-  | { ok: false; message: string };
+  /** message 는 사람에게 보일 쉬운 말, detail 은 AI 에게 고쳐 달라고 할 때 넣을 정확한 위치·이유 */
+  | { ok: false; message: string; detail: string };
+
+const SECRETS_PROBLEM = "정답을 숨겨 두는 부분(비밀 블록)에 문제가 있어요.";
+
+/** zod 오류를 쉬운 말로(영어 오류 문장이 그대로 보이지 않게) */
+function secretsProblem(i: z.ZodIssue | undefined): string {
+  if (!i) return SECRETS_PROBLEM;
+  const [part, key, field] = i.path;
+  const where =
+    part === "answers" && key !== undefined
+      ? `"${key}" 정답`
+      : part === "locked" && key !== undefined
+        ? `"${key}" 잠긴 내용${field === "openAt" ? "의 열리는 날짜" : ""}`
+        : "";
+  const what =
+    i.code === "too_big"
+      ? "너무 길거나 많아요"
+      : i.code === "unrecognized_keys"
+        ? `규칙에 없는 항목(${i.keys.join(", ")})이 들어 있어요`
+        : i.code === "invalid_string" && i.path.length === 2
+          ? "이름에 띄어쓰기·한글 같은 쓸 수 없는 글자가 있어요"
+          : i.code === "too_small"
+            ? "비어 있어요"
+            : /[가-힣]/.test(i.message)
+              ? i.message
+              : "모양이 규칙과 달라요";
+  return `${SECRETS_PROBLEM} ${where ? `${where}: ` : ""}${what}`;
+}
 
 /**
  * 비밀 블록을 떼어 냅니다. 화면 검사(올리기 전)와 서버 저장이 같은 규칙을 씁니다.
@@ -22,11 +50,21 @@ export type SecretsParse =
  */
 export function extractSecrets(source: string): SecretsParse {
   const blocks = [...source.matchAll(SECRETS_BLOCK)];
-  if (blocks.length > 1) return { ok: false, message: "비밀 블록은 하나만 넣을 수 있어요." };
+  if (blocks.length > 1) {
+    return {
+      ok: false,
+      message: `${SECRETS_PROBLEM} 두 개 이상 들어 있어요.`,
+      detail: "application/ourkit-secrets 블록이 2개 이상이야. 하나로 합쳐 줘.",
+    };
+  }
   const html = source.replace(SECRETS_BLOCK, "");
   // 모양이 어긋난 블록이 그대로 남아 정답이 새어 나가지 않도록 막습니다.
   if (/application\/ourkit-secrets/i.test(html)) {
-    return { ok: false, message: "비밀 블록 모양을 알아볼 수 없어요. 블록을 다시 확인해 주세요." };
+    return {
+      ok: false,
+      message: `${SECRETS_PROBLEM} 모양을 알아볼 수 없어요.`,
+      detail: "application/ourkit-secrets 블록의 <script> 여는 태그나 닫는 태그가 어긋나 있어.",
+    };
   }
   const raw = blocks[0]?.[1];
   if (raw === undefined) return { ok: true, html, secrets: null };
@@ -34,12 +72,20 @@ export function extractSecrets(source: string): SecretsParse {
   try {
     json = JSON.parse(raw.trim() || "{}");
   } catch {
-    return { ok: false, message: "비밀 블록이 JSON 형식이 아니에요." };
+    return {
+      ok: false,
+      message: `${SECRETS_PROBLEM} 글자 모양(JSON)이 깨져 있어요.`,
+      detail: "application/ourkit-secrets 블록 안이 올바른 JSON 이 아니야(따옴표·쉼표·괄호 확인).",
+    };
   }
   const r = HtmlSecrets.safeParse(json);
   if (!r.success) {
     const i = r.error.issues[0];
-    return { ok: false, message: `비밀 블록: ${i?.path.join(".")} ${i?.message}` };
+    return {
+      ok: false,
+      message: secretsProblem(i),
+      detail: `application/ourkit-secrets 블록의 ${i?.path.join(".") || "전체"}: ${i?.message}`,
+    };
   }
   return { ok: true, html, secrets: r.data };
 }
