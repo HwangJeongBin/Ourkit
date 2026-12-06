@@ -1,22 +1,20 @@
 import { RUN_SANDBOX } from "@ourkit/schema";
-import { WarningCircle } from "@phosphor-icons/react";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api";
 import { errorText } from "../../lib/errors";
 import { Button } from "../../ui/button";
 import { createBridge } from "./bridge";
 import { type RunError, readRunMessage } from "./messages";
+import { MAX_ERRORS, ProblemBanner } from "./problem-banner";
 
 /** 표가 만료돼 새로 받는 일을 화면이 그려지기 전까지 몇 번까지 할지(무한 반복 방지) */
 const MAX_RENEW = 2;
-/** 화면에 모아 두는 오류 수 */
-const MAX_ERRORS = 30;
 
 /**
  * HTML 앱 실행 칸. 실행 표를 받아 격리된 iframe(/run/h/{ticket})으로 엽니다.
  * - 메시지는 우리 iframe 창의 출처 없는 칸에서 온 것만 받습니다(readRunMessage).
  * - 표가 만료되면(앱이 오래 열려 있다 새로고침한 경우 등) 새 표로 다시 엽니다.
- * - 오류는 만든 사람·편집자에게만 개수와 내용을 보여 줍니다(복사·AI 수정 요청은 2-6).
+ * - 오류는 만든 사람·편집자에게만 "문제가 생겼어요"와 AI 고치기 문장 복사로 보여 줍니다.
  * - 연결 다리(window.ourkit) 호출은 bridge.ts 가 이 앱·이 사람으로 고정해 처리합니다.
  */
 export function HtmlRunner(props: { appId: string; title: string; showErrors: boolean }) {
@@ -26,7 +24,6 @@ export function HtmlRunner(props: { appId: string; title: string; showErrors: bo
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [failure, setFailure] = useState<string | null>(null);
   const [errors, setErrors] = useState<RunError[]>([]);
-  const [openErrors, setOpenErrors] = useState(false);
   const bridge = useMemo(
     () =>
       createBridge(
@@ -36,14 +33,19 @@ export function HtmlRunner(props: { appId: string; title: string; showErrors: bo
     [props.appId, props.title],
   );
 
+  // 겹친 요청(빠른 다시 열기·개발 모드의 두 번 실행)은 마지막 것만 반영합니다.
+  const latest = useRef(0);
   const open = useCallback(async () => {
+    const mine = ++latest.current;
     setState("loading");
     setFailure(null);
     try {
       const t = await api.apps.run(props.appId);
+      if (mine !== latest.current) return;
       setErrors([]);
       setSrc(`/run/h/${t.ticket}`);
     } catch (e) {
+      if (mine !== latest.current) return;
       setFailure(errorText(e));
       setState("failed");
     }
@@ -122,30 +124,7 @@ export function HtmlRunner(props: { appId: string; title: string; showErrors: bo
       {state === "loading" && (
         <p className="absolute inset-x-0 top-0 bg-bg py-16 text-center text-muted">불러오는 중…</p>
       )}
-      {props.showErrors && errors.length > 0 && (
-        <div className="pointer-events-none absolute inset-x-0 bottom-0 flex flex-col items-end gap-2 p-3 pb-[max(12px,env(safe-area-inset-bottom))]">
-          {openErrors && (
-            <ul className="pointer-events-auto max-h-60 w-full max-w-md overflow-auto rounded-md bg-ink/90 p-3 text-xs text-white shadow-lg">
-              {errors.map((x, i) => (
-                // biome-ignore lint/suspicious/noArrayIndexKey: 오류는 순서대로 쌓이기만 합니다
-                <li key={i} className="break-words py-1">
-                  {x.where && <span className="opacity-60">[{x.where}] </span>}
-                  {x.message}
-                </li>
-              ))}
-            </ul>
-          )}
-          <button
-            type="button"
-            onClick={() => setOpenErrors((v) => !v)}
-            className="pointer-events-auto inline-flex items-center gap-1 rounded-full bg-red-600 px-3 py-1.5 text-sm font-semibold text-white shadow"
-          >
-            <WarningCircle size={16} weight="fill" />
-            오류 {errors.length}
-            {errors.length >= MAX_ERRORS ? "+" : ""}
-          </button>
-        </div>
-      )}
+      {props.showErrors && <ProblemBanner key={src} errors={errors} />}
     </div>
   );
 }
