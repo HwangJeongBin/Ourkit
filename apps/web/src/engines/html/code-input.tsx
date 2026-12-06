@@ -313,8 +313,7 @@ function FixGuide(props: {
 export function AiLoginNote(props: { compact?: boolean }) {
   const text = (
     <span>
-      <b>ChatGPT는 꼭 로그인하고 써 주세요.</b> 무료 계정이면 충분해요. 로그인하지 않으면 붙여 넣은
-      뒤 화면이 계속 새로고침되며 답을 받지 못할 수 있어요.
+      <b>ChatGPT는 꼭 로그인하고 써 주세요.</b> 무료 계정이면 충분해요.
     </span>
   );
   if (props.compact) return <p className="text-xs text-muted">{text}</p>;
