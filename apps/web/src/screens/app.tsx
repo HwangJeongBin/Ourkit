@@ -68,7 +68,11 @@ export function AppScreen(props: { appId: string; standalone: boolean }) {
     return (
       <div className="flex h-[100dvh] flex-col">
         {!props.standalone && <div className="px-4">{topBar}</div>}
-        <HtmlRunner appId={app.id} title={app.title} showErrors={canManage} />
+        <HtmlRunner
+          as={{ kind: "member", appId: app.id }}
+          title={app.title}
+          showErrors={canManage}
+        />
       </div>
     );
   }

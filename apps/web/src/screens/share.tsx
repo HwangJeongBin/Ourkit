@@ -6,6 +6,7 @@ import {
   type LinkVisibility,
   type NicknameMode,
   type UpdateLinkInput,
+  htmlLinkShareable,
   linkWriteNeedsNickname,
 } from "@ourkit/schema";
 import { ArrowsClockwise, Copy, ShareNetwork } from "@phosphor-icons/react";
@@ -110,17 +111,18 @@ export function ShareScreen(props: { appId: string }) {
     if (note) toast(note);
   };
   const nativeShare = canNativeShare();
-  // HTML 앱은 링크 참여 화면이 준비될 때까지 켜지 못하게 막습니다(이미 켜져 있으면 끄기만 가능).
-  // 직접 만든 앱은 별도 주소(격리 도메인)가 준비될 때까지 서버도 막습니다(403).
+  // 직접 만든 HTML 앱은 별도 주소(격리 도메인)가 준비될 때까지, 멤버끼리만 쓰는 템플릿(마니또)은 늘
+  // 링크를 켜지 못합니다(서버도 403). 이미 켜져 있으면 끄기만 가능.
   const html = app.engine === "html";
   const userHtml = html && app.config.source === "user";
-  const disabled = !canEdit || busy || (html && !link.enabled);
+  const lockedHtml = html && !htmlLinkShareable(app.config.source);
+  const disabled = !canEdit || busy || (lockedHtml && !link.enabled);
   const level = link.level ?? "view";
   const manifest = ENGINES[app.engine];
   // 링크 참여자가 공개 범위와 상관없이 모두 보는 엔진(체크리스트)은 공개 범위를 고를 필요가 없음
-  const visibilityMatters = Object.values(manifest.collections).some(
-    (c) => c.link(level).read === "visibility",
-  );
+  // HTML 앱은 모든 컬렉션이 공개 범위를 따릅니다(HTML_COLLECTION).
+  const visibilityMatters =
+    html || Object.values(manifest.collections).some((c) => c.link(level).read === "visibility");
   const nicknameForced = linkWriteNeedsNickname(app.engine, { nicknameMode: "off", level });
 
   return (
@@ -137,12 +139,18 @@ export function ShareScreen(props: { appId: string }) {
         </p>
       )}
 
-      {html && (
+      {lockedHtml && (
         <p className="mb-3 rounded-md bg-surface px-3 py-2.5 text-sm text-muted">
           {userHtml
             ? "직접 만든 앱은 아직 링크로 공개할 수 없어요. 별도 주소를 준비하고 있어요."
-            : "이 템플릿의 링크 공유는 곧 열려요."}{" "}
+            : "이 템플릿은 공간 멤버끼리 짝을 뽑아서 링크로 공유하지 않아요."}{" "}
           공간 멤버와는 지금처럼 함께 쓸 수 있어요.
+        </p>
+      )}
+      {html && !lockedHtml && (
+        <p className="mb-3 rounded-md bg-surface px-3 py-2.5 text-sm text-muted">
+          링크로 들어온 사람은 앱 설정(⚙️)을 바꿀 수 없어요. 남긴 것이 누구에게 보일지는 아래
+          공개 범위를 따라요.
         </p>
       )}
       <Card>

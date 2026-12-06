@@ -2,12 +2,19 @@ import { type LinkAppInfo, NICKNAME_MAX } from "@ourkit/schema";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { ENGINE_UI, themeOf } from "../engines";
+import { HtmlRunner } from "../engines/html/runner";
 import { errorText, isNotFound } from "../lib/errors";
 import { useAppTheme } from "../lib/theme";
 import { Link } from "../router";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { ErrorNote, Loading, Page } from "../ui/page";
+
+/** 기본 템플릿 HTML 앱에서 링크 참여자가 남긴 것이 누구에게 보이는지 */
+const HTML_PRIVACY = {
+  group: "내가 남긴 것은 이 앱을 만든 그룹과 나만 볼 수 있어요.",
+  public: "내가 남긴 것은 이 링크로 들어온 모두가 볼 수 있어요.",
+} as const;
 
 /** 공유 링크로 들어온 비회원 화면. 로그인 없이 닉네임만(설정에 따라) 받고 참여합니다. */
 export function LinkScreen(props: { token: string; standalone: boolean }) {
@@ -44,6 +51,27 @@ export function LinkScreen(props: { token: string; standalone: boolean }) {
         </p>
         {!props.standalone && <MakeYourOwn />}
       </Page>
+    );
+  }
+
+  // 기본 템플릿 HTML 앱: 참여한 뒤에는 화면 전체를 실행 칸에 줍니다(멤버 화면과 같은 격리 iframe).
+  if (info.engine === "html" && info.me) {
+    return (
+      <div className="flex h-[100dvh] flex-col">
+        <div className="flex items-center justify-between gap-3 px-4 py-2 text-xs text-muted">
+          <span className="truncate">{info.me.name}(으)로 참여 중</span>
+          {!props.standalone && (
+            <Link to="/" className="shrink-0 font-semibold underline-offset-4 hover:underline">
+              Ourkit으로 나도 만들기 →
+            </Link>
+          )}
+        </div>
+        <HtmlRunner
+          as={{ kind: "link", token: props.token }}
+          title={info.title}
+          showErrors={false}
+        />
+      </div>
     );
   }
 
@@ -88,7 +116,7 @@ function JoinForm(props: {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const mode = info.nicknameMode;
-  const privacy = ENGINE_UI[info.engine]?.privacy ?? null;
+  const privacy = info.engine === "html" ? HTML_PRIVACY : (ENGINE_UI[info.engine]?.privacy ?? null);
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();

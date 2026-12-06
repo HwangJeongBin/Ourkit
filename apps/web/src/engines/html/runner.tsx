@@ -36,6 +36,24 @@ export function manageSecrets(appId: string): NonNullable<BridgeApi["manage"]> {
 /** 표가 만료돼 새로 받는 일을 화면이 그려지기 전까지 몇 번까지 할지(무한 반복 방지) */
 const MAX_RENEW = 2;
 
+/** 누구로 여는지: 공간 멤버(appId) 또는 링크 참여자(링크 token, 기본 템플릿 앱만) */
+export type RunAs = { kind: "member"; appId: string } | { kind: "link"; token: string };
+
+function connect(kind: RunAs["kind"], id: string, showErrors: boolean) {
+  if (kind === "link") {
+    const c = api.link(id);
+    return { issue: c.run, bridge: { data: c.data, html: c.htmlData } satisfies BridgeApi };
+  }
+  return {
+    issue: () => api.apps.run(id),
+    bridge: {
+      data: api.apps.data(id),
+      html: api.apps.htmlData(id),
+      ...(showErrors && { manage: manageSecrets(id) }),
+    } satisfies BridgeApi,
+  };
+}
+
 /**
  * HTML 앱 실행 칸. 실행 표를 받아 격리된 iframe(/run/h/{ticket})으로 엽니다.
  * - 메시지는 우리 iframe 창의 출처 없는 칸에서 온 것만 받습니다(readRunMessage).
@@ -43,24 +61,19 @@ const MAX_RENEW = 2;
  * - 오류는 만든 사람·편집자에게만 "문제가 생겼어요"와 AI 고치기 문장 복사로 보여 줍니다.
  * - 연결 다리(window.ourkit) 호출은 bridge.ts 가 이 앱·이 사람으로 고정해 처리합니다.
  */
-export function HtmlRunner(props: { appId: string; title: string; showErrors: boolean }) {
+export function HtmlRunner(props: { as: RunAs; title: string; showErrors: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const renewals = useRef(0);
   const [src, setSrc] = useState<string | null>(null);
   const [state, setState] = useState<"loading" | "ready" | "failed">("loading");
   const [failure, setFailure] = useState<string | null>(null);
   const [errors, setErrors] = useState<RunError[]>([]);
+  const kind = props.as.kind;
+  const id = props.as.kind === "member" ? props.as.appId : props.as.token;
+  const conn = useMemo(() => connect(kind, id, props.showErrors), [kind, id, props.showErrors]);
   const bridge = useMemo(
-    () =>
-      createBridge(
-        {
-          data: api.apps.data(props.appId),
-          html: api.apps.htmlData(props.appId),
-          ...(props.showErrors && { manage: manageSecrets(props.appId) }),
-        },
-        { title: props.title },
-      ),
-    [props.appId, props.title, props.showErrors],
+    () => createBridge(conn.bridge, { title: props.title }),
+    [conn, props.title],
   );
 
   // 겹친 요청(빠른 다시 열기·개발 모드의 두 번 실행)은 마지막 것만 반영합니다.
@@ -70,7 +83,7 @@ export function HtmlRunner(props: { appId: string; title: string; showErrors: bo
     setState("loading");
     setFailure(null);
     try {
-      const t = await api.apps.run(props.appId);
+      const t = await conn.issue();
       if (mine !== latest.current) return;
       setErrors([]);
       setSrc(`/run/h/${t.ticket}`);
@@ -79,7 +92,7 @@ export function HtmlRunner(props: { appId: string; title: string; showErrors: bo
       setFailure(errorText(e));
       setState("failed");
     }
-  }, [props.appId]);
+  }, [conn]);
 
   useEffect(() => {
     renewals.current = 0;
@@ -98,7 +111,11 @@ export function HtmlRunner(props: { appId: string; title: string; showErrors: bo
           renewals.current++;
           void open();
         } else {
-          setFailure("앱을 열 수 없어요. 앱이 지워졌거나 공간에서 나갔을 수 있어요.");
+          setFailure(
+            kind === "link"
+              ? "앱을 열 수 없어요. 링크가 꺼졌거나 새 링크로 바뀌었을 수 있어요."
+              : "앱을 열 수 없어요. 앱이 지워졌거나 공간에서 나갔을 수 있어요.",
+          );
           setState("failed");
         }
       } else if (m.type === "failed") {
@@ -117,7 +134,7 @@ export function HtmlRunner(props: { appId: string; title: string; showErrors: bo
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [open, bridge]);
+  }, [open, bridge, kind]);
 
   if (state === "failed") {
     return (
