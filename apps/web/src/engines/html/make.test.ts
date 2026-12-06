@@ -22,6 +22,8 @@ describe("buildPrompt", () => {
     for (const u of RUN_CDN) expect(p).toContain(u.replace("https://", ""));
     expect(p).toContain("application/ourkit-secrets");
     expect(p).toContain("ourkit.members()");
+    // 반응속도처럼 작을수록 좋은 점수(검증 앱 2): 빠지면 가장 느린 사람이 1등
+    expect(p).toContain("{ lowerIsBetter: true }");
   });
   it("설명이 없으면 이어서 설명한다고 적고, 긴 설명은 자릅니다", () => {
     expect(buildPrompt(" ")).toContain("내가 이어서 설명할게");

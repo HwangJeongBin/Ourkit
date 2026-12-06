@@ -174,6 +174,7 @@ await ourkit.draw.pick("lunch", ["짜장", "짬뽕"], 1);   // 모두 같은 결
        list 결과: [{ id, data, author: { name, isMe } }]     : 함께 쓰는 기록
    - ourkit.collection(이름).watch(목록 => 화면 다시 그리기)  : 새 기록 자동 반영
    - ourkit.scores(이름).submit(점수) / .top(10)             : 순위
+       top 결과: [{ rank, name, score, isMe }]. 시간처럼 작을수록 좋은 점수는 submit(점수, { lowerIsBetter: true })
    - ourkit.secret.check(키, 답) → { correct }               : 정답 확인
    - ourkit.locked.open(키) → { open, content }              : 날짜·정답으로 잠긴 내용
    - ourkit.draw.manitto(키) → { giveTo } / ourkit.draw.pick(키, 후보들, 개수)
