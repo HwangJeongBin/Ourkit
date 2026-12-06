@@ -21,7 +21,7 @@ export function TemplatesScreen(props: { spaceId: string }) {
     <Page>
       <TopBar back={`/s/${props.spaceId}`} title="템플릿 고르기" />
       <p className="text-[15px] text-muted">
-        마음에 드는 템플릿을 골라 문구와 디자인만 바꾸면 돼요.
+        마음에 드는 템플릿을 골라 우리에게 맞게 조금만 바꾸면 돼요.
       </p>
       <Link to={`/s/${props.spaceId}/ai`} className="mt-4 block">
         <Card className="flex items-center gap-3 border-accent/40 bg-accent/5 hover:bg-accent/10">

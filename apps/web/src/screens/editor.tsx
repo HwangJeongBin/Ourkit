@@ -1,4 +1,4 @@
-import type { AppDetail, EngineId } from "@ourkit/schema";
+import type { AppDetail, EngineId, Template } from "@ourkit/schema";
 import { Eye, PencilSimple } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
@@ -14,7 +14,8 @@ import { BottomBar, ErrorNote, Loading, Page, TopBar } from "../ui/page";
 import { useToast } from "../ui/toast";
 
 type Target =
-  | { mode: "create"; spaceId: string; templateId: string }
+  /** template: 이미 불러온 템플릿(있으면 다시 받지 않음) */
+  | { mode: "create"; spaceId: string; templateId: string; template?: Template }
   /** app: 이미 불러온 앱(있으면 다시 받지 않음) */
   | { mode: "edit"; appId: string; app?: AppDetail };
 
@@ -46,7 +47,7 @@ export function EditorScreen(props: { target: Target }) {
       let version: number | null = null;
       let back: string;
       if (t.mode === "create") {
-        const tpl = await api.templates.get(t.templateId);
+        const tpl = t.template ?? (await api.templates.get(t.templateId));
         engine = tpl.engine;
         src = {
           title: tpl.title,

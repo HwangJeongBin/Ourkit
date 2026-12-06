@@ -3,13 +3,13 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { matchRoute, navigate, usePath } from "./router";
 import { AppScreen } from "./screens/app";
-import { EditorScreen } from "./screens/editor";
 import { HomeScreen } from "./screens/home";
 import { EditAppScreen } from "./screens/html-edit";
 import { HtmlMakeScreen } from "./screens/html-make";
 import { InviteScreen } from "./screens/invite";
 import { LinkScreen } from "./screens/link";
 import { LoginScreen } from "./screens/login";
+import { NewAppScreen } from "./screens/new-app";
 import { ShareScreen } from "./screens/share";
 import { SpaceScreen } from "./screens/space";
 import { TemplatesScreen } from "./screens/templates";
@@ -75,9 +75,11 @@ function Routes() {
       return <TemplatesScreen spaceId={route.spaceId} />;
     case "newApp":
       return (
-        <EditorScreen
+        <NewAppScreen
           key={path}
-          target={{ mode: "create", spaceId: route.spaceId, templateId: route.templateId }}
+          spaceId={route.spaceId}
+          templateId={route.templateId}
+          myName={me.displayName}
         />
       );
     case "makeApp":
