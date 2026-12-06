@@ -110,7 +110,9 @@ export function ShareScreen(props: { appId: string }) {
     if (note) toast(note);
   };
   const nativeShare = canNativeShare();
-  const disabled = !canEdit || busy;
+  // 직접 만든 HTML 앱은 별도 주소(격리 도메인)가 준비될 때까지 링크 공개를 막습니다(서버도 403).
+  const userHtml = app.engine === "html" && app.config.source === "user";
+  const disabled = !canEdit || busy || (userHtml && !link.enabled);
   const level = link.level ?? "view";
   const manifest = ENGINES[app.engine];
   // 링크 참여자가 공개 범위와 상관없이 모두 보는 엔진(체크리스트)은 공개 범위를 고를 필요가 없음
@@ -133,6 +135,12 @@ export function ShareScreen(props: { appId: string }) {
         </p>
       )}
 
+      {userHtml && (
+        <p className="mb-3 rounded-md bg-surface px-3 py-2.5 text-sm text-muted">
+          직접 만든 앱은 아직 링크로 공개할 수 없어요. 별도 주소를 준비하고 있어요. 공간 멤버와는
+          지금처럼 함께 쓸 수 있어요.
+        </p>
+      )}
       <Card>
         <div className="flex items-center gap-3">
           <label htmlFor="link-on" className="flex-1">

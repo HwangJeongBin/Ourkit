@@ -1,4 +1,4 @@
-import type { EngineId } from "@ourkit/schema";
+import type { AppDetail, EngineId } from "@ourkit/schema";
 import { Eye, PencilSimple } from "@phosphor-icons/react";
 import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
@@ -15,7 +15,8 @@ import { useToast } from "../ui/toast";
 
 type Target =
   | { mode: "create"; spaceId: string; templateId: string }
-  | { mode: "edit"; appId: string };
+  /** app: 이미 불러온 앱(있으면 다시 받지 않음) */
+  | { mode: "edit"; appId: string; app?: AppDetail };
 
 interface Loaded {
   engine: EngineId;
@@ -55,7 +56,7 @@ export function EditorScreen(props: { target: Target }) {
         };
         back = `/s/${t.spaceId}/new`;
       } else {
-        const app = await api.apps.get(t.appId);
+        const app = t.app ?? (await api.apps.get(t.appId));
         if (app.myRole === "member") throw new Error("forbidden");
         engine = app.engine;
         src = {

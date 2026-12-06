@@ -9,6 +9,7 @@ describe("matchRoute", () => {
     ["/s/sp", { name: "space", spaceId: "sp" }],
     ["/s/sp/new", { name: "templates", spaceId: "sp" }],
     ["/s/sp/new/about-me", { name: "newApp", spaceId: "sp", templateId: "about-me" }],
+    ["/s/sp/ai", { name: "makeApp", spaceId: "sp" }],
     ["/a/ap", { name: "app", appId: "ap", standalone: false }],
     ["/a/ap/edit", { name: "editApp", appId: "ap" }],
     ["/a/ap/share", { name: "share", appId: "ap" }],

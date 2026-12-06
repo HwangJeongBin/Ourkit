@@ -44,6 +44,7 @@ export type Route =
   | { name: "space"; spaceId: string }
   | { name: "templates"; spaceId: string }
   | { name: "newApp"; spaceId: string; templateId: string }
+  | { name: "makeApp"; spaceId: string }
   | { name: "app"; appId: string; standalone: boolean }
   | { name: "editApp"; appId: string }
   | { name: "share"; appId: string }
@@ -67,6 +68,7 @@ export function matchRoute(pathWithSearch: string): Route {
   if (a === "s" && b) {
     if (n === 2) return { name: "space", spaceId: b };
     if (c === "new" && n === 3) return { name: "templates", spaceId: b };
+    if (c === "ai" && n === 3) return { name: "makeApp", spaceId: b };
     if (c === "new" && d && n === 4) return { name: "newApp", spaceId: b, templateId: d };
   }
   if (a === "a" && b) {

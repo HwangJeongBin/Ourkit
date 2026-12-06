@@ -23,6 +23,20 @@ export function TemplatesScreen(props: { spaceId: string }) {
       <p className="text-[15px] text-muted">
         마음에 드는 템플릿을 골라 문구와 디자인만 바꾸면 돼요.
       </p>
+      <Link to={`/s/${props.spaceId}/ai`} className="mt-4 block">
+        <Card className="flex items-center gap-3 border-accent/40 bg-accent/5 hover:bg-accent/10">
+          <span className="text-4xl" aria-hidden>
+            🪄
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="font-semibold">AI로 만들기</span>
+            <span className="mt-0.5 block text-sm text-muted">
+              ChatGPT나 Claude에게 부탁해 원하는 앱을 직접 만들어요.
+            </span>
+          </span>
+          <CaretRight size={18} className="text-muted" />
+        </Card>
+      </Link>
       {err && <ErrorNote>{err}</ErrorNote>}
       {list === null && !err ? (
         <Loading />

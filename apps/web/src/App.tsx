@@ -5,6 +5,8 @@ import { matchRoute, navigate, usePath } from "./router";
 import { AppScreen } from "./screens/app";
 import { EditorScreen } from "./screens/editor";
 import { HomeScreen } from "./screens/home";
+import { EditAppScreen } from "./screens/html-edit";
+import { HtmlMakeScreen } from "./screens/html-make";
 import { InviteScreen } from "./screens/invite";
 import { LinkScreen } from "./screens/link";
 import { LoginScreen } from "./screens/login";
@@ -78,8 +80,10 @@ function Routes() {
           target={{ mode: "create", spaceId: route.spaceId, templateId: route.templateId }}
         />
       );
+    case "makeApp":
+      return <HtmlMakeScreen key={route.spaceId} spaceId={route.spaceId} myName={me.displayName} />;
     case "editApp":
-      return <EditorScreen key={path} target={{ mode: "edit", appId: route.appId }} />;
+      return <EditAppScreen key={path} appId={route.appId} me={me} />;
     case "app":
       return <AppScreen key={route.appId} appId={route.appId} standalone={route.standalone} />;
     case "share":
