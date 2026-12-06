@@ -8,6 +8,7 @@ import { errorText } from "../lib/errors";
 import { useAppTheme } from "../lib/theme";
 import { Link } from "../router";
 import { ErrorNote, Loading, Page, TopBar } from "../ui/page";
+import { DeleteAppIconButton } from "./delete-app";
 
 /** 공간 멤버가 앱을 쓰는 화면. standalone 이면 앱 셸(위 막대) 없이 엔진 화면만(앱 WebView 용). */
 export function AppScreen(props: { appId: string; standalone: boolean }) {
@@ -58,6 +59,7 @@ export function AppScreen(props: { appId: string; standalone: boolean }) {
           >
             <ShareNetwork size={22} />
           </Link>
+          <DeleteAppIconButton app={app} />
         </>
       }
     />

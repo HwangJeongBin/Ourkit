@@ -22,6 +22,7 @@ import { Confirm } from "../ui/confirm";
 import { KakaoShareButton } from "../ui/kakao-share-button";
 import { ErrorNote, Loading, Page, TopBar } from "../ui/page";
 import { useToast } from "../ui/toast";
+import { AppMenuButton } from "./delete-app";
 
 export function SpaceScreen(props: { spaceId: string; me: Me }) {
   const toast = useToast();
@@ -111,9 +112,14 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
                   </Card>
                 </li>
               ) : (
-                <li key={a.id}>
+                <li key={a.id} className="relative">
                   <Link to={`/a/${a.id}`} className="block">
-                    <Card className="flex items-center gap-3 hover:bg-bg">
+                    <Card
+                      className={cn(
+                        "flex items-center gap-3 hover:bg-bg",
+                        a.myRole !== "member" && "pr-14",
+                      )}
+                    >
                       <span className="min-w-0 flex-1">
                         <span className="block truncate font-semibold">{a.title}</span>
                         <span className="flex items-center gap-1.5 text-sm text-muted">
@@ -126,9 +132,16 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
                           )}
                         </span>
                       </span>
-                      <CaretRight size={18} className="text-muted" />
+                      {a.myRole === "member" && <CaretRight size={18} className="text-muted" />}
                     </Card>
                   </Link>
+                  {/* 링크 밖에 두어 메뉴를 눌러도 앱이 열리지 않게 */}
+                  <div className="absolute right-2 top-1/2 -translate-y-1/2">
+                    <AppMenuButton
+                      app={a}
+                      onRemoved={() => setApps((xs) => xs.filter((x) => x.id !== a.id))}
+                    />
+                  </div>
                 </li>
               ),
             )}
