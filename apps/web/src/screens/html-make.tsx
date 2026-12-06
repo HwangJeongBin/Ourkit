@@ -38,7 +38,7 @@ function loadDraft(key: string): Draft {
 }
 
 /**
- * AI로 만들기(설계 2장): 한 줄 설명 → 프롬프트 복사 → AI 열기 → 코드 붙여 넣기·파일 올리기
+ * AI로 만들기(설계 2장): 한 줄 설명 → 프롬프트 복사 → AI 열기 → 코드 붙여 넣기 또는 .html 파일에서 불러오기
  * → 올리기 전 검사 → 미리보기 → 공간에 올리기. 올리기 전에는 서버에 아무것도 보내지 않습니다.
  */
 export function HtmlMakeScreen(props: { spaceId: string; myName: string }) {

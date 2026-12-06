@@ -55,7 +55,7 @@ test("HTML 앱: 붙여 넣기 → 검사 → 미리보기 → 올리기 → 실�
     "_blank",
   );
   await expect(owner.getByRole("button", { name: "공간에 올리기" })).toBeDisabled();
-  await owner.getByLabel("HTML 코드").fill(APP_HTML);
+  await owner.getByLabel("코드 붙여 넣기").fill(APP_HTML);
   const checks = owner.getByRole("list", { name: "올리기 전 검사" });
   await expect(checks).toContainText("올릴 수 있어요");
   await expect(checks).toContainText("비밀 정답 1개를 따로 보관했어요");
@@ -128,4 +128,27 @@ test("템플릿 앱의 고치기 화면은 그대로 템플릿 편집기", async
   await expect(page).toHaveURL(/\/a\/[0-9a-f-]{36}$/);
   await page.getByRole("link", { name: "앱 고치기" }).click();
   await expect(page.getByLabel("제목", { exact: true })).toHaveValue("e2e 고치기 확인");
+});
+
+test("AI가 파일로 준 코드는 .html 파일에서 불러오기로 넣는다", async ({ page }) => {
+  await devLogin(page, "하린");
+  await page
+    .getByRole("link", { name: /내 공간/ })
+    .first()
+    .click();
+  await page.getByRole("link", { name: /새 앱 만들기/ }).click();
+  await page.getByRole("link", { name: /AI로 만들기/ }).click();
+  await expect(page.getByText("또는", { exact: true })).toBeVisible();
+  await page.getByTestId("html-file").setInputFiles({
+    name: "memo.html",
+    mimeType: "text/html",
+    buffer: Buffer.from("<!doctype html><title>파일 앱</title><p>안녕</p>"),
+  });
+  await expect(page.getByText("memo.html에서 불러왔어요")).toBeVisible();
+  await expect(page.getByLabel("코드 붙여 넣기")).toHaveValue(/<title>파일 앱<\/title>/);
+  await expect(page.getByRole("list", { name: "올리기 전 검사" })).toContainText("올릴 수 있어요");
+  await shot(page, "h04-file");
+  // 직접 고치면 파일 표시는 사라짐
+  await page.getByLabel("코드 붙여 넣기").fill("<p>직접</p>");
+  await expect(page.getByText("memo.html에서 불러왔어요")).toHaveCount(0);
 });
