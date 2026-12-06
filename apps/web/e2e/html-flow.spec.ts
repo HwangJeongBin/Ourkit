@@ -37,7 +37,7 @@ document.getElementById("c").onclick = async () => {
 test("HTML 앱: 붙여 넣기 → 검사 → 미리보기 → 올리기 → 실행 → 다른 멤버에게 보임", async ({
   browser,
 }) => {
-  const ownerCtx = await browser.newContext();
+  const ownerCtx = await browser.newContext({ permissions: ["clipboard-read", "clipboard-write"] });
   const owner = await ownerCtx.newPage();
   await devLogin(owner, "민지");
   await owner
@@ -48,17 +48,34 @@ test("HTML 앱: 붙여 넣기 → 검사 → 미리보기 → 올리기 → 실�
   await owner.getByRole("link", { name: /새 앱 만들기/ }).click();
   await owner.getByRole("link", { name: /AI로 만들기/ }).click();
 
-  // ① 프롬프트 복사·AI 열기 버튼, ② 붙여 넣기와 검사
-  await expect(owner.getByRole("button", { name: "프롬프트 복사" })).toBeVisible();
+  // ① 부탁 글 복사 → 복사됐다는 창 → ② AI 열기(따로 칸, 열고 할 일) → ③ 붙여 넣기와 검사
+  await owner.getByLabel("어떤 앱을 만들까요?").fill("우리 메모");
+  await owner.getByRole("button", { name: "AI에게 보낼 부탁 글 복사" }).click();
+  const dialog = owner.getByRole("alertdialog");
+  await expect(dialog).toContainText("복사했어요");
+  await expect(dialog).toContainText("ChatGPT");
+  expect(await owner.evaluate(() => navigator.clipboard.readText())).toContain(
+    "[만들 앱] 우리 메모",
+  );
+  await dialog.getByRole("button", { name: "다음: AI 열기" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(owner.getByRole("button", { name: /복사했어요 · 다시 복사/ })).toBeVisible();
   await expect(owner.getByRole("link", { name: /ChatGPT 열기/ })).toHaveAttribute(
     "target",
     "_blank",
   );
+  await expect(owner.getByText("AI가 열리면 이렇게 해요")).toBeVisible();
+  // 설명을 바꾸면 다시 복사해야 함
+  await owner.getByLabel("어떤 앱을 만들까요?").fill("우리 메모장");
+  await expect(owner.getByText("먼저 ①에서 부탁 글을 복사해 주세요.")).toBeVisible();
   // 코드 없이 올리기를 누르면 무엇을 먼저 할지 알려 주고 붙여 넣는 칸으로
   await owner.getByRole("button", { name: "공간에 올리기" }).click();
   await expect(owner.getByText("AI가 준 코드를 먼저 붙여 넣어 주세요")).toBeVisible();
   await expect(owner.getByLabel("코드 붙여 넣기")).toBeFocused();
-  await owner.getByLabel("코드 붙여 넣기").fill(APP_HTML);
+  // AI 화면에서 코드를 복사해 왔다고 치고, 버튼 한 번으로 붙여 넣기
+  await owner.evaluate((t) => navigator.clipboard.writeText(t), APP_HTML);
+  await owner.getByRole("button", { name: "복사한 코드 붙여 넣기" }).click();
+  await expect(owner.getByLabel("코드 붙여 넣기")).toHaveValue(APP_HTML);
   const checks = owner.getByRole("list", { name: "올리기 전 검사" });
   await expect(checks).toContainText("올릴 수 있어요");
   await expect(checks).toContainText("비밀 정답 1개를 따로 보관했어요");

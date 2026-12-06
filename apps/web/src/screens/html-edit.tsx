@@ -9,8 +9,14 @@ import {
 import { ArrowCounterClockwise, Copy, Eye } from "@phosphor-icons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../api";
-import { CheckList, HtmlSourceField } from "../engines/html/code-input";
-import { buildEditPrompt, checkHtml, cleanPasted } from "../engines/html/make";
+import {
+  AiLoginNote,
+  CheckList,
+  HtmlSourceField,
+  UploadWarnDialog,
+  scrollToFixGuide,
+} from "../engines/html/code-input";
+import { buildEditPrompt, checkHtml, checkProblems, cleanPasted } from "../engines/html/make";
 import { PreviewSheet } from "../engines/html/preview";
 import { errorText } from "../lib/errors";
 import { copyText } from "../lib/share";
@@ -174,8 +180,16 @@ function CodeSection(props: { app: AppDetail; me: Me; onSaved: (a: AppDetail) =>
       toast(ok ? "복사했어요. AI에게 붙여 넣고 고친 코드를 받아 오세요" : "복사하지 못했어요");
     });
 
-  const upload = () =>
-    r.run(async () => {
+  /** 고칠 점이 남은 채로 바꾸려 할 때 묻는 창에 보여 줄 문제 */
+  const [warn, setWarn] = useState<string[] | null>(null);
+  /** force: 고칠 점이 있다고 알린 뒤 "그래도 바꾸기"를 골랐을 때 */
+  const upload = (force = false) => {
+    const problems = checkProblems(check);
+    if (!force && problems.length) {
+      setWarn(problems);
+      return;
+    }
+    return r.run(async () => {
       const res = await api.apps.html.upload(appId, { version: props.app.version, html: source });
       props.onSaved(res.app);
       setCode("");
@@ -187,6 +201,7 @@ function CodeSection(props: { app: AppDetail; me: Me; onSaved: (a: AppDetail) =>
           : "새 코드로 바꿨어요",
       );
     });
+  };
 
   return (
     <>
@@ -207,6 +222,7 @@ function CodeSection(props: { app: AppDetail; me: Me; onSaved: (a: AppDetail) =>
         <p className="text-sm text-muted">
           복사한 글을 AI에게 붙여 넣으면 고친 코드를 줘요. 아래에 넣어 바꾸면 돼요.
         </p>
+        <AiLoginNote compact />
       </Section>
 
       <Section title="새 코드로 바꾸기">
@@ -217,7 +233,7 @@ function CodeSection(props: { app: AppDetail; me: Me; onSaved: (a: AppDetail) =>
             <Button variant="secondary" className="flex-1" onClick={() => setPreview(true)}>
               <Eye size={18} /> 미리보기
             </Button>
-            <Button className="flex-1" onClick={upload} disabled={r.busy}>
+            <Button className="flex-1" onClick={() => upload()} disabled={r.busy}>
               바꾸기
             </Button>
           </div>
@@ -290,11 +306,26 @@ function CodeSection(props: { app: AppDetail; me: Me; onSaved: (a: AppDetail) =>
           me={props.me.displayName}
           onClose={() => setPreview(false)}
         >
-          <Button size="lg" onClick={upload} disabled={r.busy}>
+          <Button size="lg" onClick={() => upload()} disabled={r.busy}>
             이 코드로 바꾸기
           </Button>
         </PreviewSheet>
       )}
+
+      <UploadWarnDialog
+        problems={warn}
+        uploadLabel="그래도 바꾸기"
+        onFix={() => {
+          setWarn(null);
+          setPreview(false);
+          setTimeout(scrollToFixGuide, 50);
+        }}
+        onUpload={() => {
+          setWarn(null);
+          void upload(true);
+        }}
+        onClose={() => setWarn(null)}
+      />
     </>
   );
 }
@@ -330,7 +361,8 @@ function SecretsSection(props: { app: AppDetail; onSaved: (a: AppDetail) => void
     return (
       <Section title="비밀 정답·잠긴 내용">
         <p className="text-sm text-muted">
-          없어요. 프롬프트 규칙대로 비밀 블록을 넣어 올리면 여기에서 보고 고칠 수 있어요.
+          없어요. AI에게 보낸 부탁 글의 규칙대로 비밀 블록을 넣어 올리면 여기에서 보고 고칠 수
+          있어요.
         </p>
       </Section>
     );

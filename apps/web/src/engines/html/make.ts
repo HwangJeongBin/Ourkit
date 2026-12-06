@@ -90,10 +90,10 @@ export interface CheckItem {
 }
 
 /** AI가 코드 대신 설명만 줬거나, 일부만 복사해 왔을 때 */
-const ASK_WHOLE_CODE =
+export const ASK_WHOLE_CODE =
   "방금 말한 앱을 HTML 파일 하나로 된 전체 코드로 다시 줘. CSS와 JavaScript도 모두 그 파일 안에 넣고, 처음(<!doctype html>)부터 끝(</html>)까지 코드 블록 하나에 담아 줘.";
 /** 코드가 중간에 끊겼을 때(AI 답 길이 제한, 휴대폰에서 일부만 선택) */
-const ASK_CUT_CODE =
+export const ASK_CUT_CODE =
   "코드가 중간에 끊겼어. 이어서 쓰지 말고, 처음(<!doctype html>)부터 끝(</html>)까지 전체 코드를 코드 블록 하나에 다시 줘. 설명은 빼고 코드만.";
 const count = (s: string, re: RegExp) => (s.match(re) ?? []).length;
 export interface HtmlCheck {
@@ -229,6 +229,16 @@ export function checkHtml(source: string): HtmlCheck {
     });
   }
   return { ok: true, items, html: parsed.html, secrets: s };
+}
+
+/**
+ * 고치는 게 좋은 문제(warn·error)의 목록. 붙여 넣은 코드에 새 문제가 생겼는지(안내로 화면 옮기기),
+ * 올리기 전에 한 번 더 물을지에 씁니다. info 는 알려 주기만 하고 귀찮게 하지 않습니다.
+ */
+export function checkProblems(check: HtmlCheck | null): string[] {
+  return check
+    ? check.items.filter((i) => i.level === "warn" || i.level === "error").map((i) => i.text)
+    : [];
 }
 
 /**

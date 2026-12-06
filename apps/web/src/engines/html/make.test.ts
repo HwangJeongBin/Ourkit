@@ -7,6 +7,7 @@ import {
   buildEditPrompt,
   buildPrompt,
   checkHtml,
+  checkProblems,
   cleanPasted,
   fixRequest,
   guessTitle,
@@ -192,5 +193,19 @@ describe("fixRequest", () => {
     expect(t).toContain("- [line 3] 오류 0");
     expect(t.match(/^- /gm)).toHaveLength(5);
     expect(fixRequest([])).toContain("- (오류 내용 없음)");
+  });
+});
+
+describe("checkProblems", () => {
+  it("고치는 게 좋은 것(warn·error)만, 알려 주기만 하는 것(info)은 빼고", () => {
+    expect(checkProblems(null)).toEqual([]);
+    expect(checkProblems(checkHtml(APP))).toEqual([]);
+    // 기록이 남지 않는 앱(info)은 문제로 보지 않음
+    expect(checkProblems(checkHtml("<p>안녕</p>"))).toEqual([]);
+    const warn = checkProblems(checkHtml("<p>안녕</p><script>localStorage.x=1</script>"));
+    expect(warn).toHaveLength(1);
+    expect(warn[0]).toContain("나만 보는 앱");
+    const error = checkProblems(checkHtml("설명 글만 복사했어요"));
+    expect(error[0]).toContain("앱 코드가 아닌 것 같아요");
   });
 });

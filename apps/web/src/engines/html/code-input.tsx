@@ -1,6 +1,7 @@
 import {
   ArrowSquareOut,
   CheckCircle,
+  Clipboard,
   Copy,
   FileArrowUp,
   FileHtml,
@@ -8,13 +9,20 @@ import {
   Warning,
   WarningCircle,
 } from "@phosphor-icons/react";
-import { useRef, useState } from "react";
+import * as AlertDialog from "@radix-ui/react-alert-dialog";
+import { useEffect, useRef, useState } from "react";
 import { cn } from "../../lib/cn";
 import { copyText } from "../../lib/share";
 import { Button } from "../../ui/button";
 import { Textarea } from "../../ui/input";
 import { useToast } from "../../ui/toast";
-import { AI_LINKS, type CheckLevel, type HtmlCheck, buildCheckFixPrompt } from "./make";
+import {
+  AI_LINKS,
+  type CheckLevel,
+  type HtmlCheck,
+  buildCheckFixPrompt,
+  checkProblems,
+} from "./make";
 
 /**
  * 코드 넣는 두 가지 방법: ① AI 답의 코드를 붙여 넣기(대부분) ② AI 가 파일로 줬을 때 .html 파일에서 불러오기.
@@ -25,12 +33,30 @@ export function HtmlSourceField(props: {
   value: string;
   onChange: (v: string) => void;
   onError: (msg: string) => void;
+  /** 지금 할 일이 붙여 넣기일 때만 주 버튼 모양으로(한 화면에 빨간 버튼이 여러 개면 무엇을 누를지 헷갈림) */
+  pasteFirst?: boolean;
 }) {
   const file = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
+  const toast = useToast();
   const change = (v: string, from: string | null = null) => {
     setFileName(from);
     props.onChange(v);
+  };
+  // 휴대폰에서 긴 칸을 꾹 눌러 붙여 넣기가 어려워서, 버튼 한 번으로 붙여 넣게 합니다(막힌 브라우저면 방법을 알려 줌).
+  const paste = async () => {
+    try {
+      const t = await navigator.clipboard.readText();
+      if (t.trim()) {
+        change(t);
+        toast("붙여 넣었어요");
+        return;
+      }
+      toast("복사한 코드가 없어요. AI 화면에서 코드 상자의 '복사'를 먼저 눌러 주세요");
+    } catch {
+      toast("버튼으로는 붙여 넣을 수 없어요. 아래 칸을 꾹 눌러 '붙여넣기'를 골라 주세요");
+      document.getElementById(props.id)?.focus();
+    }
   };
   return (
     <div className="space-y-3">
@@ -45,6 +71,16 @@ export function HtmlSourceField(props: {
             </Button>
           )}
         </div>
+        {!props.value && (
+          <Button
+            type="button"
+            variant={props.pasteFirst ? "default" : "secondary"}
+            className="mb-2 w-full"
+            onClick={paste}
+          >
+            <Clipboard size={18} /> 복사한 코드 붙여 넣기
+          </Button>
+        )}
         <Textarea
           id={props.id}
           value={props.value}
@@ -114,12 +150,41 @@ const ICON: Record<CheckLevel, { Icon: typeof Info; className: string }> = {
   error: { Icon: WarningCircle, className: "text-red-600" },
 };
 
+const FIX_GUIDE_ID = "fix-guide";
+
+/**
+ * "이렇게 고쳐요" 안내로 화면을 옮기고 테두리를 잠깐 반짝여 눈에 띄게 합니다.
+ * 붙여 넣은 칸 아래에 안내가 생겨도 휴대폰에서는 화면 밖이라 그냥 지나치기 쉬웠습니다.
+ */
+export function scrollToFixGuide() {
+  const el = document.getElementById(FIX_GUIDE_ID);
+  if (!el) return;
+  const reduce = window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches;
+  el.scrollIntoView?.({ behavior: reduce ? "auto" : "smooth", block: "center" });
+  const rgb = el.dataset.tone === "error" ? "220 38 38" : "217 119 6";
+  el.animate?.(
+    [{ boxShadow: `0 0 0 3px rgb(${rgb} / 0.9)` }, { boxShadow: `0 0 0 3px rgb(${rgb} / 0)` }],
+    { duration: 1600, delay: reduce ? 0 : 300, iterations: 2, easing: "ease-out" },
+  );
+}
+
 /**
  * 올리기 전 검사 결과(사람 말로 짧게). 고칠 수 있는 것이 있으면 AI에게 보낼 글(규칙 + 고칠 점 + 지금 코드)을
  * 바로 복사하게 해 줍니다. 저장·서버를 몰라도 "복사 → AI에 붙여 넣기 → 새 코드 넣기"만 하면 되게.
+ * 새 문제(warn·error)가 생기면 안내로 화면을 옮깁니다. 한 글자씩 고칠 때마다 움직이지 않도록 문제 목록이
+ * 달라졌을 때만.
  */
 export function CheckList(props: { check: HtmlCheck; source: string }) {
   const fix = buildCheckFixPrompt(props.check, props.source);
+  const problems = checkProblems(props.check);
+  const key = problems.join("\n");
+  const seen = useRef("");
+  useEffect(() => {
+    if (key === seen.current) return;
+    seen.current = key;
+    if (key) scrollToFixGuide();
+  }, [key]);
+  const tone = !props.check.ok ? "error" : problems.length ? "warn" : "info";
   return (
     <div className="space-y-3">
       <ul className="space-y-1.5" aria-label="올리기 전 검사">
@@ -133,7 +198,7 @@ export function CheckList(props: { check: HtmlCheck; source: string }) {
           );
         })}
       </ul>
-      {fix && <FixGuide key={fix.text} fix={fix} blocked={!props.check.ok} />}
+      {fix && <FixGuide key={fix.text} fix={fix} tone={tone} />}
     </div>
   );
 }
@@ -142,17 +207,17 @@ const FIX_STEPS = {
   ask: {
     button: "AI에게 보낼 말 복사",
     steps: [
-      "아래 버튼을 눌러 AI에게 보낼 말을 복사해요.",
-      "코드를 받았던 그 AI 대화창에 이어서 붙여 넣고 보내요.",
-      "AI가 새로 준 코드 상자 오른쪽 위 '복사'를 누르고, 위 칸의 코드를 지운 뒤 붙여 넣어요.",
+      "아래 버튼으로 복사해요.",
+      "코드를 받았던 AI 대화에 붙여 넣어 보내요.",
+      "AI가 준 새 코드로 위 칸을 바꿔요.",
     ],
   },
   fix: {
     button: "고쳐 달라는 글 복사",
     steps: [
-      "아래 버튼을 눌러 고쳐 달라는 글을 복사해요. 지금 코드도 함께 들어가요.",
-      "ChatGPT나 Claude 대화창에 붙여 넣고 보내요. 새 대화여도 괜찮아요.",
-      "AI가 새로 준 코드 상자 오른쪽 위 '복사'를 누르고, 위 칸의 코드를 지운 뒤 붙여 넣어요.",
+      "아래 버튼으로 복사해요(지금 코드도 들어가요).",
+      "ChatGPT나 Claude에 붙여 넣어 보내요.",
+      "AI가 준 새 코드로 위 칸을 바꿔요.",
     ],
   },
 } as const;
@@ -161,7 +226,17 @@ const FIX_STEPS = {
  * 검사에서 문제가 나왔을 때 "그래서 뭘 하면 되는지"를 순서대로 알려 줍니다(2-8 휴대폰 검증: 오류만 보이고
  * 할 일이 안 보였음). 복사됐는지 버튼 모양으로도 남기고, 복사가 막힌 브라우저에서는 글을 직접 보여 줍니다.
  */
-function FixGuide(props: { fix: { kind: "ask" | "fix"; text: string }; blocked: boolean }) {
+const GUIDE_TONE = {
+  error: { title: "이대로는 올릴 수 없어요. 이렇게 고쳐요", bg: "bg-red-50" },
+  warn: { title: "올리기 전에 고치는 게 좋아요. 이렇게 고쳐요", bg: "bg-amber-50" },
+  info: { title: "AI에게 고쳐 달라고 할 수 있어요", bg: "bg-bg" },
+} as const;
+
+function FixGuide(props: {
+  fix: { kind: "ask" | "fix"; text: string };
+  tone: keyof typeof GUIDE_TONE;
+}) {
+  const blocked = props.tone === "error";
   const toast = useToast();
   const [copied, setCopied] = useState<boolean | null>(null);
   const guide = FIX_STEPS[props.fix.kind];
@@ -172,14 +247,12 @@ function FixGuide(props: { fix: { kind: "ask" | "fix"; text: string }; blocked: 
   };
   return (
     <section
+      id={FIX_GUIDE_ID}
+      data-tone={props.tone}
       aria-label="이렇게 고쳐요"
-      className={cn("space-y-3 rounded-md px-3 py-3", props.blocked ? "bg-red-50" : "bg-bg")}
+      className={cn("scroll-mt-4 space-y-3 rounded-md px-3 py-3", GUIDE_TONE[props.tone].bg)}
     >
-      <p className="text-sm font-semibold">
-        {props.blocked
-          ? "이대로는 올릴 수 없어요. 이렇게 고쳐요"
-          : "AI에게 고쳐 달라고 할 수 있어요"}
-      </p>
+      <p className="text-sm font-semibold">{GUIDE_TONE[props.tone].title}</p>
       <ol className="list-decimal space-y-1 pl-5 text-sm">
         {guide.steps.map((s) => (
           <li key={s}>{s}</li>
@@ -187,7 +260,7 @@ function FixGuide(props: { fix: { kind: "ask" | "fix"; text: string }; blocked: 
       </ol>
       <Button
         type="button"
-        variant={copied ? "secondary" : props.blocked ? "default" : "secondary"}
+        variant={copied || props.tone === "info" ? "secondary" : "default"}
         className="w-full"
         onClick={copy}
       >
@@ -227,7 +300,81 @@ function FixGuide(props: { fix: { kind: "ask" | "fix"; text: string }; blocked: 
           </Button>
         ))}
       </div>
-      {!props.blocked && <p className="text-xs text-muted">이대로 올려도 앱은 열려요.</p>}
+      <AiLoginNote compact />
+      {!blocked && <p className="text-xs text-muted">이대로 올려도 앱은 열려요.</p>}
     </section>
+  );
+}
+
+/**
+ * 로그인하지 않은 ChatGPT 에 부탁 글을 붙여 넣으면 화면이 계속 새로고침되며 답을 받지 못하는 일이 있었습니다.
+ * AI 를 여는 곳마다 미리 알립니다. compact 는 다른 안내 안에 작게 넣을 때.
+ */
+export function AiLoginNote(props: { compact?: boolean }) {
+  const text = (
+    <span>
+      <b>ChatGPT는 꼭 로그인하고 써 주세요.</b> 무료 계정이면 충분해요. 로그인하지 않으면 붙여 넣은
+      뒤 화면이 계속 새로고침되며 답을 받지 못할 수 있어요.
+    </span>
+  );
+  if (props.compact) return <p className="text-xs text-muted">{text}</p>;
+  return (
+    <p className="flex items-start gap-2 rounded-md bg-amber-50 px-3 py-2 text-sm text-amber-900">
+      <Warning size={18} weight="fill" className="mt-0.5 shrink-0 text-amber-600" />
+      {text}
+    </p>
+  );
+}
+
+/**
+ * 고칠 점(warn)이 남은 채로 올리려 할 때 한 번 더 묻는 창. 이대로 올려도 앱은 열리지만 제대로 동작하지 않을
+ * 수 있어서, 기본 버튼은 "AI에게 고쳐 달라고 하기"(안내로 데려감)이고 원하면 그대로 올릴 수 있습니다.
+ */
+export function UploadWarnDialog(props: {
+  /** 보여 줄 문제. null 이면 닫힘 */
+  problems: string[] | null;
+  uploadLabel: string;
+  onFix: () => void;
+  onUpload: () => void;
+  onClose: () => void;
+}) {
+  return (
+    <AlertDialog.Root open={props.problems !== null} onOpenChange={(o) => !o && props.onClose()}>
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay className="fixed inset-0 z-40 bg-black/40" />
+        <AlertDialog.Content
+          className="fixed inset-x-4 bottom-4 z-50 mx-auto max-w-md rounded-xl bg-surface p-5 text-ink shadow-xl sm:bottom-auto sm:top-1/3"
+          // 닫힌 뒤 안내로 스크롤하므로, 원래 누른 버튼으로 초점을 돌려 화면이 되돌아가지 않게
+          onCloseAutoFocus={(e) => e.preventDefault()}
+        >
+          <AlertDialog.Title className="flex items-center gap-2 font-display text-xl">
+            <Warning size={26} weight="fill" className="text-amber-600" /> 고칠 점이 있어요
+          </AlertDialog.Title>
+          <AlertDialog.Description asChild>
+            <div className="mt-2 space-y-2 text-[15px] text-muted">
+              <p>이대로 올려도 앱은 열리지만, 이런 문제가 있어요.</p>
+              <ul className="list-disc space-y-1 pl-5 text-sm text-ink">
+                {props.problems?.map((p) => (
+                  <li key={p}>{p}</li>
+                ))}
+              </ul>
+              <p>AI에게 고쳐 달라고 하면 금방 고칠 수 있어요.</p>
+            </div>
+          </AlertDialog.Description>
+          <div className="mt-5 flex flex-col gap-2">
+            <AlertDialog.Action asChild>
+              <Button className="w-full" onClick={props.onFix}>
+                AI에게 고쳐 달라고 하기
+              </Button>
+            </AlertDialog.Action>
+            <AlertDialog.Cancel asChild>
+              <Button variant="secondary" className="w-full" onClick={props.onUpload}>
+                {props.uploadLabel}
+              </Button>
+            </AlertDialog.Cancel>
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 }

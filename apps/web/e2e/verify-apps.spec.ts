@@ -63,6 +63,12 @@ async function upload(
     expect(copied).toContain("[지금 코드]");
   } else await expect(fix).toHaveCount(0);
   await page.getByRole("button", { name: "공간에 올리기" }).click();
+  // 고칠 점(localStorage)이 남았으면 한 번 더 물음: 나만 보는 앱으로 그대로 올림
+  if (fixable) {
+    const warn = page.getByRole("alertdialog");
+    await expect(warn).toContainText("나만 보는 앱");
+    await warn.getByRole("button", { name: "그래도 올리기" }).click();
+  }
   await expect(page).toHaveURL(/\/a\/[0-9a-f-]{36}$/);
   return page.url();
 }
