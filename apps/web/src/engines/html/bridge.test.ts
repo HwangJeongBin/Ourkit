@@ -262,6 +262,35 @@ describe("HTML 앱 연결 다리(부모 쪽)", () => {
     ]);
   });
 
+  it("localStorage 저장은 keepalive(64KB 이하만), 화면을 떠날 때 기다리던 것을 바로 보냄", async () => {
+    const sent: { items: unknown; keepalive?: boolean }[] = [];
+    const gates: (() => void)[] = [];
+    const { api } = fakeApi();
+    api.html.local.set = vi.fn((items, o) => {
+      sent.push({ items, keepalive: o?.keepalive });
+      return new Promise((res) => gates.push(() => res({ items })));
+    }) as typeof api.html.local.set;
+    const h = createBridge(api, { title: "t" });
+    void h("local.set", [{ n: "1" }]);
+    void h("local.set", [{ n: "2" }]);
+    await Promise.resolve();
+    expect(sent).toEqual([{ items: { n: "1" }, keepalive: true }]);
+    // 첫 저장이 아직 가는 중에 새로고침: 기다리던 마지막 내용을 바로 보냄
+    h.flush();
+    expect(sent[1]).toEqual({ items: { n: "2" }, keepalive: true });
+    // 이미 보낸 것은 다시 보내지 않음
+    gates.shift()?.();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(sent).toHaveLength(2);
+    h.flush();
+    expect(sent).toHaveLength(2);
+    // 64KB 넘는 저장은 keepalive 없이(브라우저가 거부하므로)
+    for (const g of gates.splice(0)) g();
+    void h("local.set", [{ big: "가".repeat(30_000) }]);
+    await Promise.resolve();
+    expect(sent[2]?.keepalive).toBe(false);
+  });
+
   it("비밀: 정답 확인은 맞았는지만, 잠긴 내용은 열렸으면 content, 아니면 비어 있는 조건은 빼고", async () => {
     const { api, calls } = fakeApi();
     const h = createBridge(api, { title: "t" });

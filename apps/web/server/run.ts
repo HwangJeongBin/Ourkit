@@ -67,8 +67,9 @@ const LOCAL_MAX = 256 * 1024;
  * 끼워 넣는 연결 코드(사용자 스크립트보다 먼저 실행). 하는 일:
  * 1) window.ourkit 연결 다리(설계 4장): 부모에게 call 메시지를 보내고 result 를 기다림(20초 제한).
  *    부모 창·부모 출처에서 온 result 만 받습니다. 어느 앱의 누구인지는 부모가 정합니다.
- * 2) localStorage 를 서버에 저장되는 대체품으로(첫 내용은 BOOT.local, 쓰기는 0.5초 모아 보내고
- *    화면을 떠날 때도 보냄, 256KB 넘으면 QuotaExceededError). sessionStorage 는 메모리만.
+ * 2) localStorage 를 서버에 저장되는 대체품으로(첫 내용은 BOOT.local, 쓰기는 한 번에 모아 바로
+ *    부모에게 넘김 — 부모가 최신 내용을 들고 있다가 keepalive 로 보내서 새로고침해도 남음.
+ *    256KB 넘으면 QuotaExceededError). sessionStorage 는 메모리만.
  * 3) 스크립트 오류·처리 안 된 Promise 거절·console.error·불러오기 실패·보안 규칙 차단을 부모에게 전달
  * 4) 화면이 그려지면 부모에게 알림
  * 문자열 안에 백틱과 ${ 를 쓰지 않습니다. 한 줄로 합쳐 넣으므로(사용자 HTML 의 줄 번호 유지)
@@ -283,7 +284,7 @@ function flushLocal() {
 }
 var local = makeStorage(BOOT.local, LOCAL_MAX, function () {
   dirty = true;
-  if (!flushTimer) flushTimer = setTimeout(flushLocal, 500);
+  if (!flushTimer) flushTimer = setTimeout(flushLocal, 0);
 });
 install("localStorage", local.proxy);
 install("sessionStorage", makeStorage(null, 0, null).proxy);

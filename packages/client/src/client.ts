@@ -102,6 +102,8 @@ interface RequestOpts {
   participant?: ParticipantAdapter;
   /** 인증 없이 보냄(공개 정보) */
   anonymous?: boolean;
+  /** 페이지가 닫혀도 끝까지 보냄(본문 64KB 이하일 때만 쓰세요) */
+  keepalive?: boolean;
 }
 
 export function createOurkitClient(options: OurkitClientOptions) {
@@ -142,6 +144,7 @@ export function createOurkitClient(options: OurkitClientOptions) {
         headers,
         body: body === undefined ? undefined : JSON.stringify(body),
         credentials: cookie ? "include" : "omit",
+        ...(opts.keepalive && { keepalive: true }),
       });
     } catch (e) {
       throw new OurkitApiError(0, "network", e instanceof Error ? e.message : String(e));
@@ -209,7 +212,8 @@ export function createOurkitClient(options: OurkitClientOptions) {
       /** localStorage 대체품(사람마다 하나). 통째로 바꾸고, 빈 객체면 지웁니다. */
       local: {
         get: () => request("GET", `${prefix}/local`, LocalValue, undefined, opts),
-        set: (items: LocalItems) => request("PUT", `${prefix}/local`, LocalValue, { items }, opts),
+        set: (items: LocalItems, o: { keepalive?: boolean } = {}) =>
+          request("PUT", `${prefix}/local`, LocalValue, { items }, { ...opts, ...o }),
       },
       members: () => request("GET", `${prefix}/members`, DataMemberList, undefined, opts),
       scores: (name: string) => {

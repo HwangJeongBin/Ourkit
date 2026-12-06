@@ -102,8 +102,22 @@ function merge<T>(cur: Record<string, T>, patch?: Record<string, T | null>): Rec
   return out;
 }
 
-export function createBridge(api: BridgeApi, app: { title: string }) {
-  /** localStorage 저장은 마지막 내용만 남기고 한 번에 하나씩 보냅니다(순서 뒤바뀜 방지). */
+/** keepalive 요청 본문 한도(64KB)보다 조금 작게 */
+const KEEPALIVE_MAX = 60_000;
+const keepalive = (items: LocalItems) => ({
+  keepalive: new TextEncoder().encode(JSON.stringify({ items })).length <= KEEPALIVE_MAX,
+});
+
+export type Bridge = ((method: string, args: unknown[]) => Promise<BridgeResult>) & {
+  /** 화면이 닫히거나 숨을 때: 기다리던 localStorage 저장을 바로(keepalive) 보냄 */
+  flush(): void;
+};
+
+export function createBridge(api: BridgeApi, app: { title: string }): Bridge {
+  /**
+   * localStorage 저장은 마지막 내용만 남기고 한 번에 하나씩 보냅니다(순서 뒤바뀜 방지).
+   * keepalive 로 보내 화면을 새로고침·닫아도 이미 보낸 저장은 끝까지 갑니다.
+   */
   let localPending: LocalItems | null = null;
   let localRunning: Promise<unknown> | null = null;
   function saveLocal(items: LocalItems): Promise<unknown> {
@@ -115,7 +129,7 @@ export function createBridge(api: BridgeApi, app: { title: string }) {
           while (localPending) {
             const next = localPending;
             localPending = null;
-            last = await api.html.local.set(next);
+            last = await api.html.local.set(next, keepalive(next));
           }
           return last;
         } finally {
@@ -245,7 +259,14 @@ export function createBridge(api: BridgeApi, app: { title: string }) {
     }
   }
 
-  return async function handle(method: string, args: unknown[]): Promise<BridgeResult> {
+  function flush() {
+    if (!localPending) return;
+    const next = localPending;
+    localPending = null;
+    void api.html.local.set(next, keepalive(next)).catch(() => {});
+  }
+
+  async function handle(method: string, args: unknown[]): Promise<BridgeResult> {
     if (!Object.hasOwn(ARGS, method)) {
       return { ok: false, error: { code: "unknown_method", message: `없는 함수예요: ${method}` } };
     }
@@ -263,5 +284,6 @@ export function createBridge(api: BridgeApi, app: { title: string }) {
       }
       return { ok: false, error: { code: "error", message: "요청을 처리하지 못했어요." } };
     }
-  };
+  }
+  return Object.assign(handle, { flush });
 }

@@ -99,6 +99,19 @@ export function HtmlRunner(props: { as: RunAs; title: string; showErrors: boolea
     void open();
   }, [open]);
 
+  // 새로고침·창 닫기·다른 화면으로 갈 때 기다리던 localStorage 저장을 바로 보냄
+  useEffect(() => {
+    const flush = () => bridge.flush();
+    const onHide = () => document.visibilityState === "hidden" && flush();
+    window.addEventListener("pagehide", flush);
+    document.addEventListener("visibilitychange", onHide);
+    return () => {
+      window.removeEventListener("pagehide", flush);
+      document.removeEventListener("visibilitychange", onHide);
+      flush();
+    };
+  }, [bridge]);
+
   useEffect(() => {
     const onMessage = (e: MessageEvent) => {
       const m = readRunMessage(e, frame.current?.contentWindow);

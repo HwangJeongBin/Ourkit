@@ -13,6 +13,8 @@ export interface FetchInitLike {
   headers: Record<string, string>;
   body?: string;
   credentials?: "include" | "omit" | "same-origin";
+  /** 페이지가 닫혀도 끝까지 보냄(브라우저 fetch). 본문은 64KB 이하만 됩니다. */
+  keepalive?: boolean;
 }
 
 export type FetchLike = (url: string, init: FetchInitLike) => Promise<FetchResponseLike>;

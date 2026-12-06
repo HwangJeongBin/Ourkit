@@ -188,6 +188,11 @@ describe("HTML 앱 연결 다리 표면", () => {
     expect(f2.calls[0]?.init.method).toBe("PUT");
     expect(f2.calls[0]?.url).toBe("http://api.test/v1/apps/a1/data/local");
     expect(JSON.parse(String(f2.calls[0]?.init.body))).toEqual({ items: { k: "v" } });
+    // 보통은 keepalive 를 붙이지 않고, 달라고 할 때만(화면을 떠나도 끝까지 보낼 저장)
+    expect(f2.calls[0]?.init.keepalive).toBeUndefined();
+    await c2.apps.htmlData("a1").local.set({ k: "v" }, { keepalive: true });
+    expect(f2.calls[1]?.init.keepalive).toBe(true);
+    expect(f2.calls[1]?.init.credentials).toBe("include");
   });
 
   it("비밀 정답 확인·잠긴 내용 경로", async () => {
