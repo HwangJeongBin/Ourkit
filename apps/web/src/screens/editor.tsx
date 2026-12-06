@@ -12,6 +12,7 @@ import { navigate } from "../router";
 import { Button } from "../ui/button";
 import { BottomBar, ErrorNote, Loading, Page, TopBar } from "../ui/page";
 import { useToast } from "../ui/toast";
+import { DeleteAppSection } from "./delete-app";
 
 type Target =
   /** template: 이미 불러온 템플릿(있으면 다시 받지 않음) */
@@ -25,6 +26,8 @@ interface Loaded {
   /** 수정일 때 마지막으로 읽은 버전 */
   version: number | null;
   back: string;
+  /** 고치기일 때 앱(지우기 버튼용) */
+  app: { id: string; spaceId: string; myRole: string } | null;
 }
 
 /** 템플릿으로 새 앱 만들기 / 기존 앱 고치기. 저장하기 전에는 서버에 아무것도 만들지 않습니다. */
@@ -46,6 +49,7 @@ export function EditorScreen(props: { target: Target }) {
       let src: DraftSource;
       let version: number | null = null;
       let back: string;
+      let target: Loaded["app"] = null;
       if (t.mode === "create") {
         const tpl = t.template ?? (await api.templates.get(t.templateId));
         engine = tpl.engine;
@@ -68,10 +72,11 @@ export function EditorScreen(props: { target: Target }) {
         };
         version = app.version;
         back = `/a/${app.id}`;
+        target = { id: app.id, spaceId: app.spaceId, myRole: app.myRole };
       }
       const ui = ENGINE_UI[engine];
       if (!ui) throw new Error("unsupported");
-      return { engine, draft: ui.toDraft(src), version, back };
+      return { engine, draft: ui.toDraft(src), version, back, app: target };
     })()
       .then((l) => {
         setLoaded(l);
@@ -177,7 +182,10 @@ export function EditorScreen(props: { target: Target }) {
         </div>
       )}
       {tab === "edit" ? (
-        <Editor value={draft} onChange={setDraft} mode={t.mode} />
+        <>
+          <Editor value={draft} onChange={setDraft} mode={t.mode} />
+          {loaded.app && <DeleteAppSection app={loaded.app} />}
+        </>
       ) : (
         <div>
           <p className="mb-3 rounded-md bg-accent/10 px-3 py-2 text-sm text-ink">

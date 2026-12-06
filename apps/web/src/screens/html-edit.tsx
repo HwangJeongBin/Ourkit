@@ -20,6 +20,7 @@ import { Confirm } from "../ui/confirm";
 import { Input, Label, Textarea } from "../ui/input";
 import { ErrorNote, Loading, Page, TopBar } from "../ui/page";
 import { useToast } from "../ui/toast";
+import { DeleteAppSection } from "./delete-app";
 import { EditorScreen } from "./editor";
 
 /** /a/:id/edit — HTML 앱이면 HTML 앱 고치기, 아니면 템플릿 편집기 */
@@ -102,6 +103,7 @@ function HtmlEditScreen(props: { app: AppDetail; me: Me }) {
       <CodeSection app={app} me={props.me} onSaved={setApp} />
       <SecretsSection app={app} onSaved={setApp} />
       <SurpriseSection app={app} me={props.me} onSaved={setApp} />
+      <DeleteAppSection app={app} />
     </Page>
   );
 }
