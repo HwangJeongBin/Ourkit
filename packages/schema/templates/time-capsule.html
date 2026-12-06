@@ -40,7 +40,7 @@ boot(async ({ canEdit, members, root }) => {
   const text = h("textarea", { maxlength: 1000, placeholder: "그날의 우리에게 하고 싶은 말", "aria-label": "편지" });
   const L = live("letters", (rows) => { letters = rows; draw(); });
 
-  const isOpen = () => !!capsule.openAt && ymd() >= capsule.openAt;
+  function isOpen() { return !!capsule.openAt && ymd() >= capsule.openAt; }
 
   function letterCard(l) {
     return h("div", { class: "letter" },
@@ -59,12 +59,12 @@ boot(async ({ canEdit, members, root }) => {
       h("p", { class: "big" }, !capsule.openAt ? "언제 열까요?" : open ? "타임캡슐이 열렸어요!" : `D-${left}`),
       h("p", { class: "small" }, capsule.openAt ? `${prettyDay(capsule.openAt)}에 열려요 · 편지 ${letters.length}통` : canEdit ? "⚙️에서 여는 날을 정해 주세요" : "만든 사람이 여는 날을 정하고 있어요"));
     if (open) {
-      body.replaceChildren(hero, letters.length ? h("div", null, letters.map(letterCard)) : h("p", { class: "empty card" }, "편지가 한 통도 없어요"));
+      fill(body, hero, letters.length ? h("div", null, letters.map(letterCard)) : h("p", { class: "empty card" }, "편지가 한 통도 없어요"));
       return;
     }
     const mine = letters.filter((l) => l.author.isMe);
     const others = letters.length - mine.length;
-    body.replaceChildren(hero,
+    fill(body, hero,
       h("div", { class: "card" },
         h("h2", null, "✉️ 편지 묻기"),
         h("label", { class: "f" }, "받는 사람", toSel),

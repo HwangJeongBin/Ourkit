@@ -59,7 +59,7 @@ boot(async ({ members, canEdit, root }) => {
   root.append(tabs([["week", "📅 이번 주"], ["stats", "📊 기록"]], tab, (t) => { tab = t; draw(); }), body);
   const D = live("done", (rows) => { done = rows; draw(); });
 
-  const assignee = (i, mon) => people.length ? people[(((i + weekNo(mon)) % people.length) + people.length) % people.length] : "";
+  function assignee(i, mon) { return people.length ? people[(((i + weekNo(mon)) % people.length) + people.length) % people.length] : ""; }
 
   function draw() { if (tab === "week") drawWeek(); else drawStats(); }
 
@@ -89,7 +89,7 @@ boot(async ({ members, canEdit, root }) => {
     rows.forEach((r) => { counts[r.author.name] = (counts[r.author.name] || 0) + 1; });
     const best = Object.entries(counts).sort((a, b) => b[1] - a[1]);
     const kings = best.filter((b) => b[1] === best[0]?.[1]).map((b) => b[0]);
-    body.replaceChildren(nav,
+    fill(body, nav,
       h("div", { class: "card king" },
         h("p", { class: "crown" }, "👑"),
         h("p", { class: "muted small" }, week === thisMonday ? "이번 주 수고왕" : "이 주의 수고왕"),
@@ -104,7 +104,7 @@ boot(async ({ members, canEdit, root }) => {
     const counts = Object.fromEntries(people.map((p) => [p, 0]));
     done.filter((r) => weeks.includes(r.data.week)).forEach((r) => { counts[r.author.name] = (counts[r.author.name] || 0) + 1; });
     const max = Math.max(1, ...Object.values(counts));
-    body.replaceChildren(h("div", { class: "card" },
+    fill(body, h("div", { class: "card" },
       h("h2", null, "최근 4주 동안 한 집안일"),
       Object.entries(counts).sort((a, b) => b[1] - a[1]).map(([n, v]) => h("div", { class: "count-row" },
         h("span", { class: "n" }, n),

@@ -41,18 +41,18 @@ boot(async ({ canEdit, members, root }) => {
   const ideaBox = h("div");
   root.append(head, mineBox, infoBox, revealBox, ideaBox);
 
-  const revealed = () => !!settings.revealAt && ymd() >= settings.revealAt;
-  const roundKey = () => `round${settings.round}`;
+  function revealed() { return !!settings.revealAt && ymd() >= settings.revealAt; }
+  function roundKey() { return `round${settings.round}`; }
 
   function drawMine() {
     if (members.length < 2) {
-      mineBox.replaceChildren(h("div", { class: "card center" },
+      fill(mineBox, h("div", { class: "card center" },
         h("p", null, "마니또는 두 명 이상일 때 할 수 있어요."),
         h("p", { class: "muted small", style: { marginTop: "6px" } }, "공간에 친구를 초대한 뒤 다시 열어 주세요.")));
       return;
     }
     if (giveTo === undefined) {
-      mineBox.replaceChildren(h("div", { class: "card secret-card" },
+      fill(mineBox, h("div", { class: "card secret-card" },
         h("p", { class: "label" }, `${settings.round}번째 마니또`),
         h("p", { class: "name" }, "두근두근"),
         h("button", { class: "btn block", onclick: (e) => act(async () => {
@@ -64,12 +64,12 @@ boot(async ({ canEdit, members, root }) => {
       return;
     }
     if (!giveTo) {
-      mineBox.replaceChildren(h("div", { class: "card center" },
+      fill(mineBox, h("div", { class: "card center" },
         h("p", null, "짝을 뽑은 뒤에 들어와서 이번 판에는 짝이 없어요."),
         h("p", { class: "muted small", style: { marginTop: "6px" } }, "만든 사람이 새 판을 시작하면 함께할 수 있어요.")));
       return;
     }
-    mineBox.replaceChildren(h("div", { class: "card secret-card" },
+    fill(mineBox, h("div", { class: "card secret-card" },
       h("p", { class: "label" }, "내가 몰래 챙길 사람"),
       h("p", { class: `name${hidden ? " hidden" : ""}`, "aria-hidden": String(hidden) }, hidden ? "비밀이에요" : `${giveTo}님`),
       h("button", { class: "btn", onclick: () => { hidden = !hidden; drawMine(); } }, hidden ? "👀 다시 보기" : "🙈 가리기")));
@@ -81,7 +81,7 @@ boot(async ({ canEdit, members, root }) => {
       ["선물 예산", settings.budget || "자유"],
       ["참여", `${members.length}명`]
     ];
-    infoBox.replaceChildren(h("div", { class: "card" },
+    fill(infoBox, h("div", { class: "card" },
       h("h2", null, "📌 이번 판 약속"),
       h("dl", { class: "info", style: { margin: 0 } }, rows.map(([k, v]) => [h("dt", null, k), h("dd", null, v)])),
       settings.note && h("p", { class: "small", style: { marginTop: "10px" } }, `💬 ${settings.note}`)));
@@ -91,10 +91,10 @@ boot(async ({ canEdit, members, root }) => {
   const wordInput = h("input", { placeholder: "한마디 (선택)", maxlength: 60, "aria-label": "한마디" });
   const reveals = live("reveals", drawReveal);
   function drawReveal(rows) {
-    if (!revealed()) { revealBox.replaceChildren(); return; }
+    if (!revealed()) { fill(revealBox); return; }
     const mine = rows.filter((r) => r.data.round === settings.round);
     const done = mine.some((r) => r.author.isMe);
-    revealBox.replaceChildren(h("div", { class: "card" },
+    fill(revealBox, h("div", { class: "card" },
       h("h2", null, "🎉 마니또 공개"),
       mine.length
         ? h("ul", { class: "list" }, mine.map((r) => h("li", null, h("span", { class: "grow" }, `${r.author.name} → ${r.data.to}`), r.data.word && h("span", { class: "muted small" }, r.data.word))))
@@ -113,7 +113,7 @@ boot(async ({ canEdit, members, root }) => {
   // 입력칸은 한 번만 만들고, 목록만 다시 그립니다(쓰던 글 유지).
   const ideaInput = h("input", { placeholder: "예: 몰래 음료수 두고 가기", maxlength: 60, "aria-label": "미션 아이디어" });
   const ideaList = h("div");
-  ideaBox.replaceChildren(h("div", { class: "card" },
+  fill(ideaBox, h("div", { class: "card" },
     h("h2", null, "💡 몰래 챙기기 아이디어"),
     ideaList,
     h("div", { class: "row", style: { marginTop: "10px" } }, h("div", { class: "grow" }, ideaInput),
@@ -124,7 +124,7 @@ boot(async ({ canEdit, members, root }) => {
         await ideas.reload();
       }, e.currentTarget) }, "올리기"))));
   const ideas = live("missions", (rows) => {
-    ideaList.replaceChildren(rows.length
+    fill(ideaList, rows.length
       ? h("ul", { class: "list" }, rows.slice().reverse().map((r) => h("li", null,
           h("span", { class: "grow" }, r.data.text),
           r.author.isMe && h("button", { class: "btn ghost sm", onclick: (e) => act(async () => { await ideas.col.remove(r.id); await ideas.reload(); }, e.currentTarget) }, "지우기"))))

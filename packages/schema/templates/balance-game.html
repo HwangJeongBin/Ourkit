@@ -63,15 +63,15 @@ boot(async ({ canEdit, root }) => {
     const added = questions.map((r) => ({ id: r.id, a: r.data.a, b: r.data.b, mine: r.author.isMe, by: r.author.name }));
     return [...added.reverse(), ...base];
   }
-  const myVote = (qid) => votes.find((v) => v.author.isMe && v.data.q === qid);
+  function myVote(qid) { return votes.find((v) => v.author.isMe && v.data.q === qid); }
 
   function draw() {
     const qs = allQuestions();
     const done = qs.filter((q) => myVote(q.id)).length;
-    progress.replaceChildren(
+    fill(progress,
       h("span", null, `${qs.length}개 중 ${done}개 골랐어요`),
       h("div", { class: "bar" }, h("i", { style: { width: qs.length ? `${(done / qs.length) * 100}%` : "0" } })));
-    list.replaceChildren(...(qs.length ? qs.map(card) : [h("p", { class: "empty card" }, "아직 질문이 없어요. 아래에서 첫 질문을 만들어 보세요!")]));
+    fill(list, ...(qs.length ? qs.map(card) : [h("p", { class: "empty card" }, "아직 질문이 없어요. 아래에서 첫 질문을 만들어 보세요!")]));
   }
 
   function card(q) {

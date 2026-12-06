@@ -60,7 +60,7 @@ boot(async ({ canEdit, root }) => {
 
   function draw() {
     if (!quiz || (!quiz.questions?.length && !quiz.cross?.words?.length)) {
-      body.replaceChildren(h("div", { class: "card center" },
+      fill(body, h("div", { class: "card center" },
         h("p", { style: { fontSize: "40px" } }, "💌"),
         h("p", { style: { fontWeight: 700, margin: "8px 0 4px" } }, "아직 문제가 없어요"),
         h("p", { class: "muted small" }, canEdit ? "오른쪽 위 ⚙️에서 우리만 아는 문제를 만들어 주세요." : "만든 사람이 문제를 준비하고 있어요."),
@@ -72,8 +72,8 @@ boot(async ({ canEdit, root }) => {
     else drawRank();
   }
 
-  const total = () => (quiz.questions?.length || 0) + (quiz.cross?.words?.length || 0);
-  const solvedCount = () => Object.keys(progress.q).length + Object.keys(progress.c).length;
+  function total() { return (quiz.questions?.length || 0) + (quiz.cross?.words?.length || 0); }
+  function solvedCount() { return Object.keys(progress.q).length + Object.keys(progress.c).length; }
 
   async function check(kind, id, value) {
     const v = value.trim();
@@ -89,7 +89,7 @@ boot(async ({ canEdit, root }) => {
 
   function drawQuestions() {
     const qs = quiz.questions || [];
-    body.replaceChildren(
+    fill(body,
       h("p", { class: "muted small", style: { margin: "0 0 10px" } }, `${total()}문제 중 ${solvedCount()}문제 맞혔어요`),
       ...(qs.length ? qs.map((q, i) => {
         const done = progress.q[q.id];
@@ -139,14 +139,14 @@ boot(async ({ canEdit, root }) => {
       const ws = words.filter((x) => x.dir === dir).sort((a, b) => a.n - b.n);
       return ws.length ? [h("p", { class: "clue-dir" }, label), h("ul", { class: "list" }, ws.map(clue))] : [];
     };
-    body.replaceChildren(h("div", { class: "card" }, grid, group("a", "가로 ➡️"), group("d", "세로 ⬇️")));
+    fill(body, h("div", { class: "card" }, grid, group("a", "가로 ➡️"), group("d", "세로 ⬇️")));
   }
 
   async function drawRank() {
-    body.replaceChildren(h("p", { class: "muted center pad" }, "불러오는 중…"));
+    fill(body, h("p", { class: "muted center pad" }, "불러오는 중…"));
     const top = await act(() => OK.scores(`s${quiz.v}`).top(10));
     if (tab !== "r") return;
-    body.replaceChildren(h("div", { class: "card" },
+    fill(body, h("div", { class: "card" },
       h("h2", null, `맞힌 문제 수 (총 ${total()}문제)`),
       top && top.length
         ? top.map((t) => h("div", { class: "rank" }, h("span", { class: "no" }, ["🥇", "🥈", "🥉"][t.rank - 1] || t.rank),

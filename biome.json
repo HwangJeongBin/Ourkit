@@ -7,6 +7,7 @@
       "**/dist",
       "**/drizzle/meta",
       "**/*.gen.ts",
+      "packages/schema/templates",
       "**/.wrangler",
       "**/test-results",
       "**/playwright-report"

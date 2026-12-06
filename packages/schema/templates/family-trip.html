@@ -50,21 +50,21 @@ boot(async ({ canEdit, root }) => {
       const d = daysBetween(today, trip.start);
       big = d > 0 ? `D-${d}` : today <= end ? `여행 ${daysBetween(trip.start, today) + 1}일째` : "다녀왔어요 💛";
     }
-    hero.replaceChildren(h("div", { class: "card hero" },
+    fill(hero, h("div", { class: "card hero" },
       h("p", { class: "small" }, trip.title || "우리 가족 여행"),
       h("p", { class: "dday" }, big),
       h("p", { class: "small", style: { marginTop: "6px" } },
         trip.start ? `${prettyDay(trip.start)}부터 ${trip.days}일` : canEdit ? "⚙️에서 날짜를 정해 주세요" : "날짜를 정하는 중이에요",
         trip.place ? ` · 📍 ${trip.place}` : "")));
     if (day > trip.days) day = 1;
-    dayBar.replaceChildren(...Array.from({ length: trip.days }, (_, i) => i + 1).map((n) =>
+    fill(dayBar, ...Array.from({ length: trip.days }, (_, i) => i + 1).map((n) =>
       h("button", { role: "tab", "aria-selected": String(n === day), onclick: () => { day = n; drawHero(); drawList(); } },
         `${n}일차`, trip.start ? h("span", { class: "tiny", style: { fontWeight: 500, marginLeft: "4px" } }, prettyDay(addDays(trip.start, n - 1)).replace(/^\d+월 /, "")) : "")));
   }
 
   function drawList() {
     const mine = plans.filter((p) => Number(p.data.day) === day).sort((a, b) => String(a.data.time || "99").localeCompare(String(b.data.time || "99")));
-    list.replaceChildren(h("div", { class: "card" }, mine.length
+    fill(list, h("div", { class: "card" }, mine.length
       ? mine.map((p) => h("div", { class: "plan" },
           h("span", { class: "time" }, p.data.time || "언제든"),
           h("div", null,

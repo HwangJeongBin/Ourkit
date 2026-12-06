@@ -83,6 +83,12 @@ function add(el, kid) {
   if (Array.isArray(kid)) kid.forEach(function (k) { add(el, k); });
   else el.append(kid instanceof Node ? kid : String(kid));
 }
+// 안을 비우고 다시 채우기. h() 처럼 false·null 은 건너뛰고 배열은 펼칩니다.
+function fill(el) {
+  el.replaceChildren();
+  for (var i = 1; i < arguments.length; i++) add(el, arguments[i]);
+  return el;
+}
 function $(sel) { return document.querySelector(sel); }
 
 var toastTimer = null;
@@ -194,7 +200,8 @@ function daysBetween(a, b) {
 var WEEK = ["일", "월", "화", "수", "목", "금", "토"];
 function prettyDay(day) {
   var d = new Date(day + "T00:00:00Z");
-  return (d.getUTCMonth() + 1) + "월 " + d.getUTCDate() + "일 (" + WEEK[d.getUTCDay()] + ")";
+  var y = day.slice(0, 4) !== ymd().slice(0, 4) ? d.getUTCFullYear() + "년 " : "";
+  return y + (d.getUTCMonth() + 1) + "월 " + d.getUTCDate() + "일 (" + WEEK[d.getUTCDay()] + ")";
 }
 function won(n) { return Math.round(n).toLocaleString("ko-KR") + "원"; }
 function uid() { return Math.random().toString(36).slice(2, 9); }

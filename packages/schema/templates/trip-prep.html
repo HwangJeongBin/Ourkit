@@ -71,7 +71,7 @@ boot(async ({ me, members, canEdit, root }) => {
     const left = items.filter((it) => !claims.some((c) => c.data.item === it.id)).length;
     leftNote.textContent = !items.length ? "" : left ? `아직 ${left}개는 챙길 사람이 없어요` : "모든 준비물에 챙길 사람이 있어요 👍";
     leftNote.hidden = !items.length;
-    body.replaceChildren(
+    fill(body,
       packForm,
       h("div", { class: "card" }, items.length
         ? h("ul", { class: "list" }, items.map((it) => {
@@ -117,7 +117,7 @@ boot(async ({ me, members, canEdit, root }) => {
   function drawMoney() {
     const total = expenses.reduce((s, x) => s + (Number(x.data.amount) || 0), 0);
     const sends = settle();
-    body.replaceChildren(
+    fill(body,
       h("div", { class: "card" },
         h("div", { class: "sum" }, h("span", { class: "muted" }, "모두 쓴 돈"), h("b", null, won(total))),
         h("p", { class: "muted small" }, `${names.length}명이 똑같이 나누면 1명당 약 ${won(names.length ? total / names.length : 0)}`)),
