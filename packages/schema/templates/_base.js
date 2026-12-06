@@ -9,6 +9,7 @@ function memoryOurkit() {
   var secrets = { answers: {}, locked: {} };
   var seq = 0;
   var draws = {};
+  var photos = {};
   function col(name) {
     if (cols[name]) return cols[name];
     var rows = [];
@@ -57,6 +58,12 @@ function memoryOurkit() {
     draw: {
       manitto: async function () { return { giveTo: null }; },
       pick: async function (k, c, n) { if (!draws[k]) draws[k] = c.slice().sort(function () { return Math.random() - 0.5; }).slice(0, n || 1); return draws[k]; }
+    },
+    photo: {
+      add: async function (file) { var id = "p" + ++seq; photos[id] = { url: URL.createObjectURL(file), createdAt: new Date().toISOString() }; return { id: id }; },
+      url: async function (id) { if (!photos[id]) throw new Error("찾을 수 없습니다."); return photos[id].url; },
+      list: async function () { return Object.keys(photos).map(function (id) { return { id: id, author: { name: me.name, isMe: true }, canRemove: true, createdAt: photos[id].createdAt }; }); },
+      remove: async function (id) { delete photos[id]; return true; }
     }
   };
 }

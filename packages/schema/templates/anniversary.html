@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>우리의 기념일</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #fff4f6; --accent: #e11d48; --soft: #ffe4ea; --line: #fbd0da; }
+  .hero { background: linear-gradient(135deg, #fb7185, #e11d48); color: #fff; border: 0; text-align: center; padding: 22px 16px; }
+  .hero .names { font-weight: 700; opacity: 0.95; }
+  .hero .big { font-size: 36px; font-weight: 900; line-height: 1.15; margin: 6px 0 4px; }
+  .hero .since { font-size: 14px; opacity: 0.9; }
+  .soon { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .soon:first-of-type { border-top: 0; }
+  .soon .name { flex: 1; min-width: 0; font-weight: 700; }
+  .soon .when { font-size: 13px; color: var(--muted); font-weight: 500; }
+  .soon .d { font-weight: 900; color: var(--accent); white-space: nowrap; }
+  .soon .d.today { background: var(--accent); color: #fff; padding: 2px 10px; border-radius: 999px; }
+  .month { font-size: 14px; font-weight: 800; color: var(--muted); margin: 18px 4px 8px; }
+  .memory { padding: 0; overflow: hidden; }
+  .memory .pic { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; background: var(--soft); border: 0; padding: 0; cursor: zoom-in; }
+  .memory .pic.wait { display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 14px; cursor: default; }
+  .memory .body { padding: 12px 14px 8px; }
+  .memory .meta { display: flex; gap: 6px; align-items: baseline; font-size: 13px; color: var(--muted); }
+  .memory .meta b { color: var(--accent); }
+  .memory .text { margin-top: 6px; white-space: pre-wrap; word-break: break-word; }
+  .memory .foot { display: flex; align-items: center; gap: 2px; padding: 0 6px 6px 14px; font-size: 13px; color: var(--muted); }
+  .memory .foot span { flex: 1; }
+  .picked { display: block; width: 100%; max-height: 220px; object-fit: cover; border-radius: 12px; margin-top: 8px; }
+  .full { display: block; width: 100%; border-radius: 12px; }
+  .event { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line); }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 공용 "dday": { title, since(YYYY-MM-DD), events: [{ id, name, date, yearly }] } — 만든 사람이 ⚙️에서 정함.
+// 추억 "memories": { date, text, photoId } — 누구나 남기고, 고치기는 쓴 사람, 지우기는 쓴 사람·만든 사람.
+// 사진은 ourkit.photo 로만 올리고 보여 줍니다(공간 멤버만, 1MB 아래로 자동으로 줄여 줌).
+boot(async ({ canEdit, root }) => {
+  let info = (await OK.shared.get("dday")) || { title: "", since: "", events: [] };
+  if (!Array.isArray(info.events)) info.events = [];
+  let memories = [];
+  const top = h("div", { class: "top" },
+    h("div", { class: "emoji" }, "💞"),
+    h("div", { style: { flex: 1, minWidth: 0 } }, h("h1", null, "우리의 기념일"), h("p", { class: "sub" }, "함께한 날을 세고, 추억을 사진과 남겨요")),
+    canEdit && h("button", { class: "icon-btn", "aria-label": "기념일 설정", onclick: openSettings }, "⚙️"));
+  const hero = h("div");
+  const soon = h("div");
+  const timeline = h("div");
+  root.append(top, hero, soon,
+    h("button", { class: "btn block", style: { marginTop: "4px" }, onclick: () => openMemory() }, "📷 추억 남기기"),
+    timeline);
+  const M = live("memories", (rows) => { memories = rows; drawTimeline(); });
+
+  // 처음 만난 날을 1일로 셉니다(한국식).
+  const dayCount = (day) => daysBetween(info.since, day) + 1;
+  function addYears(day, n) {
+    const d = new Date(day + "T00:00:00Z");
+    d.setUTCFullYear(d.getUTCFullYear() + n);
+    return d.toISOString().slice(0, 10);
+  }
+  function nextYearly(day, today) {
+    let y = Number(today.slice(0, 4)) - Number(day.slice(0, 4));
+    let next = addYears(day, Math.max(0, y));
+    if (next < today) next = addYears(day, Math.max(0, y) + 1);
+    return next;
+  }
+
+  function upcoming() {
+    const today = ymd();
+    const out = [];
+    if (info.since) {
+      const n = dayCount(today);
+      const k = Math.max(1, Math.ceil(n / 100));
+      for (let i = k; i < k + 2; i++) out.push({ name: `${i * 100}일`, date: addDays(info.since, i * 100 - 1) });
+      const years = Math.max(1, Number(today.slice(0, 4)) - Number(info.since.slice(0, 4)));
+      for (let y = years; y <= years + 1; y++) {
+        const d = addYears(info.since, y);
+        if (d >= today) { out.push({ name: `${y}주년`, date: d }); break; }
+      }
+    }
+    for (const e of info.events) {
+      if (!e.date) continue;
+      const d = e.yearly ? nextYearly(e.date, today) : e.date;
+      if (d >= today) out.push({ name: e.name, date: d });
+    }
+    return out.filter((x) => x.date >= today).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4);
+  }
+
+  function drawHero() {
+    const today = ymd();
+    const title = info.title || "우리 둘";
+    if (!info.since) {
+      fill(hero, h("div", { class: "card hero" },
+        h("p", { class: "names" }, title),
+        h("p", { class: "big" }, "💞"),
+        h("p", { class: "since" }, canEdit ? "⚙️에서 처음 만난 날을 정해 주세요" : "처음 만난 날을 정하는 중이에요")));
+    } else {
+      const n = dayCount(today);
+      fill(hero, h("div", { class: "card hero" },
+        h("p", { class: "names" }, title),
+        h("p", { class: "big" }, n > 0 ? `${n.toLocaleString("ko-KR")}일째` : `D-${1 - n}`),
+        h("p", { class: "since" }, `${prettyDay(info.since)}부터 함께`)));
+    }
+    const list = upcoming();
+    fill(soon, list.length > 0 && h("div", { class: "card" },
+      h("h2", null, "다가오는 날"),
+      list.map((x) => {
+        const d = daysBetween(today, x.date);
+        return h("div", { class: "soon" },
+          h("p", { class: "name" }, x.name, h("br"), h("span", { class: "when" }, prettyDay(x.date))),
+          h("span", { class: d === 0 ? "d today" : "d" }, d === 0 ? "오늘! 🎉" : `D-${d}`));
+      })));
+  }
+
+  // 사진은 화면에 보일 때 받아 옵니다(한 번 받은 사진은 ourkit 이 기억해 둠).
+  const seen = new IntersectionObserver((entries) => {
+    for (const en of entries) {
+      if (!en.isIntersecting) continue;
+      seen.unobserve(en.target);
+      loadPic(en.target);
+    }
+  }, { rootMargin: "300px" });
+  // 받아 둔 사진 주소: 목록을 다시 그릴 때 깜빡이지 않게 바로 그립니다.
+  const urls = {};
+  const picImg = (url, alt) => h("img", { class: "pic", src: url, alt, onclick: () => sheet("사진", h("img", { class: "full", src: url, alt })) });
+  async function loadPic(box) {
+    const id = box.dataset.photo;
+    try {
+      const url = await OK.photo.url(id);
+      urls[id] = url;
+      box.replaceWith(picImg(url, box.dataset.alt || "추억 사진"));
+    } catch (e) {
+      box.textContent = "사진을 불러오지 못했어요";
+    }
+  }
+
+  function drawTimeline() {
+    const rows = memories.slice().sort((a, b) =>
+      String(b.data.date).localeCompare(String(a.data.date)) || String(b.createdAt).localeCompare(String(a.createdAt)));
+    if (rows.length === 0) {
+      fill(timeline, h("div", { class: "card", style: { marginTop: "12px" } }, h("p", { class: "empty" }, "첫 추억을 남겨 보세요 📷")));
+      return;
+    }
+    let month = "";
+    const out = [];
+    for (const m of rows) {
+      const ym = String(m.data.date || "").slice(0, 7);
+      if (ym !== month) {
+        month = ym;
+        out.push(h("p", { class: "month" }, ym ? `${ym.slice(0, 4)}년 ${Number(ym.slice(5))}월` : "날짜 없음"));
+      }
+      let pic = null;
+      if (m.data.photoId) {
+        const alt = m.data.text ? String(m.data.text).slice(0, 40) : "추억 사진";
+        if (urls[m.data.photoId]) pic = picImg(urls[m.data.photoId], alt);
+        else {
+          pic = h("div", { class: "pic wait", "data-photo": m.data.photoId, "data-alt": alt }, "사진 불러오는 중…");
+          seen.observe(pic);
+        }
+      }
+      const n = info.since && m.data.date ? dayCount(m.data.date) : null;
+      out.push(h("div", { class: "card memory" },
+        pic,
+        h("div", { class: "body" },
+          h("p", { class: "meta" }, m.data.date ? prettyDay(m.data.date) : "", n !== null && n > 0 && h("b", null, `${n}일째`)),
+          m.data.text && h("p", { class: "text" }, m.data.text)),
+        h("div", { class: "foot" },
+          h("span", null, `${m.author.name}님이 남김`),
+          m.author.isMe && h("button", { class: "btn ghost sm", onclick: () => openMemory(m) }, "고치기"),
+          (m.author.isMe || canEdit) && h("button", { class: "btn ghost sm", "aria-label": "이 추억 지우기", onclick: () => removeMemory(m) }, "지우기"))));
+    }
+    fill(timeline, out);
+  }
+
+  function removeMemory(m) {
+    confirmBox("이 추억을 지울까요?", m.data.photoId ? "사진도 함께 지워져요." : "", async () => {
+      try {
+        await M.col.remove(m.id);
+      } catch (e) {
+        toast((e && e.message) || "지우지 못했어요. 잠시 뒤 다시 해 주세요.");
+        return false;
+      }
+      if (m.data.photoId) await OK.photo.remove(m.data.photoId).catch(() => {});
+      await M.reload();
+      toast("지웠어요");
+    });
+  }
+
+  // 브라우저 확인 창 대신 아래에서 올라오는 창으로 묻습니다.
+  function confirmBox(title, detail, onYes) {
+    sheet(title, h("p", { class: "muted small" }, detail || "지우면 되돌릴 수 없어요."), { saveText: "지우기", cancelText: "그만두기", onSave: onYes });
+  }
+
+  function openMemory(m) {
+    const d = m ? m.data : { date: ymd(), text: "", photoId: "" };
+    const date = h("input", { type: "date", value: d.date || ymd() });
+    const text = h("textarea", { maxlength: 300, placeholder: "예: 처음 같이 간 바다. 바람이 엄청 불었지" });
+    text.value = d.text || "";
+    let file = null;
+    let dropPhoto = false;
+    const shown = h("div");
+    const input = h("input", { type: "file", accept: "image/*", "aria-label": "사진 고르기", style: { display: "none" } });
+    const pickBtn = h("button", { class: "btn line block", type: "button", onclick: () => input.click() }, d.photoId ? "📷 사진 바꾸기" : "📷 사진 고르기 (선택)");
+    const dropBtn = d.photoId && h("button", { class: "btn ghost sm", type: "button", onclick: () => { dropPhoto = true; file = null; fill(shown, h("p", { class: "muted small", style: { marginTop: "8px" } }, "저장하면 사진을 빼요")); } }, "사진 빼기");
+    input.addEventListener("change", () => {
+      file = input.files && input.files[0] ? input.files[0] : null;
+      dropPhoto = false;
+      fill(shown, file && h("img", { class: "picked", src: URL.createObjectURL(file), alt: "고른 사진" }));
+    });
+    sheet(m ? "추억 고치기" : "추억 남기기", h("div", null,
+      h("label", { class: "f" }, "언제?", date),
+      h("label", { class: "f" }, "어떤 날이었나요?", text),
+      h("div", { class: "f" }, "사진"),
+      pickBtn, input, dropBtn, shown),
+      { saveText: m ? "저장" : "남기기", onSave: async () => {
+        if (!text.value.trim() && !file && !(d.photoId && !dropPhoto)) { toast("글이나 사진을 남겨 주세요."); return false; }
+        let photoId = dropPhoto ? "" : d.photoId || "";
+        let uploaded = "";
+        try {
+          if (file) {
+            toast("사진 올리는 중…");
+            uploaded = (await OK.photo.add(file)).id;
+            photoId = uploaded;
+          }
+          const data = { date: date.value || ymd(), text: text.value.trim(), photoId };
+          if (m) await M.col.update(m.id, data);
+          else await M.col.add(data);
+        } catch (e) {
+          // 기록을 못 남겼으면 방금 올린 사진도 지워 자리를 비우고, 창은 열어 둬 다시 시도할 수 있게 합니다.
+          if (uploaded) await OK.photo.remove(uploaded).catch(() => {});
+          toast((e && e.message) || "저장하지 못했어요. 잠시 뒤 다시 해 주세요.");
+          return false;
+        }
+        if (m && d.photoId && d.photoId !== photoId) await OK.photo.remove(d.photoId).catch(() => {});
+        await M.reload();
+        toast(m ? "저장했어요" : "추억을 남겼어요 💞");
+      } });
+  }
+
+  function openSettings() {
+    const title = h("input", { maxlength: 30, placeholder: "예: 민지 💞 하니", value: info.title || "" });
+    const since = h("input", { type: "date", value: info.since || "" });
+    let events = info.events.map((e) => Object.assign({}, e));
+    const evBox = h("div");
+    function drawEvents() {
+      fill(evBox, events.map((e, i) => h("div", { class: "event" },
+        h("div", null,
+          h("input", { maxlength: 20, placeholder: "예: 첫 여행", value: e.name, "aria-label": "기념일 이름", oninput: (ev) => { e.name = ev.target.value; } }),
+          h("div", { class: "row", style: { marginTop: "6px" } },
+            h("input", { type: "date", class: "grow", value: e.date, "aria-label": "기념일 날짜", oninput: (ev) => { e.date = ev.target.value; } }),
+            h("label", { class: "small", style: { whiteSpace: "nowrap" } },
+              h("input", { type: "checkbox", style: { width: "auto", minHeight: 0, marginRight: "4px" }, checked: !!e.yearly, onchange: (ev) => { e.yearly = ev.target.checked; } }), "매년"))),
+        h("button", { class: "btn ghost sm", "aria-label": "기념일 빼기", onclick: () => { events.splice(i, 1); drawEvents(); } }, "✕"))));
+    }
+    drawEvents();
+    sheet("기념일 설정", h("div", null,
+      h("label", { class: "f" }, "우리 이름", title),
+      h("label", { class: "f" }, "처음 만난 날 (1일)", since),
+      h("div", { class: "f" }, "챙길 날 (생일·첫 여행 등)"),
+      evBox,
+      h("button", { class: "btn sub block sm", style: { marginTop: "8px" }, onclick: () => { if (events.length >= 20) { toast("20개까지 둘 수 있어요."); return; } events.push({ id: uid(), name: "", date: "", yearly: true }); drawEvents(); } }, "+ 챙길 날 추가")),
+      { onSave: async () => {
+        events = events.filter((e) => e.name.trim() && e.date).map((e) => ({ id: e.id, name: e.name.trim(), date: e.date, yearly: !!e.yearly }));
+        info = { title: title.value.trim(), since: since.value, events };
+        await OK.shared.set("dday", info);
+        drawHero();
+        drawTimeline();
+        toast("저장했어요");
+      } });
+  }
+
+  drawHero();
+  drawTimeline();
+});
+</script>
+</body>
+</html>

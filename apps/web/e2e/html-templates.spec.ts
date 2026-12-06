@@ -2,7 +2,7 @@ import { type FrameLocator, type Page, expect, test } from "@playwright/test";
 import { devLogin, shot } from "./helpers";
 
 /**
- * 기본 HTML 템플릿 8개(2-7): 소개 → 미리보기 → 공간에 올리기 → 실행 → 간단한 조작.
+ * 기본 HTML 템플릿 9개(2-7, 기념일은 2단계 ⑤): 소개 → 미리보기 → 공간에 올리기 → 실행 → 간단한 조작.
  * 휴대폰 폭(360px)에서 앱 화면이 옆으로 넘치지 않는지도 봅니다.
  */
 interface Case {
@@ -88,7 +88,30 @@ const CASES: Case[] = [
       await expect(run.getByText("점심 - 물회")).toBeVisible();
     },
   },
+  {
+    id: "anniversary",
+    name: "기념일 D-day",
+    title: "우리의 기념일",
+    heading: "우리의 기념일",
+    act: async (run) => {
+      await run.getByRole("button", { name: "기념일 설정" }).click();
+      await run.getByLabel("처음 만난 날 (1일)").fill("2026-01-01");
+      await run.getByRole("button", { name: "저장" }).click();
+      await expect(run.getByText(/\d+일째/).first()).toBeVisible();
+      await expect(run.getByText("다가오는 날")).toBeVisible();
+      await run.getByRole("button", { name: "📷 추억 남기기" }).click();
+      await run.getByLabel("어떤 날이었나요?").fill("첫 데이트");
+      await run.getByRole("button", { name: "남기기", exact: true }).click();
+      await expect(run.getByText("첫 데이트")).toBeVisible();
+    },
+  },
 ];
+
+/** 링크로 공유하지 않는 템플릿과 그 안내 */
+const MEMBER_ONLY: Record<string, RegExp> = {
+  manitto: /공간 멤버끼리 짝을 뽑아서/,
+  anniversary: /사진을 공간 멤버끼리만 보도록/,
+};
 
 /** 실행 칸(iframe) 문서가 옆으로 넘치지 않는지 */
 async function expectNoSideScroll(page: Page) {
@@ -140,10 +163,11 @@ for (const c of CASES) {
     await expectNoSideScroll(page);
     await shot(page, `t-${c.id}`);
 
-    // 링크 공유: 마니또(멤버끼리 짝 뽑기)만 잠겨 있고, 나머지 기본 템플릿은 켤 수 있음
+    // 링크 공유: 마니또(멤버끼리 짝 뽑기)·기념일(사진)은 잠겨 있고, 나머지 기본 템플릿은 켤 수 있음
     await page.getByRole("link", { name: "공유" }).click();
-    if (c.id === "manitto") {
-      await expect(page.getByText(/공간 멤버끼리 짝을 뽑아서/)).toBeVisible();
+    const locked = MEMBER_ONLY[c.id];
+    if (locked) {
+      await expect(page.getByText(locked)).toBeVisible();
       await expect(page.getByRole("switch").first()).toBeDisabled();
     } else {
       await expect(page.getByText(/앱 설정\(⚙️\)을 바꿀 수 없어요/)).toBeVisible();
