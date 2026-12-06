@@ -1,6 +1,6 @@
 import { createApp, createKakaoClient, loadConfig, noopChangeFeed } from "@ourkit/api";
 import { createWebCore } from "@ourkit/web/server/core";
-import { bindingRateLimiter, cfClientIp, hyperdriveDatabase } from "./adapters";
+import { bindingRateLimiter, cfClientIp, hyperdriveDatabase, kvPhotoStore } from "./adapters";
 import type { Env } from "./env";
 
 /**
@@ -38,6 +38,7 @@ function apiFor(env: Env) {
     rateLimiter: bindingRateLimiter(env, now),
     clientIp: cfClientIp,
     changes: noopChangeFeed,
+    photos: kvPhotoStore(env.PHOTOS),
   });
   cached = { env, api, origin: config.apiOrigin.replace(/\/$/, "") };
   return cached;

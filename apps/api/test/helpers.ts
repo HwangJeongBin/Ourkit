@@ -5,6 +5,7 @@ import { loadConfig } from "../src/config";
 import { createDb, sharedDatabase } from "../src/db/client";
 import { noopChangeFeed } from "../src/lib/changes";
 import { nodeClientIp } from "../src/lib/client-ip";
+import { createMemoryPhotoStore } from "../src/lib/photo-store";
 import { createMemoryRateLimiter } from "../src/lib/rate-limit";
 import type { Deps } from "../src/types";
 import { TEST_DATABASE_URL } from "./db-url";
@@ -71,6 +72,7 @@ export function createTestApp(
     rateLimiter: createMemoryRateLimiter(clock.now),
     clientIp: nodeClientIp(config.trustProxyHeader),
     changes: noopChangeFeed,
+    photos: createMemoryPhotoStore(),
     ...opts.deps,
   });
   return { app, clock, config };

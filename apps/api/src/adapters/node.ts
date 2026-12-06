@@ -3,6 +3,7 @@ import type { Config } from "../config";
 import { createDb, sharedDatabase } from "../db/client";
 import { noopChangeFeed } from "../lib/changes";
 import { nodeClientIp } from "../lib/client-ip";
+import { createMemoryPhotoStore } from "../lib/photo-store";
 import { createMemoryRateLimiter } from "../lib/rate-limit";
 import type { Deps } from "../types";
 
@@ -18,6 +19,7 @@ export function createNodeDeps(config: Config, opts: { now?: () => Date } = {}) 
     rateLimiter: createMemoryRateLimiter(now),
     clientIp: nodeClientIp(config.trustProxyHeader),
     changes: noopChangeFeed,
+    photos: createMemoryPhotoStore(),
   };
   return { deps, close };
 }

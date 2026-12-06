@@ -310,6 +310,7 @@ export async function deleteApp(db: Db, appId: string, userId: string, now: Date
       .delete(appHtmlVersions)
       .where(and(eq(appHtmlVersions.appId, a.appId), eq(appHtmlVersions.spaceId, a.spaceId)));
   });
+  return { appId: a.appId, spaceId: a.spaceId };
 }
 
 // ── 편집자 ──────────────────────────────────────────────

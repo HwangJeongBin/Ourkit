@@ -5,6 +5,7 @@ import {
   KvScope,
   PARTICIPANT_COOKIE,
   PARTICIPANT_HEADER,
+  PHOTO_MAX_BYTES,
   PickInput,
   PutKvInput,
   PutLocalInput,
@@ -57,6 +58,13 @@ import {
   restoreHtmlVersion,
   uploadHtml,
 } from "../services/html";
+import {
+  getPhoto,
+  listPhotos,
+  removeAppPhotos,
+  removePhoto,
+  uploadPhoto,
+} from "../services/photos";
 import {
   addRecord,
   deleteRecord,
@@ -122,6 +130,44 @@ function dataRoutes(deps: Deps, resolve: (c: Context<AppEnv>) => Promise<AppAcce
     const a = await resolve(c);
     return c.json(await resetDraw(c.var.db, a, c.req.param("key")));
   });
+  // ── 사진(⑤, 설계 11장): 공간 멤버만. 본문은 이미지 바이트 그대로 ──
+  r.get("/photos", async (c) => {
+    const a = await resolve(c);
+    return c.json(await listPhotos(c.var.db, a));
+  });
+  r.post("/photos", async (c) => {
+    const a = await resolve(c);
+    if (Number(c.req.header("content-length") ?? 0) > PHOTO_MAX_BYTES) {
+      throw errors.tooLarge("사진은 1MB까지 올릴 수 있어요.");
+    }
+    if (a.principal.kind === "member" && a.engine === "html") {
+      if (!(await deps.rateLimiter.take(a.principal.userId, "photoUpload"))) {
+        throw errors.rateLimited();
+      }
+    }
+    const bytes = new Uint8Array(await c.req.arrayBuffer());
+    const out = await uploadPhoto(c.var.db, deps.photos, a, bytes, deps.now());
+    changed(a, "records", "_photos");
+    return c.json(out, 201);
+  });
+  r.get("/photos/:photoId", async (c) => {
+    const a = await resolve(c);
+    const p = await getPhoto(c.var.db, deps.photos, a, c.req.param("photoId"));
+    return c.body(p.bytes, 200, {
+      "content-type": p.type,
+      "x-content-type-options": "nosniff",
+      "content-disposition": "inline",
+      // 사진은 id 마다 바뀌지 않습니다. 본 사람의 브라우저에만 하루 둡니다.
+      "cache-control": "private, max-age=86400",
+    });
+  });
+  r.delete("/photos/:photoId", async (c) => {
+    const a = await resolve(c);
+    const out = await removePhoto(c.var.db, deps.photos, a, c.req.param("photoId"), deps.now());
+    changed(a, "records", "_photos");
+    return c.json(out);
+  });
+
   r.get("/locked/:key", async (c) => {
     const a = await resolve(c);
     return c.json(await openLocked(c.var.db, a, c.req.param("key"), deps.now()));
@@ -253,7 +299,9 @@ export function appRoutes(deps: Deps) {
   });
   r.delete("/apps/:appId", async (c) => {
     const { userId } = requireUser(c);
-    await deleteApp(c.var.db, c.req.param("appId"), userId, deps.now());
+    const gone = await deleteApp(c.var.db, c.req.param("appId"), userId, deps.now());
+    // 지운 앱의 사진은 저장소에서도 바로 지웁니다(설계 11장).
+    await removeAppPhotos(c.var.db, deps.photos, gone, deps.now());
     return c.json({ ok: true as const });
   });
 

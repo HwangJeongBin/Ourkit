@@ -23,6 +23,8 @@ export const errors = {
   conflict: (message: string) => new HttpError(409, "conflict", message),
   tooLarge: (message = "데이터가 너무 큽니다.") => new HttpError(413, "payload_too_large", message),
   quota: (message: string) => new HttpError(409, "quota_exceeded", message),
+  unavailable: (message = "잠시 쓸 수 없어요. 조금 뒤에 다시 시도해 주세요.") =>
+    new HttpError(503, "unavailable", message),
   rateLimited: () =>
     new HttpError(429, "rate_limited", "요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요."),
   participantRequired: () => new HttpError(401, "participant_required", "먼저 참여해 주세요."),

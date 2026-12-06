@@ -40,3 +40,14 @@ export const SCORES_TOP_MAX = 100;
 export const PARTICIPANT_COOKIE = "ok_participant";
 /** 앱·WebView 처럼 쿠키를 못 쓰는 곳에서 참여자 토큰을 보내는 헤더. 참여 전에는 "new" */
 export const PARTICIPANT_HEADER = "x-ourkit-participant";
+
+// ── 사진(⑤, 설계 11장) ─────────────────────────────────
+/** 사진 하나의 최대 크기(바이트). 휴대폰에서 줄여 올리므로 보통 200~400KB */
+export const PHOTO_MAX_BYTES = 1024 * 1024;
+/** 공간 하나에 둘 수 있는 사진 수(모든 앱 합계) */
+export const PHOTO_SPACE_MAX = 200;
+/** 올릴 수 있는 이미지 종류(서버가 첫 바이트로 다시 확인) */
+export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
+export type PhotoType = (typeof PHOTO_TYPES)[number];
+/** 휴대폰에서 줄일 때 긴 변의 최대 픽셀 */
+export const PHOTO_MAX_SIDE = 1600;

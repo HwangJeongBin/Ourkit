@@ -342,7 +342,7 @@ async function actorNameOf(db: DbOrTx, a: AppAccess) {
 
 // ── 쓰기 ────────────────────────────────────────────────
 
-async function lockApp(tx: DbOrTx, a: AppAccess) {
+export async function lockApp(tx: DbOrTx, a: AppAccess) {
   await tx
     .select({ id: apps.id })
     .from(apps)
@@ -350,7 +350,7 @@ async function lockApp(tx: DbOrTx, a: AppAccess) {
     .for("update");
 }
 
-async function checkRecordQuota(tx: DbOrTx, a: AppAccess) {
+export async function checkRecordQuota(tx: DbOrTx, a: AppAccess) {
   const [{ n } = { n: 0 }] = await tx
     .select({ n: count() })
     .from(appRecords)

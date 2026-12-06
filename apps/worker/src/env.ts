@@ -7,6 +7,9 @@ export interface Env {
   RL_PARTICIPANT_WRITE?: RateLimit;
   RL_IP_WRITE?: RateLimit;
   RL_SECRET_TRY?: RateLimit;
+  RL_PHOTO_UPLOAD?: RateLimit;
+  /** 사진 저장소(설계 11장). 없으면 사진 API 는 503 */
+  PHOTOS?: KVNamespace;
 
   NODE_ENV: string;
   API_ORIGIN: string;

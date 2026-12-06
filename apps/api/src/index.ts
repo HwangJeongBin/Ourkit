@@ -4,6 +4,7 @@ export { createKakaoClient } from "./auth/kakao";
 export { type Config, loadConfig } from "./config";
 export { createDb, type Db } from "./db/client";
 export { type ChangeFeed, type AppChange, noopChangeFeed } from "./lib/changes";
+export { type PhotoStore, PhotoStoreFullError, type StoredPhoto } from "./lib/photo-store";
 export {
   RATE_RULES,
   type RateLimiter,

@@ -1,5 +1,7 @@
 import {
   type Database,
+  type PhotoStore,
+  PhotoStoreFullError,
   type RateLimiter,
   type RateRuleName,
   createDb,
@@ -33,6 +35,7 @@ export function bindingRateLimiter(env: Env, now: () => Date): RateLimiter {
     participantWrite: env.RL_PARTICIPANT_WRITE,
     ipWrite: env.RL_IP_WRITE,
     secretTry: env.RL_SECRET_TRY,
+    photoUpload: env.RL_PHOTO_UPLOAD,
   };
   return {
     async take(key, rule) {
@@ -40,6 +43,33 @@ export function bindingRateLimiter(env: Env, now: () => Date): RateLimiter {
       if (!b) return fallback.take(key, rule);
       const { success } = await b.limit({ key });
       return success;
+    },
+  };
+}
+
+/**
+ * 사진 저장소: Workers KV(무료로 시작, 설계 11장). 이미지 종류는 메타데이터에 둡니다.
+ * 하루 쓰기 한도를 넘기면 KV 가 오류를 내므로 PhotoStoreFullError 로 바꿔 사람용 말로 알립니다.
+ */
+export function kvPhotoStore(kv: KVNamespace | undefined): PhotoStore | null {
+  if (!kv) return null;
+  return {
+    async put(key, p) {
+      try {
+        await kv.put(key, p.bytes, { metadata: { type: p.type } });
+      } catch (e) {
+        if (e instanceof Error && /limit/i.test(e.message))
+          throw new PhotoStoreFullError(e.message);
+        throw e;
+      }
+    },
+    async get(key) {
+      const r = await kv.getWithMetadata<{ type?: string }>(key, "arrayBuffer");
+      if (!r.value) return null;
+      return { bytes: new Uint8Array(r.value), type: r.metadata?.type ?? "image/jpeg" };
+    },
+    async delete(key) {
+      await kv.delete(key);
     },
   };
 }

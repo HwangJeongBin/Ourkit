@@ -241,3 +241,17 @@ export const ManittoResult = z.object({ giveTo: z.string().nullable() });
 export type ManittoResult = z.infer<typeof ManittoResult>;
 export const PickResult = z.object({ result: z.array(z.string()) });
 export type PickResult = z.infer<typeof PickResult>;
+
+// ── 사진(⑤, 설계 11장) ─────────────
+export const PhotoInfo = z.object({
+  id: z.string(),
+  type: z.string(),
+  size: z.number(),
+  author: z.object({ name: z.string(), isMe: z.boolean() }),
+  /** 내가 지울 수 있는지(올린 사람·앱 만든 사람) */
+  canRemove: z.boolean(),
+  createdAt: z.string(),
+});
+export type PhotoInfo = z.infer<typeof PhotoInfo>;
+export const PhotoList = z.object({ photos: z.array(PhotoInfo) });
+export type PhotoList = z.infer<typeof PhotoList>;

@@ -3,6 +3,7 @@ import type { KakaoClient } from "./auth/kakao";
 import type { Config } from "./config";
 import type { Db } from "./db/client";
 import type { ChangeFeed } from "./lib/changes";
+import type { PhotoStore } from "./lib/photo-store";
 import type { RateLimiter } from "./lib/rate-limit";
 
 /**
@@ -34,6 +35,8 @@ export interface Deps {
   clientIp: (c: Context) => string;
   /** 앱 데이터가 바뀌었다는 알림. 지금은 재조회 방식이라 아무것도 하지 않습니다. */
   changes: ChangeFeed;
+  /** 사진 바이트 저장소(설계 11장). 없으면 사진 API 는 503 입니다. */
+  photos: PhotoStore | null;
 }
 
 export interface AuthInfo {
