@@ -1,0 +1,165 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>같이 보며 하트</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #fff1f4; --accent: #e11d48; --soft: #ffe0e7; --line: #fbcfda; }
+  .stage { position: relative; overflow: hidden; height: 300px; border-radius: 20px; background: linear-gradient(165deg, #3b0a1e, #9f1239 60%, #f43f5e); color: #fff; margin-bottom: 12px; }
+  .stage .what { position: absolute; inset: 0 0 auto 0; padding: 16px; text-align: center; }
+  .stage .what .small { opacity: 0.85; }
+  .stage .what .big { font-size: 22px; font-weight: 900; margin-top: 2px; word-break: keep-all; }
+  .stage .hint { position: absolute; inset: auto 0 16px 0; text-align: center; font-size: 13px; opacity: 0.8; }
+  .float { position: absolute; bottom: -8px; display: flex; flex-direction: column; align-items: center; pointer-events: none; animation: up 2.6s ease-out forwards; }
+  .float .e { font-size: 34px; line-height: 1; }
+  .float .n { font-size: 11px; font-weight: 700; background: rgba(0, 0, 0, 0.35); border-radius: 999px; padding: 1px 7px; margin-top: 2px; white-space: nowrap; }
+  .float.mine .e { font-size: 30px; }
+  @keyframes up {
+    0% { transform: translate(0, 0) scale(0.6); opacity: 0; }
+    12% { transform: translate(0, -30px) scale(1.1); opacity: 1; }
+    100% { transform: translate(var(--dx), -280px) scale(1); opacity: 0; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .float { animation: fade 1.6s ease-out forwards; bottom: 40%; }
+    @keyframes fade { 0% { opacity: 0; } 15% { opacity: 1; } 100% { opacity: 0; } }
+  }
+  .people { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin-bottom: 12px; }
+  .people .dot { width: 8px; height: 8px; border-radius: 50%; background: #22c55e; display: inline-block; margin-right: 4px; }
+  .heart-btn { width: 100%; height: 88px; border: 0; border-radius: 22px; background: var(--accent); color: #fff; font-size: 40px; box-shadow: 0 6px 18px rgba(225, 29, 72, 0.35); touch-action: manipulation; }
+  .heart-btn:active { transform: scale(0.97); }
+  .reacts { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-top: 10px; }
+  .reacts button { height: 54px; border: 1px solid var(--line); border-radius: 16px; background: #fff; font-size: 26px; touch-action: manipulation; }
+  .reacts button:active { background: var(--soft); }
+  .count { display: flex; justify-content: space-around; text-align: center; }
+  .count b { display: block; font-size: 22px; }
+  .recent { list-style: none; padding: 0; margin: 0; }
+  .recent li { padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+  .recent li:first-child { border-top: 0; }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 지금 같은 앱을 보고 있는 사람끼리 하트·반응을 주고받아요(ourkit.room).
+// 반응은 저장되지 않는 짧은 신호예요. 공용 "show": {title} — 오늘 같이 볼 것(만든 사람이 정함).
+var REACTS = ["❤️", "😂", "😮", "😢", "👏"];
+var GAP_MS = 150; // 너무 빨리 누르면 사이를 둠(1초 10개 한도 안쪽)
+
+boot(async ({ canEdit, root }) => {
+  let show = (await OK.shared.get("show")) || { title: "" };
+  let people = [];
+  let sent = 0;
+  let got = 0;
+  let lastSend = 0;
+  let warned = false;
+  const recent = [];
+
+  const top = h("div", { class: "top" },
+    h("div", { class: "emoji" }, "💗"),
+    h("div", { style: { flex: 1, minWidth: 0 } }, h("h1", null, "같이 보며 하트"), h("p", { class: "sub" }, "지금 함께 보는 사람에게 마음을 바로 보내요")),
+    canEdit && h("button", { class: "icon-btn", "aria-label": "설정", onclick: openSettings }, "⚙️"));
+  const what = h("div", { class: "what" });
+  const stage = h("div", { class: "stage", "aria-hidden": "true" }, what, h("p", { class: "hint" }, "아래 버튼을 누르면 모두의 화면에 떠올라요"));
+  const peopleRow = h("div", { class: "people", "aria-label": "지금 보는 사람" });
+  const counts = h("div", { class: "card count" });
+  const recentList = h("ul", { class: "recent", "aria-label": "받은 반응" });
+  root.append(top, peopleRow, stage,
+    h("button", { class: "heart-btn", "aria-label": "하트 보내기", onclick: () => react("❤️") }, "❤️"),
+    h("div", { class: "reacts" }, REACTS.slice(1).map((e) => h("button", { "aria-label": `${e} 보내기`, onclick: () => react(e) }, e))),
+    h("div", { style: { height: "12px" } }),
+    counts,
+    h("div", { class: "card" }, h("h2", null, "방금 받은 반응"), recentList));
+
+  function drawWhat() {
+    fill(what,
+      h("p", { class: "small" }, "오늘 같이 보는 것"),
+      h("p", { class: "big" }, show.title || (canEdit ? "⚙️에서 정해 주세요" : "무엇을 볼지 정하는 중이에요")));
+  }
+  function drawPeople() {
+    const others = people.filter((p) => !p.isMe);
+    fill(peopleRow,
+      people.map((p) => h("span", { class: "chip" }, h("i", { class: "dot" }), p.isMe ? `${p.name}(나)` : p.name)),
+      others.length === 0 && h("span", { class: "muted small" }, "다른 사람이 앱을 열면 여기에 보여요"));
+  }
+  function drawCounts() {
+    fill(counts,
+      h("div", null, h("b", null, String(sent)), h("span", { class: "muted small" }, "보낸 반응")),
+      h("div", null, h("b", null, String(got)), h("span", { class: "muted small" }, "받은 반응")));
+  }
+  function drawRecent() {
+    fill(recentList, recent.length ? recent.map((r) => h("li", null, r)) : h("li", { class: "muted" }, "아직 받은 반응이 없어요"));
+  }
+
+  // 화면에 떠오르는 반응(너무 많으면 오래된 것부터 지움)
+  function float(e, name, mine) {
+    const floats = stage.querySelectorAll(".float");
+    if (floats.length > 40) floats[0].remove();
+    const el = h("div", { class: mine ? "float mine" : "float" }, h("span", { class: "e" }, e), name && h("span", { class: "n" }, name));
+    el.style.left = `${8 + Math.random() * 76}%`;
+    el.style.setProperty("--dx", `${Math.round((Math.random() - 0.5) * 80)}px`);
+    el.addEventListener("animationend", () => el.remove());
+    stage.append(el);
+  }
+
+  async function react(e) {
+    const now = Date.now();
+    if (now - lastSend < GAP_MS) return;
+    lastSend = now;
+    float(e, "", true);
+    sent++;
+    drawCounts();
+    try {
+      await OK.room.send({ type: "react", e });
+    } catch (err) {
+      // 너무 빨리 누른 것은 조용히 넘기고, 연결 문제는 한 번만 알려요.
+      if (err && err.code === "rate_limited") return;
+      if (!warned) { warned = true; toast((err && err.message) || "잠시 뒤 다시 보내 주세요."); setTimeout(() => { warned = false; }, 5000); }
+    }
+  }
+
+  OK.room.on("signal", (data, from) => {
+    if (!data || data.type !== "react" || !REACTS.includes(data.e)) return;
+    float(data.e, from.name, false);
+    got++;
+    recent.unshift(`${from.name} ${data.e}`);
+    if (recent.length > 6) recent.pop();
+    drawCounts();
+    drawRecent();
+  });
+
+  let first = true;
+  OK.room.on("people", (list) => {
+    const before = new Set(people.map((p) => p.name));
+    people = list;
+    if (!first) list.filter((p) => !p.isMe && !before.has(p.name)).forEach((p) => toast(`${p.name}님이 함께 보기 시작했어요`));
+    first = false;
+    drawPeople();
+  });
+
+  OK.shared.watch("show", (v) => { show = v || { title: "" }; drawWhat(); });
+
+  function openSettings() {
+    const title = h("input", { maxlength: 40, placeholder: "예: 오늘 밤 영화 · 결승전 경기", value: show.title || "" });
+    sheet("오늘 같이 볼 것", h("div", null,
+      h("label", { class: "f" }, "제목", title),
+      h("p", { class: "muted small", style: { marginTop: "8px" } }, "하트와 반응은 저장되지 않아요. 지금 앱을 열어 둔 사람에게만 보여요.")),
+      { onSave: async () => {
+        show = { title: title.value.trim() };
+        await OK.shared.set("show", show);
+        drawWhat();
+        toast("저장했어요");
+      } });
+  }
+
+  drawWhat();
+  drawPeople();
+  drawCounts();
+  drawRecent();
+});
+</script>
+</body>
+</html>

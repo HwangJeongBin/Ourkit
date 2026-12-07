@@ -195,3 +195,42 @@ test("방: 링크 참여자는 방을 쓸 수 없음(room_members_only)", async 
     .toBe("room_members_only");
   await ctx.close();
 });
+
+test("기본 템플릿(같이 보며 하트): 멤버끼리 지금 보는 사람과 하트를 바로", async ({ browser }) => {
+  const oc = await browser.newContext({ viewport: { width: 360, height: 740 } });
+  const o = await oc.newPage();
+  await devLogin(o, "민지");
+  await o
+    .getByRole("link", { name: /내 공간/ })
+    .first()
+    .click();
+  await o.getByRole("button", { name: "초대 링크 만들기" }).click();
+  const invite = (await o.getByTestId("invite-url").textContent())?.trim() ?? "";
+  await o.getByRole("link", { name: /새 앱 만들기/ }).click();
+  await o.getByRole("link", { name: /같이 보며 하트/ }).click();
+  await o.getByRole("button", { name: "공간에 올리기" }).click();
+  await expect(o).toHaveURL(/\/a\/[0-9a-f-]{36}$/);
+  const appUrl = o.url();
+  const orun = o.frameLocator('iframe[title="같이 보며 하트"]');
+  await expect(orun.getByText("민지(나)")).toBeVisible();
+
+  const mc = await browser.newContext({ viewport: { width: 360, height: 740 } });
+  const m = await mc.newPage();
+  await devLogin(m, "준호");
+  await m.goto(invite);
+  await m.getByRole("button", { name: "함께하기" }).click();
+  await expect(m).toHaveURL(/\/s\//);
+  await m.goto(appUrl);
+  const mrun = m.frameLocator('iframe[title="같이 보며 하트"]');
+  await expect(mrun.getByText("준호(나)")).toBeVisible();
+  await expect(orun.getByLabel("지금 보는 사람")).toContainText("준호", FAST);
+
+  await mrun.getByRole("button", { name: "하트 보내기" }).click();
+  await expect(orun.getByRole("list", { name: "받은 반응" })).toContainText("준호 ❤️", FAST);
+  await orun.getByRole("button", { name: "😂 보내기" }).click();
+  await expect(mrun.getByRole("list", { name: "받은 반응" })).toContainText("민지 😂", FAST);
+
+  await mc.close();
+  await expect(orun.getByLabel("지금 보는 사람")).not.toContainText("준호", FAST);
+  await oc.close();
+});

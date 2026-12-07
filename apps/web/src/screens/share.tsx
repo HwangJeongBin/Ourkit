@@ -145,7 +145,9 @@ export function ShareScreen(props: { appId: string }) {
             ? "직접 만든 앱은 아직 링크로 공개할 수 없어요. 별도 주소를 준비하고 있어요."
             : app.config.source === "template:anniversary"
               ? "이 템플릿은 사진을 공간 멤버끼리만 보도록 링크로 공유하지 않아요."
-              : "이 템플릿은 공간 멤버끼리 짝을 뽑아서 링크로 공유하지 않아요."}{" "}
+              : app.config.source === "template:heart-together"
+                ? "이 템플릿은 지금 함께 보는 공간 멤버끼리만 반응을 주고받아서 링크로 공유하지 않아요."
+                : "이 템플릿은 공간 멤버끼리 짝을 뽑아서 링크로 공유하지 않아요."}{" "}
           공간 멤버와는 지금처럼 함께 쓸 수 있어요.
         </p>
       )}

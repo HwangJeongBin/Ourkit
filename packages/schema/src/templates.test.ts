@@ -57,13 +57,13 @@ describe("템플릿", () => {
     }
   });
 
-  it("기획서의 6개(엔진 4개 모두 사용) + HTML 9개, id 가 겹치지 않음", () => {
+  it("기획서의 6개(엔진 4개 모두 사용) + HTML 10개, id 가 겹치지 않음", () => {
     const engineTemplates = TEMPLATES.filter((t) => t.engine !== "html");
     expect(engineTemplates).toHaveLength(6);
     expect(new Set(engineTemplates.map((t) => t.engine))).toEqual(
       new Set(["qna", "checklist", "quiz", "message"]),
     );
-    expect(htmlTemplates).toHaveLength(9);
+    expect(htmlTemplates).toHaveLength(10);
     expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(TEMPLATES.length);
     // 코드는 목록 상수에 넣지 않음(웹 번들 크기)
     for (const t of TEMPLATES) expect(t.html, t.id).toBeUndefined();
@@ -111,6 +111,7 @@ describe("HTML 앱 링크 공유", () => {
     expect(htmlLinkShareable("template:family-trip")).toBe(true);
     expect(htmlLinkShareable("template:manitto")).toBe(false);
     expect(htmlLinkShareable("template:anniversary")).toBe(false);
+    expect(htmlLinkShareable("template:heart-together")).toBe(false);
     expect(htmlLinkShareable("user")).toBe(false);
     expect(htmlLinkShareable(undefined)).toBe(false);
   });

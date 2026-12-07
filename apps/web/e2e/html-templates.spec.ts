@@ -2,7 +2,7 @@ import { type FrameLocator, type Page, expect, test } from "@playwright/test";
 import { devLogin, shot } from "./helpers";
 
 /**
- * 기본 HTML 템플릿 9개(2-7, 기념일은 2단계 ⑤): 소개 → 미리보기 → 공간에 올리기 → 실행 → 간단한 조작.
+ * 기본 HTML 템플릿 10개(2-7, 기념일은 2단계 ⑤, 같이 보며 하트는 ⑫ 3-3): 소개 → 미리보기 → 공간에 올리기 → 실행 → 간단한 조작.
  * 휴대폰 폭(360px)에서 앱 화면이 옆으로 넘치지 않는지도 봅니다.
  */
 interface Case {
@@ -105,12 +105,28 @@ const CASES: Case[] = [
       await expect(run.getByText("첫 데이트")).toBeVisible();
     },
   },
+  {
+    id: "heart-together",
+    name: "같이 보며 하트",
+    title: "같이 보며 하트",
+    heading: "같이 보며 하트",
+    act: async (run) => {
+      await run.getByRole("button", { name: "설정" }).click();
+      await run.getByLabel("제목").fill("오늘 밤 영화");
+      await run.getByRole("button", { name: "저장" }).click();
+      await expect(run.getByText("오늘 밤 영화")).toBeVisible();
+      await expect(run.getByText("민지(나)")).toBeVisible();
+      await run.getByRole("button", { name: "하트 보내기" }).click();
+      await expect(run.getByText("보낸 반응").locator("..")).toContainText("1");
+    },
+  },
 ];
 
 /** 링크로 공유하지 않는 템플릿과 그 안내 */
 const MEMBER_ONLY: Record<string, RegExp> = {
   manitto: /공간 멤버끼리 짝을 뽑아서/,
   anniversary: /사진을 공간 멤버끼리만 보도록/,
+  "heart-together": /함께 보는 공간 멤버끼리만 반응을/,
 };
 
 /** 실행 칸(iframe) 문서가 옆으로 넘치지 않는지 */
@@ -163,7 +179,7 @@ for (const c of CASES) {
     await expectNoSideScroll(page);
     await shot(page, `t-${c.id}`);
 
-    // 링크 공유: 마니또(멤버끼리 짝 뽑기)·기념일(사진)은 잠겨 있고, 나머지 기본 템플릿은 켤 수 있음
+    // 링크 공유: 마니또(멤버끼리 짝 뽑기)·기념일(사진)·같이 보며 하트(방)는 잠겨 있고, 나머지 기본 템플릿은 켤 수 있음
     await page.getByRole("link", { name: "공유" }).click();
     const locked = MEMBER_ONLY[c.id];
     if (locked) {

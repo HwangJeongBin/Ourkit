@@ -239,6 +239,14 @@ export const TEMPLATES: readonly Template[] = [
     theme: { preset: "lavender", accent: "indigo", emoji: "⏳" },
   }),
   htmlTemplate({
+    id: "heart-together",
+    category: "couple",
+    name: "같이 보며 하트",
+    description: "영화·경기를 따로 보면서도 하트와 반응을 바로 주고받아요.",
+    title: "같이 보며 하트",
+    theme: { preset: "blossom", accent: "rose", emoji: "💗" },
+  }),
+  htmlTemplate({
     id: "anniversary",
     category: "couple",
     name: "기념일 D-day · 추억 타임라인",
@@ -291,8 +299,15 @@ export const LinkPreview = z.object({
 });
 export type LinkPreview = z.infer<typeof LinkPreview>;
 
-/** 공간 멤버끼리만 쓰는 기본 HTML 템플릿(마니또: 멤버끼리 짝을 뽑음, 기념일: 사진은 멤버만). 링크로 공유하지 않습니다. */
-export const HTML_MEMBER_ONLY_TEMPLATES: readonly string[] = ["manitto", "anniversary"];
+/**
+ * 공간 멤버끼리만 쓰는 기본 HTML 템플릿. 링크로 공유하지 않습니다.
+ * 마니또: 멤버끼리 짝을 뽑음, 기념일: 사진은 멤버만, 같이 보며 하트: 방(ourkit.room)은 멤버만.
+ */
+export const HTML_MEMBER_ONLY_TEMPLATES: readonly string[] = [
+  "manitto",
+  "anniversary",
+  "heart-together",
+];
 
 /**
  * HTML 앱을 링크로 공유할 수 있는지(설계 6장). 고치지 않은 기본 템플릿만 되고,
