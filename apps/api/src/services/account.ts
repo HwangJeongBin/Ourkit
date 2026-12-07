@@ -1,0 +1,36 @@
+import { DELETED_USER_NAME } from "@ourkit/schema";
+import { and, eq, isNull } from "drizzle-orm";
+import type { Db } from "../db/client";
+import { appKv, authIdentities, sessions, spaceMembers, users } from "../db/schema";
+import { leaveSpace } from "./spaces";
+
+/**
+ * 회원 탈퇴(결정 2026-12-07: 기록은 남기고 이름만 지움).
+ * 1. 들어가 있는 공간을 모두 나갑니다(공간 나가기와 같은 규칙: 소유권·만든 앱 넘김, 마지막 한 명이면 공간 삭제).
+ * 2. 나만 보는 저장 값(owner_kind=user)을 지우고, 이름·사진을 지워 '탈퇴한 사용자'로 바꿉니다.
+ * 3. 로그인 수단과 세션을 지웁니다. 같은 카카오 계정으로 다시 로그인하면 새 계정이 됩니다.
+ * 1이 중간에 실패해도 아직 로그인 상태라 다시 시도하면 남은 공간부터 이어서 나갑니다.
+ */
+export async function deleteAccount(db: Db, userId: string, now: Date) {
+  const memberships = await db
+    .select({ spaceId: spaceMembers.spaceId })
+    .from(spaceMembers)
+    .where(and(eq(spaceMembers.userId, userId), isNull(spaceMembers.leftAt)));
+
+  const left: { spaceId: string; spaceDeleted: boolean }[] = [];
+  for (const { spaceId } of memberships) {
+    const out = await leaveSpace(db, spaceId, userId, now);
+    left.push({ spaceId, spaceDeleted: out.spaceDeleted });
+  }
+
+  await db.transaction(async (tx) => {
+    await tx.delete(appKv).where(and(eq(appKv.ownerKind, "user"), eq(appKv.ownerId, userId)));
+    await tx
+      .update(users)
+      .set({ displayName: DELETED_USER_NAME, avatarUrl: null, updatedAt: now })
+      .where(eq(users.id, userId));
+    await tx.delete(authIdentities).where(eq(authIdentities.userId, userId));
+    await tx.delete(sessions).where(eq(sessions.userId, userId));
+  });
+  return { left };
+}

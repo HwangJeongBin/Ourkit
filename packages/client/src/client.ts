@@ -327,6 +327,8 @@ export function createOurkitClient(options: OurkitClientOptions) {
     me: {
       get: () => request("GET", "/me", Me),
       update: (input: UpdateMeInput) => request("PATCH", "/me", Me, input),
+      /** 회원 탈퇴. 공간을 모두 나가고 로그인 수단·세션을 지웁니다(남긴 기록은 '탈퇴한 사용자'로). */
+      remove: () => request("DELETE", "/me", Ok, { confirm: true }),
     },
     spaces: {
       list: () => request("GET", "/spaces", SpaceList),

@@ -13,6 +13,9 @@ export const DISPLAY_NAME_MAX = 20;
 /** 가입하면 자동으로 만들어지는 1인 공간의 이름. */
 export const PERSONAL_SPACE_NAME = "내 공간";
 
+/** 회원 탈퇴한 사람의 표시 이름(공간에 남은 기록의 작성자). */
+export const DELETED_USER_NAME = "탈퇴한 사용자";
+
 /** 웹 쿠키 이름. 앱은 같은 토큰을 Authorization: Bearer 로 보냅니다. */
 export const SESSION_COOKIE = "ok_session";
 

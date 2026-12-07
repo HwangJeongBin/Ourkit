@@ -1,5 +1,5 @@
-import { DevLoginInput, UpdateMeInput } from "@ourkit/schema";
-import { eq } from "drizzle-orm";
+import { DeleteMeInput, DevLoginInput, UpdateMeInput } from "@ourkit/schema";
+import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { requireUser } from "../auth/middleware";
@@ -9,9 +9,12 @@ import {
   revokeSessionById,
   setSessionCookie,
 } from "../auth/session";
-import { users } from "../db/schema";
+import { apps, users } from "../db/schema";
 import { HttpError, errors, parseJson } from "../lib/http";
+import { inBackground } from "../lib/live";
 import { randomToken } from "../lib/tokens";
+import { deleteAccount } from "../services/account";
+import { removeSpacePhotos } from "../services/photos";
 import { findOrCreateUser, getUser, normalizeDisplayName, toMe } from "../services/users";
 import type { AppEnv, Deps } from "../types";
 
@@ -154,6 +157,44 @@ export function authRoutes(deps: Deps) {
       .returning();
     if (!user) throw errors.unauthorized();
     return c.json(toMe(user));
+  });
+
+  // ── 회원 탈퇴 (결정 2026-12-07: 기록은 남기고 이름만 지움) ──
+  r.delete("/me", async (c) => {
+    const auth = requireUser(c);
+    await parseJson(c, DeleteMeInput);
+    const now = deps.now();
+    const { left } = await deleteAccount(c.var.db, auth.userId, now);
+    // 아무도 남지 않아 지워진 공간(내 공간 등)의 사진은 저장소에서도 지웁니다.
+    for (const s of left) {
+      if (s.spaceDeleted) await removeSpacePhotos(c.var.db, deps.photos, s.spaceId, now);
+    }
+    // 이 사람이 붙어 있던 실시간 연결을 끊습니다(지워진 공간은 모두).
+    const ids = left.length
+      ? await c.var.db
+          .select({ id: apps.id, spaceId: apps.spaceId })
+          .from(apps)
+          .where(
+            inArray(
+              apps.spaceId,
+              left.map((s) => s.spaceId),
+            ),
+          )
+      : [];
+    const gone = new Set(left.filter((s) => s.spaceDeleted).map((s) => s.spaceId));
+    inBackground(
+      c,
+      Promise.all(
+        ids.map(({ id, spaceId }) =>
+          deps.live.disconnect(
+            id,
+            gone.has(spaceId) ? undefined : { kind: "member", who: auth.userId },
+          ),
+        ),
+      ).then(() => {}),
+    );
+    clearSessionCookie(c, config);
+    return c.json({ ok: true as const });
   });
 
   return r;

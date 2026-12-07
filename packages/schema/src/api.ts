@@ -41,6 +41,10 @@ export type Me = z.infer<typeof Me>;
 export const UpdateMeInput = z.object({ displayName }).strict();
 export type UpdateMeInput = z.infer<typeof UpdateMeInput>;
 
+/** 회원 탈퇴. 실수로 부르지 않게 confirm: true 가 있어야 합니다. */
+export const DeleteMeInput = z.object({ confirm: z.literal(true) }).strict();
+export type DeleteMeInput = z.infer<typeof DeleteMeInput>;
+
 // ── 개발용 로그인 ────────────────────────────────────────
 export const DevLoginInput = z
   .object({
