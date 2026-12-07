@@ -72,6 +72,8 @@ const LOCAL_MAX = 256 * 1024;
  *    256KB 넘으면 QuotaExceededError). sessionStorage 는 메모리만.
  * 3) 스크립트 오류·처리 안 된 Promise 거절·console.error·불러오기 실패·보안 규칙 차단을 부모에게 전달
  * 4) 화면이 그려지면 부모에게 알림
+ * 5) watch: 부모의 실시간 연결이 "바뀜"(changed)을 전하면 다시 읽음. 연결이 살아 있으면(live) 보조로
+ *    60초마다, 아니면 10초마다 다시 읽음
  * 문자열 안에 백틱과 ${ 를 쓰지 않습니다. 한 줄로 합쳐 넣으므로(사용자 HTML 의 줄 번호 유지)
  * 문장마다 세미콜론을 붙이고 // 주석을 쓰지 않습니다.
  */
@@ -120,10 +122,28 @@ function call(method, args, o) {
     }
   });
 }
+var liveOpen = false;
+var watchers = new Set();
+function notify(target, name) {
+  watchers.forEach(function (w) {
+    if (target === null || (w.target === target && w.name === name)) w.load();
+  });
+}
 window.addEventListener("message", function (e) {
   if (!parentWin || e.source !== parentWin || e.origin !== BOOT.parentOrigin) return;
   var m = e.data;
-  if (!m || m.__ourkit !== 1 || m.type !== "result") return;
+  if (!m || m.__ourkit !== 1) return;
+  if (m.type === "changed") {
+    e.stopImmediatePropagation();
+    notify(m.target === "records" || m.target === "kv" ? m.target : null, String(m.name));
+    return;
+  }
+  if (m.type === "live") {
+    e.stopImmediatePropagation();
+    liveOpen = m.open === true;
+    return;
+  }
+  if (m.type !== "result") return;
   e.stopImmediatePropagation();
   var w = waiting.get(m.id);
   if (!w) return;
@@ -134,6 +154,41 @@ window.addEventListener("message", function (e) {
   w.reject(bridgeError(String(err.code || "error"), String(err.message || "요청을 처리하지 못했어요.")));
 });
 
+function watcher(target, name, read, cb) {
+  if (typeof cb !== "function") throw bridgeError("bad_request", "watch 에는 함수를 넘겨 주세요.");
+  var stopped = false;
+  var busy = false;
+  var again = false;
+  var last = 0;
+  function load() {
+    if (stopped || document.visibilityState === "hidden") return;
+    if (busy) { again = true; return; }
+    busy = true;
+    again = false;
+    last = Date.now();
+    read().then(function (v) {
+      busy = false;
+      if (!stopped) cb(v);
+      if (again) load();
+    }, function (e) {
+      busy = false;
+      report("rejection", text(e), "watch " + name);
+      if (again) load();
+    });
+  }
+  var w = { target: target, name: name, load: load };
+  watchers.add(w);
+  var timer = setInterval(function () { if (!liveOpen || Date.now() - last >= 60000) load(); }, 10000);
+  function onShow() { if (document.visibilityState === "visible") load(); }
+  document.addEventListener("visibilitychange", onShow);
+  load();
+  return function () {
+    stopped = true;
+    watchers.delete(w);
+    clearInterval(timer);
+    document.removeEventListener("visibilitychange", onShow);
+  };
+}
 function collection(name) {
   name = String(name);
   return Object.freeze({
@@ -142,28 +197,7 @@ function collection(name) {
     update: function (id, data) { return call("collection.update", [name, String(id), data]); },
     remove: function (id) { return call("collection.remove", [name, String(id)]); },
     watch: function (cb) {
-      var stopped = false;
-      var busy = false;
-      function load() {
-        if (stopped || busy || document.visibilityState === "hidden") return;
-        busy = true;
-        call("collection.list", [name]).then(function (list) {
-          busy = false;
-          if (!stopped) cb(list);
-        }, function (e) {
-          busy = false;
-          report("rejection", text(e), "watch " + name);
-        });
-      }
-      var timer = setInterval(load, 10000);
-      function onShow() { if (document.visibilityState === "visible") load(); }
-      document.addEventListener("visibilitychange", onShow);
-      load();
-      return function () {
-        stopped = true;
-        clearInterval(timer);
-        document.removeEventListener("visibilitychange", onShow);
-      };
+      return watcher("records", name, function () { return call("collection.list", [name]); }, cb);
     }
   });
 }
@@ -213,7 +247,11 @@ var ourkit = Object.freeze({
   }),
   shared: Object.freeze({
     get: function (k) { return call("shared.get", [String(k)]); },
-    set: function (k, v) { return call("shared.set", [String(k), v === undefined ? null : v]); }
+    set: function (k, v) { return call("shared.set", [String(k), v === undefined ? null : v]); },
+    watch: function (k, cb) {
+      k = String(k);
+      return watcher("kv", k, function () { return call("shared.get", [k]); }, cb);
+    }
   }),
   collection: collection,
   scores: scores,

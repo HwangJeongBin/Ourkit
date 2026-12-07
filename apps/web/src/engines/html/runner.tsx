@@ -3,6 +3,7 @@ import { HtmlSecrets, RUN_SANDBOX } from "@ourkit/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api";
 import { errorText } from "../../lib/errors";
+import { useLiveChannel } from "../../lib/live";
 import { Button } from "../../ui/button";
 import { type BridgeApi, createBridge } from "./bridge";
 import { type RunError, readRunMessage } from "./messages";
@@ -60,6 +61,7 @@ function connect(kind: RunAs["kind"], id: string, showErrors: boolean) {
  * - 표가 만료되면(앱이 오래 열려 있다 새로고침한 경우 등) 새 표로 다시 엽니다.
  * - 오류는 만든 사람·편집자에게만 "문제가 생겼어요"와 AI 고치기 문장 복사로 보여 줍니다.
  * - 연결 다리(window.ourkit) 호출은 bridge.ts 가 이 앱·이 사람으로 고정해 처리합니다.
+ * - 실시간 연결(화면이 맡음)의 "바뀜"과 연결 상태를 실행 칸에 전합니다. 실행 칸의 watch 가 다시 읽습니다.
  */
 export function HtmlRunner(props: { as: RunAs; title: string; showErrors: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -75,6 +77,28 @@ export function HtmlRunner(props: { as: RunAs; title: string; showErrors: boolea
     () => createBridge(conn.bridge, { title: props.title }),
     [conn, props.title],
   );
+
+  const live = useLiveChannel();
+  // 실행 칸에 보내는 알림(내용 없음: 무엇이 바뀌었는지만). 출처 없는 칸이라 targetOrigin 은 "*" 만 가능
+  const toFrame = useCallback((m: Record<string, unknown>) => {
+    frame.current?.contentWindow?.postMessage({ __ourkit: 1, ...m }, "*");
+  }, []);
+  const liveState = useCallback(
+    () => toFrame({ type: "live", open: live?.status() === "open" }),
+    [live, toFrame],
+  );
+  useEffect(() => {
+    if (!live) return;
+    const offs = [
+      live.on("changed", (target, name) => toFrame({ type: "changed", target, name })),
+      // 끊긴 사이 놓친 바뀜이 있을 수 있어 모두 다시 읽게 합니다.
+      live.on("reconnected", () => toFrame({ type: "changed", target: null, name: "" })),
+      live.on("status", liveState),
+    ];
+    return () => {
+      for (const off of offs) off();
+    };
+  }, [live, toFrame, liveState]);
 
   // 겹친 요청(빠른 다시 열기·개발 모드의 두 번 실행)은 마지막 것만 반영합니다.
   const latest = useRef(0);
@@ -119,6 +143,7 @@ export function HtmlRunner(props: { as: RunAs; title: string; showErrors: boolea
       if (m.type === "loaded") {
         renewals.current = 0;
         setState("ready");
+        liveState();
       } else if (m.type === "expired") {
         if (renewals.current < MAX_RENEW) {
           renewals.current++;
@@ -147,7 +172,7 @@ export function HtmlRunner(props: { as: RunAs; title: string; showErrors: boolea
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [open, bridge, kind]);
+  }, [open, bridge, kind, liveState]);
 
   if (state === "failed") {
     return (

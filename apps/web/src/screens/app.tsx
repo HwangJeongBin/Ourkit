@@ -5,6 +5,7 @@ import { api } from "../api";
 import { ENGINE_UI, themeOf } from "../engines";
 import { HtmlRunner } from "../engines/html/runner";
 import { errorText } from "../lib/errors";
+import { LiveContext, useLive } from "../lib/live";
 import { useAppTheme } from "../lib/theme";
 import { Link } from "../router";
 import { ErrorNote, Loading, Page, TopBar } from "../ui/page";
@@ -15,6 +16,8 @@ export function AppScreen(props: { appId: string; standalone: boolean }) {
   const [app, setApp] = useState<AppDetail | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const data = useMemo(() => api.apps.data(props.appId), [props.appId]);
+  // 앱을 열 수 있을 때만 실시간 연결(바뀌면 바로 다시 불러옴)
+  const live = useLive(app ? `/v1/apps/${app.id}/live` : null);
 
   useEffect(() => {
     setApp(null);
@@ -68,30 +71,34 @@ export function AppScreen(props: { appId: string; standalone: boolean }) {
   // 직접 만든 앱은 화면 전체 너비·높이를 실행 칸에 줍니다.
   if (app.engine === "html") {
     return (
-      <div className="flex h-[100dvh] flex-col">
-        {!props.standalone && <div className="px-4">{topBar}</div>}
-        <HtmlRunner
-          as={{ kind: "member", appId: app.id }}
-          title={app.title}
-          showErrors={canManage}
-        />
-      </div>
+      <LiveContext.Provider value={live}>
+        <div className="flex h-[100dvh] flex-col">
+          {!props.standalone && <div className="px-4">{topBar}</div>}
+          <HtmlRunner
+            as={{ kind: "member", appId: app.id }}
+            title={app.title}
+            showErrors={canManage}
+          />
+        </div>
+      </LiveContext.Provider>
     );
   }
 
   return (
-    <Page>
-      {!props.standalone && topBar}
-      {Runner ? (
-        <Runner
-          title={app.title}
-          config={app.config}
-          data={data}
-          viewer={{ kind: "member", canManage, visibility: null, level: null }}
-        />
-      ) : (
-        <p className="py-16 text-center text-muted">이 앱은 준비 중이에요.</p>
-      )}
-    </Page>
+    <LiveContext.Provider value={live}>
+      <Page>
+        {!props.standalone && topBar}
+        {Runner ? (
+          <Runner
+            title={app.title}
+            config={app.config}
+            data={data}
+            viewer={{ kind: "member", canManage, visibility: null, level: null }}
+          />
+        ) : (
+          <p className="py-16 text-center text-muted">이 앱은 준비 중이에요.</p>
+        )}
+      </Page>
+    </LiveContext.Provider>
   );
 }

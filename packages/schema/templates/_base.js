@@ -5,6 +5,7 @@
 function memoryOurkit() {
   var me = { name: "나", canEdit: true };
   var kv = { me: {}, shared: {} };
+  var kvSubs = {};
   var cols = {};
   var secrets = { answers: {}, locked: {} };
   var seq = 0;
@@ -38,7 +39,15 @@ function memoryOurkit() {
     ready: async function () { return { me: me, app: { title: document.title } }; },
     members: async function () { return [{ name: me.name, isMe: true }]; },
     me: { get: async function (k) { return kv.me[k] ?? null; }, set: async function (k, v) { kv.me[k] = v; return true; } },
-    shared: { get: async function (k) { return kv.shared[k] ?? null; }, set: async function (k, v) { kv.shared[k] = v; return true; } },
+    shared: {
+      get: async function (k) { return kv.shared[k] ?? null; },
+      set: async function (k, v) { kv.shared[k] = v; (kvSubs[k] || []).forEach(function (f) { f(v); }); return true; },
+      watch: function (k, cb) {
+        kvSubs[k] = (kvSubs[k] || []).concat([cb]);
+        cb(kv.shared[k] ?? null);
+        return function () { kvSubs[k] = kvSubs[k].filter(function (f) { return f !== cb; }); };
+      }
+    },
     collection: col,
     scores: function () { var best = null; return { submit: async function (s) { best = best === null ? s : Math.max(best, s); return { best: best }; }, top: async function () { return best === null ? [] : [{ rank: 1, name: me.name, score: best, isMe: true }]; } }; },
     secret: {
@@ -149,7 +158,7 @@ function tabs(items, first, onPick) {
 }
 
 /**
- * 함께 쓰는 기록을 화면과 이어 줌: 10초마다·화면 돌아올 때 새로 받고, 바꾼 뒤엔 reload().
+ * 함께 쓰는 기록을 화면과 이어 줌: 누가 바꾸면 바로(실시간 알림)·화면 돌아올 때 새로 받고, 바꾼 뒤엔 reload().
  * 내용이 그대로면 다시 그리지 않음(쓰던 글이 날아가지 않게).
  */
 function live(name, cb) {

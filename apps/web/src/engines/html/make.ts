@@ -45,9 +45,11 @@ function promptFor(what: string): string {
    - await ourkit.ready() → { me: { name } }
    - await ourkit.members() → [{ name, isMe }]                : 함께 쓰는 사람들
    - ourkit.me.get(key) / ourkit.me.set(key, 값)            : 나만 보는 저장
+   - ourkit.shared.get(key) / ourkit.shared.set(key, 값)    : 모두가 보는 설정(바꾸기는 만든 사람만)
    - ourkit.collection(이름).add(데이터) / .list() / .update(id, 데이터) / .remove(id)
        list 결과: [{ id, data, author: { name, isMe } }]     : 함께 쓰는 기록
-   - ourkit.collection(이름).watch(목록 => 화면 다시 그리기)  : 새 기록 자동 반영
+   - ourkit.collection(이름).watch(목록 => 화면 다시 그리기)  : 누가 바꾸면 바로 반영(실시간)
+   - ourkit.shared.watch(key, 값 => 화면 다시 그리기)          : 함께 쓰는 값이 바뀌면 바로 반영
    - ourkit.scores(이름).submit(점수) / .top(10)             : 순위
        top 결과: [{ rank, name, score, isMe }]. 시간처럼 작을수록 좋은 점수는 submit(점수, { lowerIsBetter: true })
    - ourkit.secret.check(키, 답) → { correct }               : 정답 확인

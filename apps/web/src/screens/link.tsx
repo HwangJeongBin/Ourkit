@@ -4,6 +4,7 @@ import { api } from "../api";
 import { ENGINE_UI, themeOf } from "../engines";
 import { HtmlRunner } from "../engines/html/runner";
 import { errorText, isNotFound } from "../lib/errors";
+import { LiveContext, useLive } from "../lib/live";
 import { useAppTheme } from "../lib/theme";
 import { Link } from "../router";
 import { Button } from "../ui/button";
@@ -33,6 +34,8 @@ export function LinkScreen(props: { token: string; standalone: boolean }) {
   }, [client]);
   useEffect(() => load(), [load]);
   useAppTheme(themeOf(info?.config));
+  // 참여한 뒤에만 실시간 연결(참여자 쿠키로 확인)
+  const live = useLive(info?.me ? `/v1/l/${encodeURIComponent(props.token)}/live` : null);
 
   if (!info) {
     if (!err) return <Loading />;
@@ -57,51 +60,55 @@ export function LinkScreen(props: { token: string; standalone: boolean }) {
   // 기본 템플릿 HTML 앱: 참여한 뒤에는 화면 전체를 실행 칸에 줍니다(멤버 화면과 같은 격리 iframe).
   if (info.engine === "html" && info.me) {
     return (
-      <div className="flex h-[100dvh] flex-col">
-        <div className="flex items-center justify-between gap-3 px-4 py-2 text-xs text-muted">
-          <span className="truncate">{info.me.name}(으)로 참여 중</span>
-          {!props.standalone && (
-            <Link to="/" className="shrink-0 font-semibold underline-offset-4 hover:underline">
-              Ourkit으로 나도 만들기 →
-            </Link>
-          )}
+      <LiveContext.Provider value={live}>
+        <div className="flex h-[100dvh] flex-col">
+          <div className="flex items-center justify-between gap-3 px-4 py-2 text-xs text-muted">
+            <span className="truncate">{info.me.name}(으)로 참여 중</span>
+            {!props.standalone && (
+              <Link to="/" className="shrink-0 font-semibold underline-offset-4 hover:underline">
+                Ourkit으로 나도 만들기 →
+              </Link>
+            )}
+          </div>
+          <HtmlRunner
+            as={{ kind: "link", token: props.token }}
+            title={info.title}
+            showErrors={false}
+          />
         </div>
-        <HtmlRunner
-          as={{ kind: "link", token: props.token }}
-          title={info.title}
-          showErrors={false}
-        />
-      </div>
+      </LiveContext.Provider>
     );
   }
 
   const Runner = ENGINE_UI[info.engine]?.Runner;
   return (
-    <Page>
-      {info.me === null ? (
-        <JoinForm info={info} onJoin={(nickname) => client.join({ nickname }).then(load)} />
-      ) : (
-        <>
-          <p className="py-2 text-right text-xs text-muted">{info.me.name}(으)로 참여 중</p>
-          {Runner ? (
-            <Runner
-              title={info.title}
-              config={info.config}
-              data={client.data}
-              viewer={{
-                kind: "participant",
-                canManage: false,
-                visibility: info.visibility,
-                level: info.level,
-              }}
-            />
-          ) : (
-            <p className="py-16 text-center text-muted">이 앱은 준비 중이에요.</p>
-          )}
-        </>
-      )}
-      {!props.standalone && <MakeYourOwn />}
-    </Page>
+    <LiveContext.Provider value={live}>
+      <Page>
+        {info.me === null ? (
+          <JoinForm info={info} onJoin={(nickname) => client.join({ nickname }).then(load)} />
+        ) : (
+          <>
+            <p className="py-2 text-right text-xs text-muted">{info.me.name}(으)로 참여 중</p>
+            {Runner ? (
+              <Runner
+                title={info.title}
+                config={info.config}
+                data={client.data}
+                viewer={{
+                  kind: "participant",
+                  canManage: false,
+                  visibility: info.visibility,
+                  level: info.level,
+                }}
+              />
+            ) : (
+              <p className="py-16 text-center text-muted">이 앱은 준비 중이에요.</p>
+            )}
+          </>
+        )}
+        {!props.standalone && <MakeYourOwn />}
+      </Page>
+    </LiveContext.Provider>
   );
 }
 
