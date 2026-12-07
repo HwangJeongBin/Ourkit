@@ -24,8 +24,10 @@ export interface Config {
   databaseUrl: string;
   apiOrigin: string;
   webOrigin: string;
-  /** 변경 요청에서 허용하는 Origin 목록 */
+  /** 변경 요청에서 허용하는 Origin 목록(쿠키를 믿는 출처) */
   allowedOrigins: string[];
+  /** 네이티브 앱(Capacitor) 화면의 출처. Bearer 만 쓰고 쿠키는 보지 않습니다. */
+  appOrigins: readonly string[];
   cookieDomain: string | undefined;
   cookieSecure: boolean;
   devLogin: boolean;
@@ -36,6 +38,12 @@ export interface Config {
   /** 신고 알림 웹훅 주소. 없으면 null */
   reportWebhookUrl: string | null;
 }
+
+/**
+ * Capacitor 앱 화면의 출처(설계 stage4 2장): iOS capacitor://localhost, Android https://localhost.
+ * 앱 빌드에서만 오는 출처라 환경마다 같습니다.
+ */
+export const APP_ORIGINS = ["capacitor://localhost", "https://localhost"] as const;
 
 /** 개발·테스트 전용 서명 키. 운영에서는 쓸 수 없습니다. */
 const DEV_RUN_TICKET_SECRET = "ourkit-dev-run-ticket-secret-not-for-production";
@@ -66,6 +74,7 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
     apiOrigin,
     webOrigin,
     allowedOrigins: [webOrigin, apiOrigin],
+    appOrigins: APP_ORIGINS.filter((o) => o !== webOrigin && o !== apiOrigin),
     cookieDomain: emptyToUndef(env.COOKIE_DOMAIN),
     cookieSecure: env.NODE_ENV === "production" || apiOrigin.startsWith("https://"),
     devLogin,

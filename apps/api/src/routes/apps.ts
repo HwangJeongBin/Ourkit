@@ -22,7 +22,7 @@ import {
 import { and, eq, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { getCookie, setCookie } from "hono/cookie";
-import { requireUser } from "../auth/middleware";
+import { fromAppOrigin, requireUser } from "../auth/middleware";
 import { appLinks, linkParticipants } from "../db/schema";
 import { errors, parseJson } from "../lib/http";
 import { inBackground } from "../lib/live";
@@ -423,6 +423,7 @@ export function appRoutes(deps: Deps) {
   const readSecret = (c: Context<AppEnv>) => {
     const h = c.req.header(PARTICIPANT_HEADER);
     if (h !== undefined) return h === "new" ? null : h;
+    if (fromAppOrigin(deps, c)) return null; // 앱은 참여자 헤더만
     return getCookie(c, PARTICIPANT_COOKIE) ?? null;
   };
   const limit = async (key: string, rule: RateRuleName) => {
