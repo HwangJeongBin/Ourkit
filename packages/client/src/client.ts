@@ -23,6 +23,7 @@ import {
   LinkAppInfo,
   LinkPreview,
   LinkSettings,
+  LiveTicket,
   type LocalItems,
   LocalValue,
   LockedResult,
@@ -406,6 +407,9 @@ export function createOurkitClient(options: OurkitClientOptions) {
       },
       /** 실행 표 받기. iframe 은 웹의 /run/h/{ticket} 을 엽니다. */
       run: (appId: string) => request("POST", `/apps/${seg(appId)}/run`, RunTicket, {}),
+      /** 실시간 연결용 60초 1회용 표(앱 WebView 처럼 WebSocket 에 헤더를 못 붙일 때). `…/live?ticket=` 으로 붙습니다. */
+      liveTicket: (appId: string) =>
+        request("POST", `/apps/${seg(appId)}/live-ticket`, LiveTicket, {}),
     },
     /** 공유 링크로 들어온 비회원(링크 참여자) */
     link(token: string, participant: ParticipantAdapter = { kind: "cookie" }) {
@@ -423,6 +427,8 @@ export function createOurkitClient(options: OurkitClientOptions) {
         htmlData: htmlDataApi(`${p}/data`, opts),
         /** 기본 템플릿 HTML 앱의 실행 표(참여한 뒤). iframe 은 웹의 /run/h/{ticket} 을 엽니다. */
         run: () => request("POST", `${p}/run`, RunTicket, {}, opts),
+        /** 실시간 연결용 60초 1회용 표(참여한 뒤). `…/live?ticket=` 으로 붙습니다. */
+        liveTicket: () => request("POST", `${p}/live-ticket`, LiveTicket, {}, opts),
         /** 신고. 참여하지 않았거나 로그인하지 않아도 됩니다. */
         report: (input: ReportInput) => request("POST", `${p}/report`, Ok, input, opts),
       };

@@ -3,6 +3,7 @@
  * 연결 주소: 멤버 /v1/apps/{appId}/live, 링크 참여자 /v1/l/{token}/live (WebSocket)
  * 서버는 "바뀜" 알림에 내용을 넣지 않습니다. 받은 쪽은 평소 API 로 다시 읽습니다.
  */
+import { z } from "zod";
 
 export const LIVE_LIMITS = {
   /** 이 시간이 지난 연결은 끊고, 다시 붙을 때 권한을 다시 확인합니다. */
@@ -14,6 +15,14 @@ export const LIVE_LIMITS = {
   /** 연결 하나가 1초에 보낼 수 있는 신호 수 */
   signalsPerSecond: 10,
 } as const;
+
+/**
+ * 실시간 1회용 표(4-1, 설계 stage4 2장). 앱의 WebView 는 WebSocket 에 헤더를 못 붙이므로
+ * POST …/live-ticket 으로 표를 받아 `…/live?ticket=` 으로 붙습니다. 60초 안에 한 번만 씁니다.
+ */
+export const LIVE_TICKET_TTL_MS = 60 * 1000;
+export const LiveTicket = z.object({ ticket: z.string(), expiresAt: z.string() });
+export type LiveTicket = z.infer<typeof LiveTicket>;
 
 /** 연결을 살려 두는 확인. 서버(Durable Object)는 깨어나지 않고 바로 답합니다. */
 export const LIVE_PING = '{"t":"ping"}';

@@ -20,7 +20,7 @@ export async function resetDb() {
   await db.execute(
     sql`TRUNCATE users, auth_identities, sessions, spaces, space_members, space_invites,
       apps, app_editors, app_links, link_participants, app_kv, app_records,
-      app_html_versions, app_reports CASCADE`,
+      app_html_versions, app_reports, tickets CASCADE`,
   );
 }
 

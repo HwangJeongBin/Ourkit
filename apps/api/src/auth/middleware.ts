@@ -1,5 +1,5 @@
-import { PARTICIPANT_HEADER, SESSION_COOKIE } from "@ourkit/schema";
-import type { MiddlewareHandler } from "hono";
+import { PARTICIPANT_COOKIE, PARTICIPANT_HEADER, SESSION_COOKIE } from "@ourkit/schema";
+import type { Context, MiddlewareHandler } from "hono";
 import { getCookie } from "hono/cookie";
 import { HttpError, errors } from "../lib/http";
 import type { AppEnv, AuthInfo, Deps } from "../types";
@@ -19,6 +19,17 @@ export function fromAppOrigin(
 ) {
   const origin = c.req.header("origin");
   return origin !== undefined && deps.config.appOrigins.includes(origin);
+}
+
+/**
+ * 링크 참여자 비밀값: 헤더가 있으면 헤더("new" 는 아직 없음), 없으면 이 링크 경로의 쿠키.
+ * 앱 화면 출처는 헤더만 씁니다(쿠키는 웹 전용).
+ */
+export function readParticipantSecret(deps: Deps, c: Context<AppEnv>): string | null {
+  const h = c.req.header(PARTICIPANT_HEADER);
+  if (h !== undefined) return h === "new" ? null : h;
+  if (fromAppOrigin(deps, c)) return null;
+  return getCookie(c, PARTICIPANT_COOKIE) ?? null;
 }
 
 /**

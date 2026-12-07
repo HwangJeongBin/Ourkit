@@ -10,6 +10,7 @@ export const ErrorCode = z.enum([
   "invalid_origin",
   "space_full",
   "invite_invalid",
+  "ticket_invalid",
   "conflict",
   "payload_too_large",
   "quota_exceeded",

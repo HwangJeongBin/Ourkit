@@ -195,6 +195,24 @@ export const appReports = pgTable(
   (t) => [index("app_reports_app_idx").on(t.appId, t.createdAt)],
 );
 
+/**
+ * 짧게 쓰고 버리는 1회용 표(4-1 실시간 연결, 4-2 앱 로그인 복귀). 원문은 돌려주기만 하고 해시만 저장하며,
+ * 쓰는 순간 지웁니다(DELETE … RETURNING). 만료된 행은 새 표를 낼 때 함께 치웁니다.
+ */
+export const tickets = pgTable(
+  "tickets",
+  {
+    /** 표 원문의 해시 */
+    id: text("id").primaryKey(),
+    purpose: text("purpose").$type<"live">().notNull(),
+    appId: uuid("app_id").references(() => apps.id, { onDelete: "cascade" }),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("tickets_expires_idx").on(t.expiresAt)],
+);
+
 /** 링크로 참여한 비회원. 비밀 토큰은 해시만 저장합니다. */
 export const linkParticipants = pgTable(
   "link_participants",
