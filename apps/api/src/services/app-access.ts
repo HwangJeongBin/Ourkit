@@ -178,6 +178,7 @@ export async function resolveParticipantById(
     .where(and(eq(appLinks.appId, appId), eq(appLinks.enabled, true)))
     .limit(1);
   if (!row) throw errors.notFound();
+  if (row.link.blockedAt) throw errors.linkBlocked();
   const { app, link, participant: p } = row;
   return {
     appId: app.id,

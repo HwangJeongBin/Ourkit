@@ -4,6 +4,7 @@ import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { appLinks } from "../src/db/schema";
 import { signRunTicket, verifyRunTicket } from "../src/lib/run-ticket";
+import { blockLink } from "../src/services/reports";
 import { type Guest, addMember, gcall, joinLink, newApp, newSpace, openLink } from "./app-helpers";
 import {
   type Agent,
@@ -236,7 +237,7 @@ describe.each(["cookie", "bearer"] as AuthMode[])("링크 참여자 실행 표 (
     );
   });
 
-  it("링크를 끄거나 재발급하면 이미 받은 표도 404", async () => {
+  it("링크를 끄거나 재발급하거나 신고로 닫히면 이미 받은 표도 못 씀", async () => {
     const { t, owner, app, token, guest } = await setup();
     const a = (await issueLink(t, guest, token)).body.ticket as string;
     expect(
@@ -253,6 +254,15 @@ describe.each(["cookie", "bearer"] as AuthMode[])("링크 참여자 실행 표 (
     expect((await open(t, b)).status).toBe(404);
     expect((await issueLink(t, guest, token)).status).toBe(404);
     expect((await issueLink(t, guest, rotated.body.token)).status).toBe(401);
+
+    // 신고로 닫히면(4-1) 받아 둔 참여자 표도 열리지 않음
+    const again = await joinLink(t, mode, rotated.body.token, "손님2");
+    const c = (await issueLink(t, again, rotated.body.token)).body.ticket as string;
+    expect((await open(t, c)).status).toBe(200);
+    await blockLink(db, app.id, t.clock.now());
+    const blocked = await open(t, c);
+    expect(blocked.status).toBe(403);
+    expect(blocked.body.error.code).toBe("link_blocked");
   });
 
   it("참여자 id 를 다른 앱·멤버 데이터로 돌려쓰도록 올바른 키로 서명해도 404", async () => {
