@@ -1,11 +1,14 @@
 import {
   type Database,
+  type LiveHub,
   type PhotoStore,
   PhotoStoreFullError,
   type RateLimiter,
   type RateRuleName,
   createDb,
   createMemoryRateLimiter,
+  errors,
+  noLiveHub,
 } from "@ourkit/api";
 import type { Context } from "hono";
 import type { Env } from "./env";
@@ -76,3 +79,39 @@ export function kvPhotoStore(kv: KVNamespace | undefined): PhotoStore | null {
 
 /** Cloudflare 가 붙여 주는 실제 클라이언트 IP. 빈도 제한 키에만 쓰고 저장하지 않습니다. */
 export const cfClientIp = (c: Context) => c.req.header("cf-connecting-ip") ?? "unknown";
+
+/** API 가 확인한 연결 신원을 방(AppLive)에 넘기는 내부 헤더. 이름에 한글이 있어 URI 인코딩합니다. */
+export const LIVE_PEER_HEADER = "x-ourkit-live-peer";
+
+/**
+ * 실시간 허브: 앱마다 Durable Object 하나(이름 = appId). 바인딩이 없으면 실시간 없이(다시 불러오기) 돌아갑니다.
+ * 방 주소(https://live/...)는 DO 안에서만 쓰는 가짜 주소입니다.
+ */
+export function doLiveHub(ns: DurableObjectNamespace | undefined): LiveHub {
+  if (!ns) return noLiveHub;
+  const room = (appId: string) => ns.get(ns.idFromName(appId));
+  const post = async (appId: string, path: string, body: unknown) => {
+    const r = await room(appId).fetch(`https://live${path}`, {
+      method: "POST",
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) throw new Error(`실시간 방 ${path} 실패(${r.status})`);
+  };
+  return {
+    async connect(_c, peer) {
+      const r = await room(peer.appId).fetch("https://live/connect", {
+        headers: {
+          upgrade: "websocket",
+          [LIVE_PEER_HEADER]: encodeURIComponent(JSON.stringify(peer)),
+        },
+      });
+      if (r.status === 429) throw errors.rateLimited();
+      if (r.status !== 101 || !r.webSocket)
+        throw errors.unavailable("실시간 연결을 열지 못했어요.");
+      // DO 응답의 헤더는 바꿀 수 없을 수 있어 새 응답으로 감쌉니다(미들웨어가 헤더를 붙임).
+      return new Response(null, { status: 101, webSocket: r.webSocket });
+    },
+    publish: (ch) => post(ch.appId, "/publish", { target: ch.target, name: ch.name }),
+    disconnect: (appId, target) => post(appId, "/disconnect", target ?? {}),
+  };
+}

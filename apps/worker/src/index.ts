@@ -1,7 +1,15 @@
-import { createApp, createKakaoClient, loadConfig, noopChangeFeed } from "@ourkit/api";
+import { createApp, createKakaoClient, loadConfig } from "@ourkit/api";
 import { createWebCore } from "@ourkit/web/server/core";
-import { bindingRateLimiter, cfClientIp, hyperdriveDatabase, kvPhotoStore } from "./adapters";
+import {
+  bindingRateLimiter,
+  cfClientIp,
+  doLiveHub,
+  hyperdriveDatabase,
+  kvPhotoStore,
+} from "./adapters";
 import type { Env } from "./env";
+
+export { AppLive } from "./live";
 
 /**
  * Cloudflare Workers 어댑터. 화면과 API 를 한 주소에서 함께 내보냅니다.
@@ -37,7 +45,7 @@ function apiFor(env: Env) {
     now,
     rateLimiter: bindingRateLimiter(env, now),
     clientIp: cfClientIp,
-    changes: noopChangeFeed,
+    live: doLiveHub(env.APP_LIVE),
     photos: kvPhotoStore(env.PHOTOS),
   });
   cached = { env, api, origin: config.apiOrigin.replace(/\/$/, "") };

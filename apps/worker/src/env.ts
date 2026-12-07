@@ -10,6 +10,8 @@ export interface Env {
   RL_PHOTO_UPLOAD?: RateLimit;
   /** 사진 저장소(설계 11장). 없으면 사진 API 는 503 */
   PHOTOS?: KVNamespace;
+  /** 실시간 방(⑫). 앱마다 하나, 이름 = appId. 없으면 실시간 없이 돌아갑니다. */
+  APP_LIVE?: DurableObjectNamespace;
 
   NODE_ENV: string;
   API_ORIGIN: string;

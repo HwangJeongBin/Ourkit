@@ -13,6 +13,7 @@
   },
   "dependencies": {
     "@ourkit/api": "workspace:*",
+    "@ourkit/schema": "workspace:*",
     "@ourkit/web": "workspace:*",
     "hono": "4.13.23"
   },
