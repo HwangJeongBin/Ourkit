@@ -14,3 +14,6 @@ export function errorText(e: unknown): string {
 }
 
 export const isNotFound = (e: unknown) => e instanceof OurkitApiError && e.status === 404;
+/** 신고가 쌓여 운영자가 확인할 때까지 닫힌 링크 */
+export const isLinkBlocked = (e: unknown) =>
+  e instanceof OurkitApiError && e.code === "link_blocked";

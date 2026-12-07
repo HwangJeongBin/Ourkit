@@ -116,7 +116,8 @@ export function ShareScreen(props: { appId: string }) {
   const html = app.engine === "html";
   const userHtml = html && app.config.source === "user";
   const lockedHtml = html && !htmlLinkShareable(app.config.source);
-  const disabled = !canEdit || busy || (lockedHtml && !link.enabled);
+  // 신고가 쌓여 닫힌 링크는 운영자가 확인할 때까지 켤 수 없음(끄기만 가능, 서버도 403)
+  const disabled = !canEdit || busy || ((lockedHtml || link.blocked) && !link.enabled);
   const level = link.level ?? "view";
   const manifest = ENGINES[app.engine];
   // 링크 참여자가 공개 범위와 상관없이 모두 보는 엔진(체크리스트)은 공개 범위를 고를 필요가 없음
@@ -139,6 +140,15 @@ export function ShareScreen(props: { appId: string }) {
         </p>
       )}
 
+      {link.blocked && (
+        <p
+          data-testid="link-blocked"
+          className="mb-3 rounded-md bg-red-50 px-3 py-2.5 text-sm text-red-700"
+        >
+          신고가 여러 번 들어와 링크를 잠시 닫았어요. 운영자가 확인한 뒤 다시 열 수 있어요. 공간
+          멤버와는 지금처럼 함께 쓸 수 있어요.
+        </p>
+      )}
       {lockedHtml && (
         <p className="mb-3 rounded-md bg-surface px-3 py-2.5 text-sm text-muted">
           {userHtml
@@ -174,7 +184,7 @@ export function ShareScreen(props: { appId: string }) {
             }
           />
         </div>
-        {link.enabled && link.url && (
+        {link.enabled && !link.blocked && link.url && (
           <div className="mt-4">
             <p
               data-testid="share-url"

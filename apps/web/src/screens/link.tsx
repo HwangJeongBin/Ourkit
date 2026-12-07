@@ -3,13 +3,14 @@ import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react
 import { api } from "../api";
 import { ENGINE_UI, themeOf } from "../engines";
 import { HtmlRunner } from "../engines/html/runner";
-import { errorText, isNotFound } from "../lib/errors";
+import { errorText, isLinkBlocked, isNotFound } from "../lib/errors";
 import { LiveContext, useLive } from "../lib/live";
 import { useAppTheme } from "../lib/theme";
 import { Link } from "../router";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { ErrorNote, Loading, Page } from "../ui/page";
+import { ReportButton } from "./report";
 
 /** 기본 템플릿 HTML 앱에서 링크 참여자가 남긴 것이 누구에게 보이는지 */
 const HTML_PRIVACY = {
@@ -39,18 +40,21 @@ export function LinkScreen(props: { token: string; standalone: boolean }) {
 
   if (!info) {
     if (!err) return <Loading />;
+    const blocked = isLinkBlocked(err);
     return (
       <Page className="flex min-h-dvh flex-col justify-center text-center">
         <div className="text-5xl" aria-hidden>
           🔒
         </div>
         <h1 className="mt-3 text-2xl">
-          {isNotFound(err) ? "이 링크는 열 수 없어요" : "잠시 문제가 생겼어요"}
+          {isNotFound(err) || blocked ? "이 링크는 열 수 없어요" : "잠시 문제가 생겼어요"}
         </h1>
         <p className="mt-2 text-[15px] text-muted">
-          {isNotFound(err)
-            ? "링크가 꺼졌거나 새 링크로 바뀌었을 수 있어요. 보내 준 사람에게 다시 물어봐 주세요."
-            : errorText(err)}
+          {blocked
+            ? "신고가 접수되어 링크를 잠시 닫았어요. 운영자가 확인한 뒤 다시 열 수 있어요."
+            : isNotFound(err)
+              ? "링크가 꺼졌거나 새 링크로 바뀌었을 수 있어요. 보내 준 사람에게 다시 물어봐 주세요."
+              : errorText(err)}
         </p>
         {!props.standalone && <MakeYourOwn />}
       </Page>
@@ -64,11 +68,14 @@ export function LinkScreen(props: { token: string; standalone: boolean }) {
         <div className="flex h-[100dvh] flex-col">
           <div className="flex items-center justify-between gap-3 px-4 py-2 text-xs text-muted">
             <span className="truncate">{info.me.name}(으)로 참여 중</span>
-            {!props.standalone && (
-              <Link to="/" className="shrink-0 font-semibold underline-offset-4 hover:underline">
-                Ourkit으로 나도 만들기 →
-              </Link>
-            )}
+            <span className="flex shrink-0 items-center gap-3">
+              <ReportButton onReport={client.report} />
+              {!props.standalone && (
+                <Link to="/" className="font-semibold underline-offset-4 hover:underline">
+                  Ourkit으로 나도 만들기 →
+                </Link>
+              )}
+            </span>
           </div>
           <HtmlRunner
             as={{ kind: "link", token: props.token }}
@@ -107,6 +114,9 @@ export function LinkScreen(props: { token: string; standalone: boolean }) {
           </>
         )}
         {!props.standalone && <MakeYourOwn />}
+        <p className="mt-4 pb-6 text-center">
+          <ReportButton onReport={client.report} />
+        </p>
       </Page>
     </LiveContext.Provider>
   );
