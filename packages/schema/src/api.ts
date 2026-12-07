@@ -65,6 +65,26 @@ export const LoginResult = z.object({
 });
 export type LoginResult = z.infer<typeof LoginResult>;
 
+// ── 앱 로그인 복귀(4-2) ─────────────────────────────────
+/** 카카오 로그인을 마친 서버가 앱을 부르는 주소. 뒤에 ?ticket=…(또는 ?error=…)&next=… 가 붙습니다. */
+export const APP_AUTH_URL = "ourkit://auth";
+export const LOGIN_TICKET_TTL_MS = 60 * 1000;
+const base64url = (min: number, max: number) =>
+  z
+    .string()
+    .min(min)
+    .max(max)
+    .regex(/^[A-Za-z0-9_-]+$/);
+/** PKCE 처럼: 앱이 verifier 를 만들어 두고 start 에는 challenge(=SHA-256, base64url 43자)만 보냅니다. */
+export const PKCE_CHALLENGE_PATTERN = /^[A-Za-z0-9_-]{43}$/;
+export const AppLoginInput = z
+  .object({
+    ticket: base64url(1, 64),
+    verifier: base64url(43, 128),
+  })
+  .strict();
+export type AppLoginInput = z.infer<typeof AppLoginInput>;
+
 // ── 공간 ────────────────────────────────────────────────
 export const SpaceRole = z.enum(["owner", "member"]);
 export type SpaceRole = z.infer<typeof SpaceRole>;

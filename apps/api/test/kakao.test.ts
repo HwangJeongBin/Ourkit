@@ -1,3 +1,5 @@
+import { createHash, randomBytes } from "node:crypto";
+import { LOGIN_TICKET_TTL_MS } from "@ourkit/schema";
 import { count, eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import {
@@ -6,8 +8,9 @@ import {
   createKakaoClient,
   isKakaoInApp,
 } from "../src/auth/kakao";
-import { authIdentities, users } from "../src/db/schema";
+import { authIdentities, sessions, tickets, users } from "../src/db/schema";
 import { safeNext } from "../src/routes/auth";
+import { issueTicket } from "../src/services/tickets";
 import { WEB, call, cookieFrom, createTestApp, db } from "./helpers";
 
 function fakeKakao(profile: KakaoProfile, opts: { failExchange?: boolean } = {}) {
@@ -151,6 +154,141 @@ describe("카카오 로그인 (웹)", () => {
     const t = createTestApp({ kakao: null });
     const r = await t.app.request("/v1/auth/kakao/start");
     expect(r.status).toBe(503);
+  });
+});
+
+/** 앱 쪽에서 만드는 PKCE 짝 */
+function pkce() {
+  const verifier = randomBytes(32).toString("base64url");
+  const challenge = createHash("sha256").update(verifier).digest("base64url");
+  return { verifier, challenge };
+}
+
+const APP_ORIGIN = "https://localhost";
+
+describe("카카오 로그인 (앱 복귀, 4-2)", () => {
+  type T = ReturnType<typeof createTestApp>;
+
+  /** 시스템 브라우저에서 start → 카카오 → callback 까지. ourkit://auth 주소를 돌려줍니다. */
+  async function browserLogin(t: T, challenge: string, next = "%2Fs%2Fabc") {
+    const { saved, cookie } = await start(t, `?client=app&challenge=${challenge}&next=${next}`);
+    const r = await callback(t, cookie, `code=c1&state=${saved.state}`);
+    expect(r.status).toBe(302);
+    expect(cookieFrom(r, "ok_session")).toBeNull();
+    return new URL(r.headers.get("location") ?? "");
+  }
+
+  const exchange = (t: T, body: unknown, origin = APP_ORIGIN) =>
+    call(t, null, "POST", "/v1/auth/app-login", body, { origin });
+
+  it("start: challenge 가 없거나 형식이 틀리면 400", async () => {
+    const t = createTestApp({ kakao: fakeKakao(PROFILE).client });
+    expect((await t.app.request("/v1/auth/kakao/start?client=app")).status).toBe(400);
+    expect((await t.app.request("/v1/auth/kakao/start?client=app&challenge=short")).status).toBe(
+      400,
+    );
+  });
+
+  it("콜백은 쿠키 대신 ourkit://auth?ticket= 로, 앱이 verifier 로 바꾸면 Bearer 토큰", async () => {
+    const t = createTestApp({ kakao: fakeKakao(PROFILE).client });
+    const { verifier, challenge } = pkce();
+    const loc = await browserLogin(t, challenge);
+    expect(`${loc.protocol}//${loc.host}${loc.pathname}`).toBe("ourkit://auth");
+    expect(loc.searchParams.get("next")).toBe("/s/abc");
+    const ticket = loc.searchParams.get("ticket") ?? "";
+    expect(ticket).toMatch(/^[A-Za-z0-9_-]{22}$/);
+
+    // 원문은 저장하지 않음
+    const rows = await db.select().from(tickets);
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.id).not.toBe(ticket);
+    expect(rows[0]?.purpose).toBe("login");
+
+    const r = await exchange(t, { ticket, verifier });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect(r.body.user.displayName).toBe("카카오민지");
+    expect(typeof r.body.sessionToken).toBe("string");
+    expect(r.res.headers.getSetCookie()).toEqual([]);
+    const me = await call(t, null, "GET", "/v1/me", undefined, {
+      authorization: `Bearer ${r.body.sessionToken}`,
+    });
+    expect(me.status).toBe(200);
+    const [s] = await db.select().from(sessions).where(eq(sessions.userId, me.body.id));
+    expect(s?.client).toBe("app");
+
+    // 한 번 쓰면 끝
+    const again = await exchange(t, { ticket, verifier });
+    expect(again.status).toBe(401);
+    expect(again.body.error.code).toBe("ticket_invalid");
+  });
+
+  it("verifier 가 틀리면 401 이고 표는 버려짐(가로챈 표로는 못 씀)", async () => {
+    const t = createTestApp({ kakao: fakeKakao(PROFILE).client });
+    const { verifier, challenge } = pkce();
+    const ticket = (await browserLogin(t, challenge)).searchParams.get("ticket") ?? "";
+    expect((await exchange(t, { ticket, verifier: pkce().verifier })).status).toBe(401);
+    expect((await exchange(t, { ticket, verifier })).status).toBe(401);
+  });
+
+  it("60초가 지나면 401, 형식이 틀리면 400", async () => {
+    const t = createTestApp({ kakao: fakeKakao(PROFILE).client });
+    const { verifier, challenge } = pkce();
+    const ticket = (await browserLogin(t, challenge)).searchParams.get("ticket") ?? "";
+    t.clock.advanceMs(LOGIN_TICKET_TTL_MS);
+    expect((await exchange(t, { ticket, verifier })).status).toBe(401);
+    expect((await exchange(t, { ticket: "", verifier })).status).toBe(400);
+    expect((await exchange(t, { ticket, verifier: "x" })).status).toBe(400);
+    expect((await exchange(t, { ticket, verifier, extra: 1 })).status).toBe(400);
+  });
+
+  it("다른 용도(실시간) 표로는 로그인 못 함", async () => {
+    const t = createTestApp({ kakao: fakeKakao(PROFILE).client });
+    const { verifier, challenge } = pkce();
+    await browserLogin(t, challenge);
+    const [u] = await db.select().from(users);
+    const { ticket } = await issueTicket(db, {
+      purpose: "live",
+      appId: null,
+      payload: { userId: u?.id, challenge },
+      now: t.clock.now(),
+      ttlMs: LOGIN_TICKET_TTL_MS,
+    });
+    expect((await exchange(t, { ticket, verifier })).status).toBe(401);
+  });
+
+  it("허용되지 않은 출처에서 바꾸려 하면 403", async () => {
+    const t = createTestApp({ kakao: fakeKakao(PROFILE).client });
+    const { verifier, challenge } = pkce();
+    const ticket = (await browserLogin(t, challenge)).searchParams.get("ticket") ?? "";
+    expect((await exchange(t, { ticket, verifier }, "capacitor://evil")).status).toBe(403);
+  });
+
+  it("카카오 거부·실패도 앱으로 돌려보냄", async () => {
+    const t = createTestApp({ kakao: fakeKakao(PROFILE).client });
+    const { saved, cookie } = await start(t, `?client=app&challenge=${pkce().challenge}`);
+    const r = await callback(t, cookie, `error=access_denied&state=${saved.state}`);
+    expect(r.headers.get("location")).toBe("ourkit://auth?error=kakao_denied&next=%2F");
+  });
+
+  it("탈퇴하면 아직 안 쓴 로그인 표도 버려짐", async () => {
+    const t = createTestApp({ kakao: fakeKakao(PROFILE).client });
+    const a = pkce();
+    const t1 = (await browserLogin(t, a.challenge)).searchParams.get("ticket") ?? "";
+    const token = (await exchange(t, { ticket: t1, verifier: a.verifier })).body.sessionToken;
+    const b = pkce();
+    const t2 = (await browserLogin(t, b.challenge)).searchParams.get("ticket") ?? "";
+    const del = await call(
+      t,
+      null,
+      "DELETE",
+      "/v1/me",
+      { confirm: true },
+      {
+        authorization: `Bearer ${token}`,
+      },
+    );
+    expect(del.status).toBe(200);
+    expect((await exchange(t, { ticket: t2, verifier: b.verifier })).status).toBe(401);
   });
 });
 

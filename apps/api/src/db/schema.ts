@@ -204,7 +204,7 @@ export const tickets = pgTable(
   {
     /** 표 원문의 해시 */
     id: text("id").primaryKey(),
-    purpose: text("purpose").$type<"live">().notNull(),
+    purpose: text("purpose").$type<"live" | "login">().notNull(),
     appId: uuid("app_id").references(() => apps.id, { onDelete: "cascade" }),
     payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
     expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),

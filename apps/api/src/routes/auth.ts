@@ -1,4 +1,13 @@
-import { DeleteMeInput, DevLoginInput, UpdateMeInput } from "@ourkit/schema";
+import { createHash, timingSafeEqual } from "node:crypto";
+import {
+  APP_AUTH_URL,
+  AppLoginInput,
+  DeleteMeInput,
+  DevLoginInput,
+  LOGIN_TICKET_TTL_MS,
+  PKCE_CHALLENGE_PATTERN,
+  UpdateMeInput,
+} from "@ourkit/schema";
 import { eq, inArray } from "drizzle-orm";
 import { Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
@@ -15,6 +24,7 @@ import { inBackground } from "../lib/live";
 import { randomToken } from "../lib/tokens";
 import { deleteAccount } from "../services/account";
 import { removeSpacePhotos } from "../services/photos";
+import { consumeTicket, issueTicket } from "../services/tickets";
 import { findOrCreateUser, getUser, normalizeDisplayName, toMe } from "../services/users";
 import type { AppEnv, Deps } from "../types";
 
@@ -29,11 +39,29 @@ export function safeNext(next: string | undefined | null): string {
   return next;
 }
 
+/** 앱으로 돌아가는 주소(ourkit://auth?…) */
+function appAuthUrl(params: Record<string, string>) {
+  return `${APP_AUTH_URL}?${new URLSearchParams(params).toString()}`;
+}
+
+/** PKCE S256: base64url(SHA-256(verifier)) 이 start 때 받은 challenge 와 같은지 */
+function verifierMatches(verifier: string, challenge: unknown) {
+  if (typeof challenge !== "string") return false;
+  const a = Buffer.from(createHash("sha256").update(verifier).digest("base64url"));
+  const b = Buffer.from(challenge);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+const loginTicketInvalid = () =>
+  new HttpError(401, "ticket_invalid", "로그인 표가 없거나 이미 썼어요. 다시 로그인해 주세요.");
+
 export function authRoutes(deps: Deps) {
   const { config } = deps;
   const r = new Hono<AppEnv>();
 
-  // ── 카카오 로그인 (웹) ──────────────────────────────────
+  // ── 카카오 로그인 (웹, 앱) ──────────────────────────────
+  // 앱(4-2)은 시스템 브라우저로 start?client=app&challenge=… 를 엽니다. 콜백은 세션 쿠키 대신
+  // 60초 1회용 로그인 표를 ourkit://auth?ticket=… 로 넘기고, 앱이 verifier 와 함께 토큰으로 바꿉니다.
   r.get("/auth/kakao/start", (c) => {
     if (!deps.kakao) {
       throw new HttpError(503, "unavailable", "카카오 로그인이 설정되지 않았습니다.");
@@ -41,8 +69,14 @@ export function authRoutes(deps: Deps) {
     const next = safeNext(c.req.query("next"));
     // 웹이 카카오톡 인앱 브라우저를 감지하면 auto=1 로 호출합니다 → prompt=none 자동 로그인.
     const auto = c.req.query("auto") === "1";
+    const forApp = c.req.query("client") === "app";
+    const challenge = c.req.query("challenge") ?? "";
+    if (forApp && !PKCE_CHALLENGE_PATTERN.test(challenge)) {
+      throw errors.badRequest("앱 로그인에는 challenge 가 필요합니다.");
+    }
     const state = randomToken();
-    setCookie(c, OAUTH_COOKIE, JSON.stringify({ state, next }), {
+    const saved = forApp ? { state, next, client: "app", challenge } : { state, next };
+    setCookie(c, OAUTH_COOKIE, JSON.stringify(saved), {
       path: OAUTH_COOKIE_PATH,
       httpOnly: true,
       secure: config.cookieSecure,
@@ -58,7 +92,7 @@ export function authRoutes(deps: Deps) {
     }
     const raw = getCookie(c, OAUTH_COOKIE);
     deleteCookie(c, OAUTH_COOKIE, { path: OAUTH_COOKIE_PATH });
-    let saved: { state?: unknown; next?: unknown } = {};
+    let saved: { state?: unknown; next?: unknown; client?: unknown; challenge?: unknown } = {};
     try {
       saved = raw ? JSON.parse(raw) : {};
     } catch {
@@ -69,9 +103,12 @@ export function authRoutes(deps: Deps) {
       throw errors.badRequest("로그인 요청이 만료되었거나 올바르지 않습니다. 다시 시도해 주세요.");
     }
     const next = safeNext(typeof saved.next === "string" ? saved.next : "/");
+    const forApp = saved.client === "app";
     const toLogin = (error: string) =>
       c.redirect(
-        `${config.webOrigin}/login?next=${encodeURIComponent(next)}&error=${encodeURIComponent(error)}`,
+        forApp
+          ? appAuthUrl({ error, next })
+          : `${config.webOrigin}/login?next=${encodeURIComponent(next)}&error=${encodeURIComponent(error)}`,
         302,
       );
 
@@ -106,9 +143,32 @@ export function authRoutes(deps: Deps) {
       },
       now,
     );
+    if (forApp) {
+      const { ticket } = await issueTicket(c.var.db, {
+        purpose: "login",
+        appId: null,
+        payload: { userId: user.id, challenge: saved.challenge },
+        now,
+        ttlMs: LOGIN_TICKET_TTL_MS,
+      });
+      return c.redirect(appAuthUrl({ ticket, next }), 302);
+    }
     const token = await createSession(c.var.db, user.id, "web", now);
     setSessionCookie(c, config, token);
     return c.redirect(`${config.webOrigin}${next}`, 302);
+  });
+
+  /** 앱: 로그인 표 + verifier → Bearer 토큰(본문으로만, 쿠키 없음). 표는 한 번 쓰면 끝. */
+  r.post("/auth/app-login", async (c) => {
+    const input = await parseJson(c, AppLoginInput);
+    const now = deps.now();
+    const got = await consumeTicket(c.var.db, "login", input.ticket, now);
+    if (!got || !verifierMatches(input.verifier, got.payload.challenge)) throw loginTicketInvalid();
+    const userId = got.payload.userId;
+    const user = typeof userId === "string" ? await getUser(c.var.db, userId) : null;
+    if (!user) throw loginTicketInvalid();
+    const sessionToken = await createSession(c.var.db, user.id, "app", now);
+    return c.json({ user: toMe(user), sessionToken });
   });
 
   // ── 로그아웃 ────────────────────────────────────────────

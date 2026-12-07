@@ -4,6 +4,7 @@ import {
   AppDetail,
   AppEditorList,
   AppList,
+  type AppLoginInput,
   AppRecord,
   type CreateAppInput,
   type CreateSpaceInput,
@@ -316,14 +317,20 @@ export function createOurkitClient(options: OurkitClientOptions) {
 
   return {
     auth: {
-      /** 웹 전용: 카카오 로그인 시작 URL. auto=true 면 카카오톡 인앱 자동 로그인(prompt=none) 시도. */
-      kakaoStartUrl(params: { next?: string; auto?: boolean } = {}) {
+      /**
+       * 카카오 로그인 시작 URL. auto=true 면 카카오톡 인앱 자동 로그인(prompt=none) 시도.
+       * 앱은 challenge(PKCE S256)를 넘겨 시스템 브라우저로 열고, 돌아온 표를 appLogin 으로 바꿉니다.
+       */
+      kakaoStartUrl(params: { next?: string; auto?: boolean; appChallenge?: string } = {}) {
         const q: string[] = [];
         if (params.next) q.push(`next=${seg(params.next)}`);
         if (params.auto) q.push("auto=1");
+        if (params.appChallenge) q.push(`client=app&challenge=${seg(params.appChallenge)}`);
         return `${base}/auth/kakao/start${q.length ? `?${q.join("&")}` : ""}`;
       },
       devLogin: (input: DevLoginInput) => request("POST", "/auth/dev-login", LoginResult, input),
+      /** 앱: ourkit://auth?ticket= 로 받은 로그인 표 + verifier → sessionToken */
+      appLogin: (input: AppLoginInput) => request("POST", "/auth/app-login", LoginResult, input),
       logout: () => request("POST", "/auth/logout", Ok, {}),
     },
     me: {
