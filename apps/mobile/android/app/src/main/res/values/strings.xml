@@ -1,0 +1,7 @@
+<?xml version='1.0' encoding='utf-8'?>
+<resources>
+    <string name="app_name">Ourkit</string>
+    <string name="title_activity_main">Ourkit</string>
+    <string name="package_name">app.ourkit</string>
+    <string name="custom_url_scheme">app.ourkit</string>
+</resources>

@@ -1,0 +1,5 @@
+# Codemagic 등 리눅스·맥에서 빌드할 때 gradlew 가 깨지지 않게
+gradlew text eol=lf
+*.bat text eol=crlf
+*.jar binary
+*.png binary

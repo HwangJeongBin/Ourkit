@@ -1,0 +1,6 @@
+{
+  "appId": "app.ourkit",
+  "appName": "Ourkit",
+  "webDir": "../web/dist-app",
+  "android": { "allowMixedContent": false }
+}
