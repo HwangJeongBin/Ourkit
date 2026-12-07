@@ -1,3 +1,5 @@
+import { IS_APP } from "./native";
+
 /**
  * 카카오톡 공유(Kakao JavaScript SDK).
  * - 카카오 JavaScript 키(VITE_KAKAO_JS_KEY)가 있을 때만 버튼을 보여 줍니다.
@@ -29,6 +31,8 @@ function jsKey(): string {
 }
 
 export function kakaoShareEnabled(): boolean {
+  // 앱은 카카오 JS SDK(등록된 웹 도메인 전용) 대신 휴대폰 공유 시트로 카카오톡에 보냅니다.
+  if (IS_APP) return false;
   return jsKey() !== "";
 }
 

@@ -1,8 +1,10 @@
 node_modules/
 dist/
+dist-app/
 .env
 .env.*
 !.env.example
+!.env.app
 *.log
 coverage/
 playwright-report/

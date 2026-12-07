@@ -1,6 +1,7 @@
 import type { Me } from "@ourkit/schema";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
+import { SESSION_EVENT, saveSessionToken } from "./lib/session";
 import { matchRoute, navigate, usePath } from "./router";
 import { AccountScreen } from "./screens/account";
 import { AppScreen } from "./screens/app";
@@ -26,6 +27,11 @@ function useMe() {
       .catch(() => setMe(null));
   }, []);
   useEffect(reload, []);
+  // 앱: 시스템 브라우저 로그인에서 돌아와 토큰을 받았을 때
+  useEffect(() => {
+    window.addEventListener(SESSION_EVENT, reload);
+    return () => window.removeEventListener(SESSION_EVENT, reload);
+  }, [reload]);
   return { me, reload };
 }
 
@@ -63,6 +69,7 @@ function Routes() {
 
   const logout = async () => {
     await api.auth.logout();
+    await saveSessionToken(null);
     reload();
     navigate("/", { replace: true });
   };
@@ -75,7 +82,8 @@ function Routes() {
         <AccountScreen
           me={me}
           onLogout={logout}
-          onDeleted={() => {
+          onDeleted={async () => {
+            await saveSessionToken(null);
             reload();
             navigate("/login?error=account_deleted", { replace: true });
           }}

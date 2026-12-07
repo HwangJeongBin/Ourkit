@@ -1,11 +1,16 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { DEV_LOGIN, api } from "../api";
+import { startAppLogin } from "../lib/app-login";
 import { shouldTryAutoLogin } from "../lib/auto-login";
 import { errorText } from "../lib/errors";
+import { IS_APP } from "../lib/native";
+import { saveSessionToken } from "../lib/session";
 import { navigate } from "../router";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { ErrorNote, Page } from "../ui/page";
+
+const KAKAO_BUTTON = "w-full bg-[#FEE500] text-[#191919] hover:bg-[#FEE500]/90";
 
 /** 오류가 아니라 안내만 보여 줄 error 값 */
 const QUIET_ERRORS = new Set(["auto_login_failed", "account_deleted"]);
@@ -16,7 +21,7 @@ export function LoginScreen(props: { next: string; error: string | null; onLogin
 
   // 카카오톡 인앱 브라우저면 자동 로그인을 한 번 시도합니다.
   useEffect(() => {
-    if (shouldTryAutoLogin(navigator.userAgent, window.location.search)) {
+    if (!IS_APP && shouldTryAutoLogin(navigator.userAgent, window.location.search)) {
       window.location.href = api.auth.kakaoStartUrl({ next: props.next, auto: true });
     }
   }, [props.next]);
@@ -24,7 +29,8 @@ export function LoginScreen(props: { next: string; error: string | null; onLogin
   const devLogin = async (e: FormEvent) => {
     e.preventDefault();
     try {
-      await api.auth.devLogin({ name, mode: "cookie" });
+      const r = await api.auth.devLogin({ name, mode: IS_APP ? "token" : "cookie" });
+      if (r.sessionToken) await saveSessionToken(r.sessionToken);
       props.onLogin();
       navigate(props.next, { replace: true });
     } catch (e) {
@@ -55,9 +61,20 @@ export function LoginScreen(props: { next: string; error: string | null; onLogin
         {props.error && !QUIET_ERRORS.has(props.error) && (
           <ErrorNote>로그인하지 못했어요. 다시 시도해 주세요.</ErrorNote>
         )}
-        <Button asChild size="lg" className="bg-[#FEE500] text-[#191919] hover:bg-[#FEE500]/90">
-          <a href={api.auth.kakaoStartUrl({ next: props.next })}>카카오로 시작하기</a>
-        </Button>
+        {IS_APP ? (
+          <Button
+            size="lg"
+            className={KAKAO_BUTTON}
+            onClick={() => void startAppLogin(props.next).catch((e) => setErr(errorText(e)))}
+          >
+            카카오로 시작하기
+          </Button>
+        ) : (
+          <Button asChild size="lg" className={KAKAO_BUTTON}>
+            <a href={api.auth.kakaoStartUrl({ next: props.next })}>카카오로 시작하기</a>
+          </Button>
+        )}
+        {!DEV_LOGIN && err && <ErrorNote>{err}</ErrorNote>}
         {DEV_LOGIN && (
           <form onSubmit={devLogin} className="rounded-lg border border-dashed border-line p-3">
             <p className="mb-2 text-xs text-muted">개발용 로그인 (같은 이름이면 같은 사용자)</p>

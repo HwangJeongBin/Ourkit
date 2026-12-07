@@ -48,9 +48,9 @@ function fakeDoc() {
   };
 }
 
-function setup() {
+function setup(url: string | (() => Promise<string>) = "ws://x/v1/apps/a1/live") {
   const doc = fakeDoc();
-  const ch = createLive("ws://x/v1/apps/a1/live", {
+  const ch = createLive(url, {
     WebSocket: FakeWs as unknown as new (url: string) => WebSocket,
     document: doc as unknown as Document,
     setTimeout: ((f: () => void, ms: number) => setTimeout(f, ms)) as typeof setTimeout,
@@ -189,5 +189,35 @@ describe("createLive", () => {
     off();
     last().recv({ t: "changed", target: "kv", name: "k" });
     expect(changed).not.toHaveBeenCalled();
+  });
+});
+
+describe("앱: 붙을 때마다 1회용 표", () => {
+  it("다시 붙을 때 새 표로 붙고, 표를 못 받으면 잠시 뒤 다시 시도", async () => {
+    let n = 0;
+    let fail = false;
+    const { ch, last } = setup(async () => {
+      if (fail) throw new Error("offline");
+      n += 1;
+      return `ws://x/v1/apps/a1/live?ticket=t${n}`;
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(last().url).toBe("ws://x/v1/apps/a1/live?ticket=t1");
+    last().open();
+    fail = true;
+    last().drop();
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(FakeWs.all).toHaveLength(1);
+    fail = false;
+    await vi.advanceTimersByTimeAsync(60_000);
+    expect(last().url).toBe("ws://x/v1/apps/a1/live?ticket=t2");
+    ch.close();
+  });
+
+  it("표를 받는 사이 닫으면 붙지 않음", async () => {
+    const { ch } = setup(async () => "ws://x/v1/apps/a1/live?ticket=t");
+    ch.close();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(FakeWs.all).toHaveLength(0);
   });
 });

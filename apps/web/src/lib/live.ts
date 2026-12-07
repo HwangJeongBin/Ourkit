@@ -1,6 +1,7 @@
 import { LIVE_CLOSE, LIVE_PING, type LivePerson, type LiveServerMessage } from "@ourkit/schema";
 import { createContext, useContext, useEffect, useState } from "react";
-import { API_ORIGIN } from "../api";
+import { API_ORIGIN, api, linkApi } from "../api";
+import { IS_APP } from "./native";
 
 /**
  * 실시간 연결(⑫, docs/stage3-realtime-design.md 2장). 앱 화면마다 WebSocket 하나를 부모 화면이 맡습니다.
@@ -66,7 +67,28 @@ export function liveUrl(path: string, origin = API_ORIGIN, here = globalThis.loc
   return u.toString();
 }
 
-export function createLive(url: string, env: Env = browserEnv()): LiveChannel {
+/**
+ * 앱(4-2)은 WebSocket 에 쿠키·헤더를 못 붙이므로, 붙을 때마다 60초 1회용 표를 받아 `?ticket=` 으로 붙습니다.
+ * 웹은 그대로 주소만(쿠키로 확인).
+ */
+export function liveTarget(path: string): string | (() => Promise<string>) {
+  const url = liveUrl(path);
+  if (!IS_APP) return url;
+  const m = /^\/v1\/(apps|l)\/([^/]+)\/live$/.exec(path);
+  if (!m) return url;
+  const [, kind, id] = m as unknown as [string, string, string];
+  return async () => {
+    const { ticket } =
+      kind === "apps" ? await api.apps.liveTicket(id) : await linkApi(id).liveTicket();
+    return `${url}?ticket=${encodeURIComponent(ticket)}`;
+  };
+}
+
+/** url: 고정 주소, 또는 붙을 때마다 주소를 새로 받는 함수(앱의 1회용 표) */
+export function createLive(
+  url: string | (() => Promise<string>),
+  env: Env = browserEnv(),
+): LiveChannel {
   type Fns = { [K in keyof LiveEvents]: Set<LiveEvents[K]> };
   const fns: Fns = {
     changed: new Set(),
@@ -94,6 +116,7 @@ export function createLive(url: string, env: Env = browserEnv()): LiveChannel {
   let everOpened = false;
   let retryMs = LIVE_RETRY_MIN_MS;
   let retry: ReturnType<typeof setTimeout> | null = null;
+  let fetching = false;
   let ping: ReturnType<typeof setInterval> | null = null;
 
   const setStatus = (s: LiveStatus) => {
@@ -148,11 +171,26 @@ export function createLive(url: string, env: Env = browserEnv()): LiveChannel {
   function connect() {
     if (retry) env.clearTimeout(retry);
     retry = null;
-    if (stopped || ws || hidden()) return;
+    if (stopped || ws || fetching || hidden()) return;
     setStatus("connecting");
+    if (typeof url === "string") return open(url);
+    fetching = true;
+    url().then(
+      (u) => {
+        fetching = false;
+        if (!stopped && !ws) open(u);
+      },
+      () => {
+        fetching = false;
+        if (!stopped) schedule();
+      },
+    );
+  }
+
+  function open(u: string) {
     let s: WebSocket;
     try {
-      s = new env.WebSocket(url);
+      s = new env.WebSocket(u);
     } catch {
       return schedule();
     }
@@ -243,7 +281,7 @@ export function useLive(path: string | null): LiveChannel | null {
   const [live, setLive] = useState<LiveChannel | null>(null);
   useEffect(() => {
     if (!path || typeof WebSocket === "undefined") return;
-    const ch = createLive(liveUrl(path));
+    const ch = createLive(liveTarget(path));
     setLive(ch);
     return () => {
       ch.close();

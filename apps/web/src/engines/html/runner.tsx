@@ -1,9 +1,10 @@
 import { OurkitApiError } from "@ourkit/client";
 import { HtmlSecrets, RUN_SANDBOX } from "@ourkit/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { api } from "../../api";
+import { WEB_ORIGIN, api, linkApi } from "../../api";
 import { errorText } from "../../lib/errors";
 import { type LiveChannel, useLiveChannel } from "../../lib/live";
+import { IS_APP } from "../../lib/native";
 import { Button } from "../../ui/button";
 import { type BridgeApi, createBridge, liveRoom } from "./bridge";
 import { type RunError, readRunMessage } from "./messages";
@@ -48,7 +49,7 @@ function connect(
 ) {
   const room = liveRoom(live);
   if (kind === "link") {
-    const c = api.link(id);
+    const c = linkApi(id);
     return {
       issue: c.run,
       bridge: { data: c.data, html: c.htmlData, room } satisfies BridgeApi,
@@ -131,7 +132,12 @@ export function HtmlRunner(props: { as: RunAs; title: string; showErrors: boolea
       const t = await conn.issue();
       if (mine !== latest.current) return;
       setErrors([]);
-      setSrc(`/run/h/${t.ticket}`);
+      // 앱은 화면이 https://localhost 등이라 운영 웹 주소의 실행 칸을 열고, 부모 출처를 알려 줍니다.
+      setSrc(
+        IS_APP
+          ? `${WEB_ORIGIN}/run/h/${t.ticket}?parent=${encodeURIComponent(window.location.origin)}`
+          : `/run/h/${t.ticket}`,
+      );
     } catch (e) {
       if (mine !== latest.current) return;
       setFailure(errorText(e));

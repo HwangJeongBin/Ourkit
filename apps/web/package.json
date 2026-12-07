@@ -9,6 +9,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -p tsconfig.json && vite build",
+    "build:app": "tsc -p tsconfig.json && vite build --mode app --outDir dist-app",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json && tsc -p tsconfig.server.json",
     "test": "vitest run",
@@ -18,6 +19,11 @@
     "og:images": "tsx scripts/og-images.ts"
   },
   "dependencies": {
+    "@aparajita/capacitor-secure-storage": "8.0.1",
+    "@capacitor/app": "8.1.2",
+    "@capacitor/browser": "8.0.5",
+    "@capacitor/core": "8.6.1",
+    "@capacitor/share": "8.0.3",
     "@fontsource/jua": "5.1.1",
     "@hono/node-server": "1.19.19",
     "@ourkit/client": "workspace:*",

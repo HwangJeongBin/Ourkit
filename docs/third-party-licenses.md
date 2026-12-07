@@ -40,4 +40,16 @@ MIT·Apache-2.0·OFL은 저작권 고지를 함께 배포해야 하므로, 앱 �
 | postgres (postgres.js) | 3.4.10 | Unlicense(퍼블릭 도메인) | https://github.com/porsager/postgres |
 | zod | 3.25.76 | MIT, © Colin McDonnell | https://github.com/colinhacks/zod |
 
+## 휴대폰 앱 (apps/mobile, Capacitor — 앱 번들에만 포함)
+
+| 이름 | 버전 | 라이선스 | 출처 |
+|---|---|---|---|
+| @capacitor/core · @capacitor/android · @capacitor/cli | 8.6.1 | MIT, © 2017-present Drifty Co. | https://github.com/ionic-team/capacitor |
+| @capacitor/app | 8.1.2 | MIT, © 2020-present Ionic | https://github.com/ionic-team/capacitor-plugins |
+| @capacitor/browser | 8.0.5 | MIT, © 2020-present Ionic | https://github.com/ionic-team/capacitor-plugins |
+| @capacitor/share | 8.0.3 | MIT, © 2020-present Ionic | https://github.com/ionic-team/capacitor-plugins |
+| @aparajita/capacitor-secure-storage | 8.0.1 | MIT, © 2020-present Aparajita Fishman | https://github.com/aparajita/capacitor-secure-storage |
+
+Android 프로젝트가 가져오는 AndroidX 등 Google 라이브러리는 Apache-2.0입니다. 앱 안 오픈소스 고지 화면은 스토어 출시(4-6) 전에 만듭니다.
+
 개발 도구(Vite, Vitest, TypeScript, Biome, Playwright, tsx 등)는 배포물에 들어가지 않아 표에서 뺐습니다. 모두 MIT 또는 Apache-2.0입니다.

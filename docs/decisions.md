@@ -239,3 +239,6 @@
 - 2026-12-07 · 실시간 1회용 표는 범용 `tickets` 표(해시만 저장, 용도·앱·내용·만료)에 두고 붙을 때 `DELETE … RETURNING` 으로 지우며 씀, 만료분은 새 표를 낼 때 치움 — 동시에 두 번 써도 한 번만 성공하고, 4-2 앱 로그인 복귀 표도 같은 표를 씀(예약 작업 없이 무료 플랜 유지).
 - 2026-12-07 · 실시간 표로 붙을 때는 표에 담은 신원(멤버 사용자·링크 참여자)을 지금 다시 확인(멤버십·링크 켜짐·재발급·신고 닫힘·깜짝 숨김)하고, 표를 받은 앱·링크 주소에서만 인정 — 60초 사이에 권한이 바뀌어도 새지 않게.
 - 2026-12-07 · 앱 카카오 로그인 복귀는 `start?client=app&challenge=` → 콜백이 쿠키 대신 60초 1회용 로그인 표를 `ourkit://auth?ticket=&next=`로 넘김 → 앱이 `POST /v1/auth/app-login {ticket, verifier}`로 Bearer 토큰을 받음, 표에는 PKCE(S256) challenge를 묶음 — Android 사용자 정의 스킴은 다른 앱이 가로챌 수 있어, 표만 훔쳐서는 로그인할 수 없게 함(틀린 verifier면 표도 버림). 탈퇴하면 아직 안 쓴 표도 지움.
+- 2026-12-07 · 앱 껍데기는 Capacitor 8.6.1(9 는 나온 지 1주라 보류), 앱 ID `app.ourkit`(스토어에 올리면 못 바꿈), 앱 화면은 같은 웹 코드를 `vite build --mode app`(VITE_TARGET=app)으로 따로 빌드해 넣음 — 웹 번들에는 앱 코드가 들어가지 않고(동적 import), API·실행 칸은 운영 주소를 씀.
+- 2026-12-07 · 앱 로그인 토큰·링크 참여자 토큰은 @aparajita/capacitor-secure-storage(Android Keystore·iOS Keychain)에 두고 `allowBackup=false` — 기기 백업으로 토큰이 다른 기기에 옮겨지지 않게. 카카오 로그인은 시스템 브라우저(Custom Tabs)로 열고 카카오 네이티브 SDK 는 쓰지 않음(추가 키·플러그인 없이 같은 콜백 재사용).
+- 2026-12-07 · 앱의 실시간 연결은 붙을 때마다 `live-ticket` 으로 1회용 표를 받아 `?ticket=`, 앱 공유는 카카오 JS SDK 대신 휴대폰 공유 시트, HTML 앱 실행 칸은 운영 웹 주소의 `/run/h/…?parent=<앱 출처>` — WebSocket·JS SDK·iframe 이 앱 출처에서 쿠키·등록 도메인을 쓸 수 없어서.

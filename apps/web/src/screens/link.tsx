@@ -1,6 +1,6 @@
 import { type LinkAppInfo, NICKNAME_MAX } from "@ourkit/schema";
 import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
-import { api } from "../api";
+import { api, linkApi } from "../api";
 import { ENGINE_UI, themeOf } from "../engines";
 import { HtmlRunner } from "../engines/html/runner";
 import { errorText, isLinkBlocked, isNotFound } from "../lib/errors";
@@ -20,7 +20,7 @@ const HTML_PRIVACY = {
 
 /** 공유 링크로 들어온 비회원 화면. 로그인 없이 닉네임만(설정에 따라) 받고 참여합니다. */
 export function LinkScreen(props: { token: string; standalone: boolean }) {
-  const client = useMemo(() => api.link(props.token), [props.token]);
+  const client = useMemo(() => linkApi(props.token), [props.token]);
   const [info, setInfo] = useState<LinkAppInfo | null>(null);
   const [err, setErr] = useState<unknown>(null);
 
