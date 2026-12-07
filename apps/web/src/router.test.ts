@@ -4,6 +4,7 @@ import { matchRoute } from "./router";
 describe("matchRoute", () => {
   it.each([
     ["/", { name: "home" }],
+    ["/me", { name: "account" }],
     ["/login?next=%2Fs%2F1&error=x", { name: "login", next: "/s/1", error: "x" }],
     ["/i/tok", { name: "invite", token: "tok" }],
     ["/s/sp", { name: "space", spaceId: "sp" }],

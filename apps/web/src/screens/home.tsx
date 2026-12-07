@@ -1,5 +1,5 @@
 import { type Me, SPACE_NAME_MAX, type Space } from "@ourkit/schema";
-import { CaretRight, SignOut, UsersThree } from "@phosphor-icons/react";
+import { CaretRight, UserCircle, UsersThree } from "@phosphor-icons/react";
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../api";
 import { errorText } from "../lib/errors";
@@ -9,7 +9,7 @@ import { Card } from "../ui/card";
 import { Input } from "../ui/input";
 import { ErrorNote, Loading, Page } from "../ui/page";
 
-export function HomeScreen(props: { me: Me; onLogout: () => void }) {
+export function HomeScreen(props: { me: Me }) {
   const [spaces, setSpaces] = useState<Space[] | null>(null);
   const [name, setName] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -40,10 +40,14 @@ export function HomeScreen(props: { me: Me; onLogout: () => void }) {
       <header className="flex h-14 items-center">
         <span className="font-display text-2xl">Ourkit</span>
         <span className="flex-1" />
-        <span className="text-sm text-muted">{props.me.displayName}</span>
-        <Button variant="ghost" size="icon" aria-label="로그아웃" onClick={props.onLogout}>
-          <SignOut size={20} />
-        </Button>
+        <Link
+          to="/me"
+          aria-label="내 정보"
+          className="inline-flex h-10 items-center gap-1 rounded-md px-2 text-sm text-muted hover:bg-ink/5"
+        >
+          {props.me.displayName}
+          <UserCircle size={22} />
+        </Link>
       </header>
       <h1 className="mt-4 text-2xl">내 공간</h1>
       {err && <ErrorNote>{err}</ErrorNote>}

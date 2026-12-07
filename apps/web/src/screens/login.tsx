@@ -7,6 +7,9 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { ErrorNote, Page } from "../ui/page";
 
+/** 오류가 아니라 안내만 보여 줄 error 값 */
+const QUIET_ERRORS = new Set(["auto_login_failed", "account_deleted"]);
+
 export function LoginScreen(props: { next: string; error: string | null; onLogin: () => void }) {
   const [name, setName] = useState("");
   const [err, setErr] = useState<string | null>(null);
@@ -44,7 +47,12 @@ export function LoginScreen(props: { next: string; error: string | null; onLogin
             카카오 계정으로 처음 시작하려면 동의가 필요해요.
           </p>
         )}
-        {props.error && props.error !== "auto_login_failed" && (
+        {props.error === "account_deleted" && (
+          <p className="text-center text-sm text-muted">
+            탈퇴했어요. 그동안 함께해 주셔서 고마워요.
+          </p>
+        )}
+        {props.error && !QUIET_ERRORS.has(props.error) && (
           <ErrorNote>로그인하지 못했어요. 다시 시도해 주세요.</ErrorNote>
         )}
         <Button asChild size="lg" className="bg-[#FEE500] text-[#191919] hover:bg-[#FEE500]/90">

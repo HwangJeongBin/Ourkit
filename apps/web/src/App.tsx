@@ -2,6 +2,7 @@ import type { Me } from "@ourkit/schema";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { matchRoute, navigate, usePath } from "./router";
+import { AccountScreen } from "./screens/account";
 import { AppScreen } from "./screens/app";
 import { HomeScreen } from "./screens/home";
 import { EditAppScreen } from "./screens/html-edit";
@@ -68,7 +69,18 @@ function Routes() {
 
   switch (route.name) {
     case "home":
-      return <HomeScreen me={me} onLogout={logout} />;
+      return <HomeScreen me={me} />;
+    case "account":
+      return (
+        <AccountScreen
+          me={me}
+          onLogout={logout}
+          onDeleted={() => {
+            reload();
+            navigate("/login?error=account_deleted", { replace: true });
+          }}
+        />
+      );
     case "space":
       return <SpaceScreen key={route.spaceId} spaceId={route.spaceId} me={me} />;
     case "templates":

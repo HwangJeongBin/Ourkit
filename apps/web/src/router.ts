@@ -39,6 +39,7 @@ export function Link(props: AnchorHTMLAttributes<HTMLAnchorElement> & { to: stri
 
 export type Route =
   | { name: "home" }
+  | { name: "account" }
   | { name: "login"; next: string; error: string | null }
   | { name: "invite"; token: string }
   | { name: "space"; spaceId: string }
@@ -57,6 +58,7 @@ export function matchRoute(pathWithSearch: string): Route {
   const [a, b, c, d] = p;
   const n = p.length;
   if (n === 0) return { name: "home" };
+  if (a === "me" && n === 1) return { name: "account" };
   if (a === "login" && n === 1) {
     return {
       name: "login",
