@@ -36,6 +36,7 @@ import {
   type PickInput,
   PickResult,
   RecordPage,
+  type ReportInput,
   type RestoreHtmlInput,
   RunTicket,
   ScoreBoard,
@@ -422,6 +423,8 @@ export function createOurkitClient(options: OurkitClientOptions) {
         htmlData: htmlDataApi(`${p}/data`, opts),
         /** 기본 템플릿 HTML 앱의 실행 표(참여한 뒤). iframe 은 웹의 /run/h/{ticket} 을 엽니다. */
         run: () => request("POST", `${p}/run`, RunTicket, {}, opts),
+        /** 신고. 참여하지 않았거나 로그인하지 않아도 됩니다. */
+        report: (input: ReportInput) => request("POST", `${p}/report`, Ok, input, opts),
       };
     },
     /** 공유 링크 미리보기(OG). 로그인·참여 없이 제목·안내·이모지만. */

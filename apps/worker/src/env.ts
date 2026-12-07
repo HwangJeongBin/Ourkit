@@ -1,4 +1,4 @@
-/** wrangler.jsonc 의 바인딩·변수와 맞춥니다. 비밀 값(KAKAO_*, RUN_TICKET_SECRET)은 `wrangler secret put` 으로 넣습니다. */
+/** wrangler.jsonc 의 바인딩·변수와 맞춥니다. 비밀 값(KAKAO_*, RUN_TICKET_SECRET, REPORT_WEBHOOK_URL)은 `wrangler secret put` 으로 넣습니다. */
 export interface Env {
   ASSETS: Fetcher;
   HYPERDRIVE: Hyperdrive;
@@ -8,6 +8,7 @@ export interface Env {
   RL_IP_WRITE?: RateLimit;
   RL_SECRET_TRY?: RateLimit;
   RL_PHOTO_UPLOAD?: RateLimit;
+  RL_REPORT?: RateLimit;
   /** 사진 저장소(설계 11장). 없으면 사진 API 는 503 */
   PHOTOS?: KVNamespace;
   /** 실시간 방(⑫). 앱마다 하나, 이름 = appId. 없으면 실시간 없이 돌아갑니다. */
@@ -22,4 +23,6 @@ export interface Env {
   KAKAO_CLIENT_SECRET?: string;
   /** HTML 앱 실행 표 서명 키(운영 필수, 32자 이상) */
   RUN_TICKET_SECRET?: string;
+  /** 신고 알림 디스코드 웹훅 주소(비밀 값, 없으면 알림 없음) */
+  REPORT_WEBHOOK_URL?: string;
 }

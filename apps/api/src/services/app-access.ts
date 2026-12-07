@@ -130,6 +130,8 @@ export async function findOpenLink(
     .limit(1);
   const [row] = await base;
   if (!row) throw errors.notFound();
+  // 신고가 쌓여 닫힌 링크: 참여·보기·쓰기·실시간 모두 막습니다(공간 멤버는 그대로 씀).
+  if (row.link.blockedAt) throw errors.linkBlocked();
   return row;
 }
 

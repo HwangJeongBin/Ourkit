@@ -11,6 +11,7 @@ export {
   noLiveHub,
 } from "./lib/live";
 export { HttpError, errors } from "./lib/http";
+export { type OpsAlert, discordWebhook } from "./lib/ops-alert";
 export { type Room, type RoomSocket, createRoom } from "./lib/live-room";
 export { type PhotoStore, PhotoStoreFullError, type StoredPhoto } from "./lib/photo-store";
 export {

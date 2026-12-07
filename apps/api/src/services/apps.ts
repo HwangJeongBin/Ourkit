@@ -421,6 +421,7 @@ function toLinkSettings(
     level: levels ? (link?.level ?? "view") : null,
     url: link ? webUrls.link(config.webOrigin, link.token) : null,
     token: link?.token ?? null,
+    blocked: link?.blockedAt != null,
   };
 }
 
@@ -466,6 +467,10 @@ export async function updateLinkSettings(
     throw errors.badRequest("이 앱은 링크 참여자 권한 단계를 고를 수 없습니다.");
   }
   const current = await findLink(db, a.appId);
+  // 신고로 닫힌 링크는 운영자가 확인하기 전까지 다시 켤 수 없습니다(결정 2026-12-07).
+  if (input.enabled && current?.blockedAt) {
+    throw errors.forbidden("신고가 있어 링크를 잠시 닫았어요. 확인이 끝나면 다시 켤 수 있어요.");
+  }
   const next = {
     enabled: input.enabled ?? current?.enabled ?? false,
     visibility: input.visibility ?? current?.visibility ?? "group",

@@ -9,6 +9,7 @@ import {
   PickInput,
   PutKvInput,
   PutLocalInput,
+  ReportInput,
   RestoreHtmlInput,
   SecretCheckInput,
   SetSurpriseInput,
@@ -79,6 +80,7 @@ import {
   topScores,
   updateRecord,
 } from "../services/records";
+import { recordReport, reportAlertText, reporterOf } from "../services/reports";
 import { checkSecret, openLocked, principalKey } from "../services/secrets";
 import type { AppEnv, Deps } from "../types";
 
@@ -501,6 +503,24 @@ export function appRoutes(deps: Deps) {
     });
     setParticipantCookie(c, token, secret);
     return c.json({ participantToken: secret, name: participantName({ nickname, seq }) }, 201);
+  });
+
+  // 공개 링크 신고(Apple 1.2): 참여하지 않았거나 로그인하지 않아도 됩니다.
+  r.post("/l/:token/report", async (c) => {
+    const { link, app, participant } = await findOpenLink(
+      c.var.db,
+      c.req.param("token"),
+      readSecret(c),
+    );
+    await limit(`report:${link.appId}:${deps.clientIp(c)}`, "report");
+    const input = await parseJson(c, ReportInput);
+    const reporter = reporterOf(participant, c.var.auth?.userId ?? null);
+    const out = await recordReport(c.var.db, link, reporter, input, deps.now());
+    if (out.blockedNow) inBackground(c, deps.live.disconnect(link.appId, { kind: "link" }));
+    if (out.recorded && deps.opsAlert) {
+      inBackground(c, deps.opsAlert.send(reportAlertText(app, input, out)));
+    }
+    return c.json({ ok: true as const });
   });
 
   function setParticipantCookie(c: Context<AppEnv>, token: string, secret: string) {

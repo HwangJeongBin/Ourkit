@@ -3,6 +3,7 @@ import type { KakaoClient } from "./auth/kakao";
 import type { Config } from "./config";
 import type { Db } from "./db/client";
 import type { LiveHub } from "./lib/live";
+import type { OpsAlert } from "./lib/ops-alert";
 import type { PhotoStore } from "./lib/photo-store";
 import type { RateLimiter } from "./lib/rate-limit";
 
@@ -37,6 +38,8 @@ export interface Deps {
   live: LiveHub;
   /** 사진 바이트 저장소(설계 11장). 없으면 사진 API 는 503 입니다. */
   photos: PhotoStore | null;
+  /** 운영자 알림(신고). 없으면 DB 에만 남깁니다. */
+  opsAlert: OpsAlert | null;
 }
 
 export interface AuthInfo {

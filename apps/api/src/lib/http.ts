@@ -29,6 +29,12 @@ export const errors = {
     new HttpError(429, "rate_limited", "요청이 너무 많아요. 잠시 뒤에 다시 시도해 주세요."),
   participantRequired: () => new HttpError(401, "participant_required", "먼저 참여해 주세요."),
   nicknameRequired: () => new HttpError(403, "nickname_required", "닉네임을 먼저 정해 주세요."),
+  linkBlocked: () =>
+    new HttpError(
+      403,
+      "link_blocked",
+      "신고가 접수되어 이 링크를 잠시 닫았어요. 확인한 뒤 다시 열 수 있어요.",
+    ),
 };
 
 /** JSON 으로 바꿨을 때의 바이트 수 */

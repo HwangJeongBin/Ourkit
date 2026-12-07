@@ -38,7 +38,8 @@
     },
     { "name": "RL_IP_WRITE", "namespace_id": "1003", "simple": { "limit": 120, "period": 60 } },
     { "name": "RL_SECRET_TRY", "namespace_id": "1004", "simple": { "limit": 10, "period": 60 } },
-    { "name": "RL_PHOTO_UPLOAD", "namespace_id": "1005", "simple": { "limit": 10, "period": 60 } }
+    { "name": "RL_PHOTO_UPLOAD", "namespace_id": "1005", "simple": { "limit": 10, "period": 60 } },
+    { "name": "RL_REPORT", "namespace_id": "1006", "simple": { "limit": 3, "period": 60 } }
   ],
 
   // 사진 저장소(docs/stage2-design.md 11장). 무료 Workers KV 로 시작합니다.

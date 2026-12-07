@@ -14,6 +14,7 @@ export const ErrorCode = z.enum([
   "payload_too_large",
   "quota_exceeded",
   "nickname_required",
+  "link_blocked",
   "participant_required",
   "rate_limited",
   "unavailable",

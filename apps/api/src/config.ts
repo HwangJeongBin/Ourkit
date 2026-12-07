@@ -14,6 +14,8 @@ const Env = z.object({
   RUN_TICKET_SECRET: z.string().optional(),
   /** 프록시가 넣어 주는 클라이언트 IP 헤더 이름(예: fly-client-ip). 비우면 소켓 주소를 씁니다. */
   TRUST_PROXY_HEADER: z.string().optional(),
+  /** 신고 알림을 받을 디스코드 웹훅 주소(비밀 값). 비우면 알림 없이 DB 에만 남깁니다. */
+  REPORT_WEBHOOK_URL: z.string().optional(),
 });
 
 export interface Config {
@@ -31,6 +33,8 @@ export interface Config {
   kakao: { restApiKey: string; clientSecret: string | undefined; redirectUri: string } | null;
   /** 실행 표 서명 키 */
   runTicketSecret: string;
+  /** 신고 알림 웹훅 주소. 없으면 null */
+  reportWebhookUrl: string | null;
 }
 
 /** 개발·테스트 전용 서명 키. 운영에서는 쓸 수 없습니다. */
@@ -74,5 +78,6 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
         }
       : null,
     runTicketSecret: runTicketSecret ?? DEV_RUN_TICKET_SECRET,
+    reportWebhookUrl: emptyToUndef(env.REPORT_WEBHOOK_URL) ?? null,
   };
 }

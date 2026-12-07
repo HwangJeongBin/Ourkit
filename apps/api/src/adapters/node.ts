@@ -2,6 +2,7 @@ import { createKakaoClient } from "../auth/kakao";
 import type { Config } from "../config";
 import { createDb, sharedDatabase } from "../db/client";
 import { nodeClientIp } from "../lib/client-ip";
+import { discordWebhook } from "../lib/ops-alert";
 import { createMemoryPhotoStore } from "../lib/photo-store";
 import { createMemoryRateLimiter } from "../lib/rate-limit";
 import type { Deps } from "../types";
@@ -21,6 +22,7 @@ export function createNodeDeps(config: Config, opts: { now?: () => Date } = {}) 
     clientIp: nodeClientIp(config.trustProxyHeader),
     live: live.hub,
     photos: createMemoryPhotoStore(),
+    opsAlert: config.reportWebhookUrl ? discordWebhook(config.reportWebhookUrl) : null,
   };
   return { deps, close, handleUpgrade: live.handleUpgrade };
 }

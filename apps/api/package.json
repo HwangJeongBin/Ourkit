@@ -14,7 +14,8 @@
     "db:generate": "drizzle-kit generate",
     "db:migrate": "tsx --env-file=.env src/db/migrate-cli.ts",
     "e2e:server": "tsx scripts/e2e-server.ts",
-    "db:migrate:deploy": "tsx src/db/migrate-cli.ts"
+    "db:migrate:deploy": "tsx src/db/migrate-cli.ts",
+    "mod": "tsx src/db/mod-cli.ts"
   },
   "dependencies": {
     "@hono/node-server": "^1.13.7",

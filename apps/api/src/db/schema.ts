@@ -168,7 +168,32 @@ export const appLinks = pgTable("app_links", {
   nicknameMode: text("nickname_mode").$type<NicknameMode>().notNull(),
   level: text("level").$type<LinkLevel>().notNull().default("view"),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  /** 신고가 쌓여 닫힌 시각(운영자가 확인하기 전까지 열 수 없음, 결정 2026-12-07). */
+  blockedAt: timestamp("blocked_at", { withTimezone: true }),
+  /** 운영자가 마지막으로 확인한 시각. 이 뒤의 신고만 자동 닫기에 셉니다. */
+  reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
 });
+
+/**
+ * 공개 링크 앱 신고(Apple 1.2). 신고한 사람은 링크 참여자·로그인 사용자·익명 중 하나이고,
+ * 서로 다른 신고자(익명 제외)가 정해진 수를 넘으면 링크를 닫습니다. IP 는 저장하지 않습니다.
+ */
+export const appReports = pgTable(
+  "app_reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    appId: uuid("app_id")
+      .notNull()
+      .references(() => apps.id, { onDelete: "cascade" }),
+    reason: text("reason").notNull(),
+    detail: text("detail"),
+    reporterKind: text("reporter_kind").$type<"participant" | "user" | "anon">().notNull(),
+    /** 참여자 id 또는 사용자 id. 익명은 null */
+    reporterId: text("reporter_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("app_reports_app_idx").on(t.appId, t.createdAt)],
+);
 
 /** 링크로 참여한 비회원. 비밀 토큰은 해시만 저장합니다. */
 export const linkParticipants = pgTable(

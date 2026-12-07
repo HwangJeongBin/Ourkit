@@ -95,6 +95,8 @@ export const LinkSettings = z.object({
   /** 링크를 한 번도 켜지 않았으면 null */
   url: z.string().url().nullable(),
   token: z.string().nullable(),
+  /** 신고가 쌓여 운영자가 닫아 둔 링크. 확인 전까지 만든 사람도 다시 켤 수 없음 */
+  blocked: z.boolean(),
 });
 export type LinkSettings = z.infer<typeof LinkSettings>;
 
@@ -107,6 +109,27 @@ export const UpdateLinkInput = z
   })
   .strict();
 export type UpdateLinkInput = z.infer<typeof UpdateLinkInput>;
+
+// ── 공개 링크 신고(Apple 1.2) ─────────────────────────────
+export const REPORT_REASONS = ["spam", "abuse", "sexual", "privacy", "other"] as const;
+export const ReportReason = z.enum(REPORT_REASONS);
+export type ReportReason = z.infer<typeof ReportReason>;
+export const REPORT_REASON_LABEL: Record<ReportReason, string> = {
+  spam: "스팸·광고",
+  abuse: "괴롭힘·혐오",
+  sexual: "성적인 내용",
+  privacy: "개인정보 노출",
+  other: "기타",
+};
+/** 서로 다른 신고자가 이만큼 모이면 링크를 잠시 닫습니다(운영자 확인 전까지). */
+export const REPORT_BLOCK_THRESHOLD = 3;
+export const ReportInput = z
+  .object({
+    reason: ReportReason,
+    detail: z.string().trim().max(500).optional(),
+  })
+  .strict();
+export type ReportInput = z.infer<typeof ReportInput>;
 
 // ── 링크 참여(비회원) ─────────────────────────────────────
 export const LinkAppInfo = z.object({

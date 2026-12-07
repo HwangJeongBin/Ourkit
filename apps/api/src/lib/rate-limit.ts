@@ -22,6 +22,8 @@ export const RATE_RULES = {
   secretTry: { capacity: 10, windowMs: 60_000 },
   /** 사진 올리기: 사람 한 명이(설계 11장, KV 하루 쓰기 한도 보호) */
   photoUpload: { capacity: 10, windowMs: 60_000 },
+  /** 공개 링크 신고: 같은 링크·같은 IP 에서(신고 도배·자동 닫기 남용 방지) */
+  report: { capacity: 3, windowMs: 60_000 },
 } satisfies Record<string, RateRule>;
 
 export type RateRuleName = keyof typeof RATE_RULES;
