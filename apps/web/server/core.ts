@@ -4,6 +4,7 @@ import {
   RUN_TICKET_PATTERN,
   RunPayload,
   TOKEN_PATTERN,
+  isAppOrigin,
 } from "@ourkit/schema";
 import { Hono } from "hono";
 import { DEFAULT_META, type OgMeta, ogImageUrl, renderOg } from "./og";
@@ -107,10 +108,13 @@ export function createWebCore(opts: WebCoreOptions) {
   });
 
   // HTML 앱 실행 칸(2단계). API 에서 실행 표로 HTML 을 읽어 연결 코드를 넣고 격리 헤더와 함께 내보냅니다.
+  // 앱(4-2)은 화면 출처가 https://localhost 등이라 ?parent= 로 알려 줍니다. 정해 둔 앱 출처만 받습니다.
   app.get("/run/h/:ticket", async (c) => {
     const ticket = c.req.param("ticket");
+    const asked = c.req.query("parent");
+    const parentOrigin = isAppOrigin(asked) ? asked : site;
     const fail = (kind: "expired" | "failed", status: 404 | 502) =>
-      new Response(runErrorPage(kind, site), { status, headers: runHeaders() });
+      new Response(runErrorPage(kind, parentOrigin), { status, headers: runHeaders() });
     if (!RUN_TICKET_PATTERN.test(ticket)) return fail("expired", 404);
     let res: Response;
     try {
@@ -126,7 +130,7 @@ export function createWebCore(opts: WebCoreOptions) {
     if (!parsed?.success) return fail("failed", 502);
     const script = bootstrapScript({
       title: parsed.data.title,
-      parentOrigin: site,
+      parentOrigin,
       local: parsed.data.local,
     });
     return new Response(injectBootstrap(parsed.data.html, script), { headers: runHeaders() });

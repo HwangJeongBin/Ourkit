@@ -1,3 +1,4 @@
+import { APP_ORIGINS } from "@ourkit/schema";
 import { z } from "zod";
 
 const Env = z.object({
@@ -39,11 +40,7 @@ export interface Config {
   reportWebhookUrl: string | null;
 }
 
-/**
- * Capacitor 앱 화면의 출처(설계 stage4 2장): iOS capacitor://localhost, Android https://localhost.
- * 앱 빌드에서만 오는 출처라 환경마다 같습니다.
- */
-export const APP_ORIGINS = ["capacitor://localhost", "https://localhost"] as const;
+export { APP_ORIGINS };
 
 /** 개발·테스트 전용 서명 키. 운영에서는 쓸 수 없습니다. */
 const DEV_RUN_TICKET_SECRET = "ourkit-dev-run-ticket-secret-not-for-production";

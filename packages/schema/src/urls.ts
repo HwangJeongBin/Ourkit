@@ -10,6 +10,15 @@ export const URL_PREFIX = {
   app: "a",
 } as const;
 
+/**
+ * Capacitor 앱 화면의 출처(설계 stage4 2장): iOS capacitor://localhost, Android https://localhost.
+ * 앱 빌드에서만 오는 출처라 환경마다 같습니다. API(CORS·CSRF)와 웹 실행 칸(부모 출처)이 함께 씁니다.
+ */
+export const APP_ORIGINS = ["capacitor://localhost", "https://localhost"] as const;
+export type AppOrigin = (typeof APP_ORIGINS)[number];
+export const isAppOrigin = (o: string | null | undefined): o is AppOrigin =>
+  !!o && (APP_ORIGINS as readonly string[]).includes(o);
+
 /** base64url 22자(128bit) 토큰 형식. */
 export const TOKEN_PATTERN = /^[A-Za-z0-9_-]{22}$/;
 

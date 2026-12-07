@@ -57,6 +57,25 @@ describe("HTML 앱 실행 칸 /run/h", () => {
     expect(html.match(/name="viewport"/g)).toHaveLength(1);
   });
 
+  it("앱 화면(?parent=)은 정해 둔 앱 출처만 부모로 받고, 다른 값은 웹 출처 그대로", async () => {
+    const ok = () => Response.json({ title: "t", html: USER_HTML, local: null });
+    const html = async (q: string) =>
+      (await core(async () => ok()).request(`/run/h/${TICKET}${q}`)).text();
+    expect(await html("?parent=https%3A%2F%2Flocalhost")).toContain(
+      '"parentOrigin":"https://localhost"',
+    );
+    expect(await html("?parent=capacitor%3A%2F%2Flocalhost")).toContain(
+      '"parentOrigin":"capacitor://localhost"',
+    );
+    for (const q of ["?parent=https%3A%2F%2Fevil.com", "?parent=*", "?parent=null"]) {
+      expect(await html(q)).toContain('"parentOrigin":"https://ourkit.test"');
+    }
+    const expired = await core(async () => new Response(null, { status: 404 })).request(
+      `/run/h/${TICKET}?parent=https%3A%2F%2Flocalhost`,
+    );
+    expect(await expired.text()).toContain('"https://localhost"');
+  });
+
   it("표 모양이 틀리면 API 를 부르지 않고, 만료·없음·실패는 부모에게 알리는 격리된 안내 화면", async () => {
     let called = 0;
     const c404 = core(async () => {
