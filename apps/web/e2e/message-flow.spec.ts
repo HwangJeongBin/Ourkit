@@ -7,7 +7,7 @@ test("메시지: 롤링페이퍼에 멤버·비회원이 카드를 남기고, �
   const ownerCtx = await browser.newContext();
   const owner = await ownerCtx.newPage();
   await devLogin(owner, "민지");
-  await openTemplate(owner, /롤링페이퍼/);
+  await openTemplate(owner, /^롤링페이퍼/);
   await owner.getByRole("button", { name: "저장하고 공간에 올리기" }).click();
   await expect(owner).toHaveURL(/\/a\/[0-9a-f-]{36}$/);
   const appUrl = owner.url();
