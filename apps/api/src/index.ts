@@ -3,7 +3,15 @@ export { createApp } from "./app";
 export { createKakaoClient } from "./auth/kakao";
 export { type Config, loadConfig } from "./config";
 export { createDb, type Db } from "./db/client";
-export { type ChangeFeed, type AppChange, noopChangeFeed } from "./lib/changes";
+export {
+  type AppChange,
+  type LiveHub,
+  type LivePeer,
+  type LiveTarget,
+  noLiveHub,
+} from "./lib/live";
+export { HttpError, errors } from "./lib/http";
+export { type Room, type RoomSocket, createRoom } from "./lib/live-room";
 export { type PhotoStore, PhotoStoreFullError, type StoredPhoto } from "./lib/photo-store";
 export {
   RATE_RULES,

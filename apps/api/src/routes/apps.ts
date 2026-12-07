@@ -24,6 +24,7 @@ import { getCookie, setCookie } from "hono/cookie";
 import { requireUser } from "../auth/middleware";
 import { appLinks, linkParticipants } from "../db/schema";
 import { errors, parseJson } from "../lib/http";
+import { inBackground } from "../lib/live";
 import type { RateRuleName } from "../lib/rate-limit";
 import { hashToken, randomToken } from "../lib/tokens";
 import {
@@ -102,9 +103,12 @@ function parseLimit(v: string | undefined) {
  */
 function dataRoutes(deps: Deps, resolve: (c: Context<AppEnv>) => Promise<AppAccess>) {
   const r = new Hono<AppEnv>();
-  /** 쓰기가 끝난 뒤 알립니다. 지금은 아무 일도 하지 않고, 나중에 실시간 전달에 씁니다. */
-  const changed = (a: AppAccess, target: "records" | "kv", name: string) =>
-    deps.changes.publish({ appId: a.appId, spaceId: a.spaceId, target, name, at: deps.now() });
+  /** 쓰기가 끝난 뒤 같은 앱을 연 화면에 "바뀜"을 알립니다(실시간 ⑫). 응답은 기다리지 않습니다. */
+  const changed = (c: Context, a: AppAccess, target: "records" | "kv", name: string) =>
+    inBackground(
+      c,
+      deps.live.publish({ appId: a.appId, spaceId: a.spaceId, target, name, at: deps.now() }),
+    );
 
   // ── HTML 앱 비밀(2-4) ──
   r.post("/secrets/:key/check", async (c) => {
@@ -147,7 +151,7 @@ function dataRoutes(deps: Deps, resolve: (c: Context<AppEnv>) => Promise<AppAcce
     }
     const bytes = new Uint8Array(await c.req.arrayBuffer());
     const out = await uploadPhoto(c.var.db, deps.photos, a, bytes, deps.now());
-    changed(a, "records", "_photos");
+    changed(c, a, "records", "_photos");
     return c.json(out, 201);
   });
   r.get("/photos/:photoId", async (c) => {
@@ -164,7 +168,7 @@ function dataRoutes(deps: Deps, resolve: (c: Context<AppEnv>) => Promise<AppAcce
   r.delete("/photos/:photoId", async (c) => {
     const a = await resolve(c);
     const out = await removePhoto(c.var.db, deps.photos, a, c.req.param("photoId"), deps.now());
-    changed(a, "records", "_photos");
+    changed(c, a, "records", "_photos");
     return c.json(out);
   });
 
@@ -182,7 +186,7 @@ function dataRoutes(deps: Deps, resolve: (c: Context<AppEnv>) => Promise<AppAcce
     const { value } = await parseJson(c, PutKvInput);
     const key = c.req.param("key");
     const out = await putKv(c.var.db, a, parseScope(c.req.param("scope")), key, value, deps.now());
-    changed(a, "kv", key);
+    changed(c, a, "kv", key);
     return c.json(out);
   });
 
@@ -202,7 +206,7 @@ function dataRoutes(deps: Deps, resolve: (c: Context<AppEnv>) => Promise<AppAcce
     });
     const name = c.req.param("name");
     const out = await addRecord(c.var.db, a, name, body, deps.now());
-    changed(a, "records", name);
+    changed(c, a, "records", name);
     return c.json(out, 201);
   });
   r.patch("/collections/:name/:recordId", async (c) => {
@@ -212,14 +216,14 @@ function dataRoutes(deps: Deps, resolve: (c: Context<AppEnv>) => Promise<AppAcce
     });
     const name = c.req.param("name");
     const out = await updateRecord(c.var.db, a, name, c.req.param("recordId"), body, deps.now());
-    changed(a, "records", name);
+    changed(c, a, "records", name);
     return c.json(out);
   });
   r.delete("/collections/:name/:recordId", async (c) => {
     const a = await resolve(c);
     const name = c.req.param("name");
     await deleteRecord(c.var.db, a, name, c.req.param("recordId"), deps.now());
-    changed(a, "records", name);
+    changed(c, a, "records", name);
     return c.json({ ok: true as const });
   });
 
@@ -255,7 +259,7 @@ function dataRoutes(deps: Deps, resolve: (c: Context<AppEnv>) => Promise<AppAcce
     const input = await parseJson(c, SubmitScoreInput);
     const name = c.req.param("name");
     const out = await submitScore(c.var.db, a, name, input, deps.now());
-    changed(a, "records", `_scores:${name}`);
+    changed(c, a, "records", `_scores:${name}`);
     return c.json(out);
   });
   return r;
@@ -291,7 +295,10 @@ export function appRoutes(deps: Deps) {
   r.put("/apps/:appId/surprise", async (c) => {
     const { userId } = requireUser(c);
     const input = await parseJson(c, SetSurpriseInput);
-    return c.json(await setSurprise(c.var.db, c.req.param("appId"), userId, input, deps.now()));
+    const out = await setSurprise(c.var.db, c.req.param("appId"), userId, input, deps.now());
+    // 주인공이 이미 연결해 있었다면 끊습니다(다시 붙으면 404).
+    inBackground(c, deps.live.disconnect(out.id, { who: input.userId }));
+    return c.json(out);
   });
   r.delete("/apps/:appId/surprise", async (c) => {
     const { userId } = requireUser(c);
@@ -302,6 +309,7 @@ export function appRoutes(deps: Deps) {
     const gone = await deleteApp(c.var.db, c.req.param("appId"), userId, deps.now());
     // 지운 앱의 사진은 저장소에서도 바로 지웁니다(설계 11장).
     await removeAppPhotos(c.var.db, deps.photos, gone, deps.now());
+    inBackground(c, deps.live.disconnect(gone.appId));
     return c.json({ ok: true as const });
   });
 
@@ -381,13 +389,23 @@ export function appRoutes(deps: Deps) {
   r.put("/apps/:appId/link", async (c) => {
     const { userId } = requireUser(c);
     const input = await parseJson(c, UpdateLinkInput);
-    return c.json(
-      await updateLinkSettings(c.var.db, c.req.param("appId"), userId, input, config, deps.now()),
+    const out = await updateLinkSettings(
+      c.var.db,
+      c.req.param("appId"),
+      userId,
+      input,
+      config,
+      deps.now(),
     );
+    // 링크를 끄거나 공개 범위를 바꾸면 링크 참여자는 다시 붙으며 권한을 다시 확인합니다.
+    inBackground(c, deps.live.disconnect(c.req.param("appId").toLowerCase(), { kind: "link" }));
+    return c.json(out);
   });
   r.post("/apps/:appId/link/rotate", async (c) => {
     const { userId } = requireUser(c);
-    return c.json(await rotateLink(c.var.db, c.req.param("appId"), userId, config, deps.now()));
+    const out = await rotateLink(c.var.db, c.req.param("appId"), userId, config, deps.now());
+    inBackground(c, deps.live.disconnect(c.req.param("appId").toLowerCase(), { kind: "link" }));
+    return c.json(out);
   });
 
   // ── 멤버 데이터 ──

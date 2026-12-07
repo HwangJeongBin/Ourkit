@@ -2,7 +2,7 @@ import type { Context } from "hono";
 import type { KakaoClient } from "./auth/kakao";
 import type { Config } from "./config";
 import type { Db } from "./db/client";
-import type { ChangeFeed } from "./lib/changes";
+import type { LiveHub } from "./lib/live";
 import type { PhotoStore } from "./lib/photo-store";
 import type { RateLimiter } from "./lib/rate-limit";
 
@@ -33,8 +33,8 @@ export interface Deps {
   rateLimiter: RateLimiter;
   /** 빈도 제한 키에만 쓰는 클라이언트 IP. 저장하지 않습니다. */
   clientIp: (c: Context) => string;
-  /** 앱 데이터가 바뀌었다는 알림. 지금은 재조회 방식이라 아무것도 하지 않습니다. */
-  changes: ChangeFeed;
+  /** 실시간(⑫): 앱 데이터 "바뀜" 알림과 방. 없는 환경은 noLiveHub(화면은 다시 불러오기). */
+  live: LiveHub;
   /** 사진 바이트 저장소(설계 11장). 없으면 사진 API 는 503 입니다. */
   photos: PhotoStore | null;
 }

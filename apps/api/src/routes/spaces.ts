@@ -1,7 +1,10 @@
 import { CreateSpaceInput, UpdateSpaceInput, webUrls } from "@ourkit/schema";
+import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { requireUser } from "../auth/middleware";
+import { apps } from "../db/schema";
 import { iso, parseJson } from "../lib/http";
+import { inBackground } from "../lib/live";
 import { removeSpacePhotos } from "../services/photos";
 import {
   acceptInvite,
@@ -54,6 +57,16 @@ export function spaceRoutes(deps: Deps) {
     const out = await leaveSpace(c.var.db, spaceId, userId, deps.now());
     // 아무도 남지 않아 공간이 지워지면, 그 공간의 사진도 저장소에서 지웁니다(설계 11장).
     if (out.spaceDeleted) await removeSpacePhotos(c.var.db, deps.photos, spaceId, deps.now());
+    // 나간 사람이 이 공간 앱에 붙어 있던 실시간 연결을 끊습니다(공간이 지워졌으면 모두).
+    const ids = await c.var.db.select({ id: apps.id }).from(apps).where(eq(apps.spaceId, spaceId));
+    inBackground(
+      c,
+      Promise.all(
+        ids.map(({ id }) =>
+          deps.live.disconnect(id, out.spaceDeleted ? undefined : { kind: "member", who: userId }),
+        ),
+      ).then(() => {}),
+    );
     return c.json(out);
   });
 

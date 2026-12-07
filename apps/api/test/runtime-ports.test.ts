@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, it } from "vitest";
 import { createDb } from "../src/db/client";
-import type { AppChange } from "../src/lib/changes";
+import { type AppChange, noLiveHub } from "../src/lib/live";
 import type { Database } from "../src/types";
 import { joinLink, newApp, newSpace, openLink } from "./app-helpers";
 import { TEST_DATABASE_URL } from "./db-url";
@@ -37,7 +37,7 @@ function countingApp() {
     },
   };
   const t = createTestApp({
-    deps: { database, changes: { publish: (c) => changes.push(c) } },
+    deps: { database, live: { ...noLiveHub, publish: (c) => void changes.push(c) } },
   });
   return { t, sessions, changes };
 }

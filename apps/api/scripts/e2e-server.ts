@@ -42,8 +42,9 @@ const config = loadConfig({
   WEB_ORIGIN: `http://localhost:${process.env.E2E_WEB_PORT ?? "5174"}`,
   DEV_LOGIN: "1",
 });
-const { deps } = createNodeDeps(config);
+const { deps, handleUpgrade } = createNodeDeps(config);
 const app = createApp({ ...deps, kakao: null });
-serve({ fetch: app.fetch, port: config.port }, (info) => {
+const server = serve({ fetch: app.fetch, port: config.port }, (info) => {
   console.log(`[api:e2e] http://localhost:${info.port}`);
 });
+server.on("upgrade", (req, socket, head) => void handleUpgrade(app.fetch, req, socket, head));

@@ -3,8 +3,8 @@ import { createApp } from "../src/app";
 import type { KakaoClient } from "../src/auth/kakao";
 import { loadConfig } from "../src/config";
 import { createDb, sharedDatabase } from "../src/db/client";
-import { noopChangeFeed } from "../src/lib/changes";
 import { nodeClientIp } from "../src/lib/client-ip";
+import { noLiveHub } from "../src/lib/live";
 import { createMemoryPhotoStore } from "../src/lib/photo-store";
 import { createMemoryRateLimiter } from "../src/lib/rate-limit";
 import type { Deps } from "../src/types";
@@ -71,7 +71,7 @@ export function createTestApp(
     now: clock.now,
     rateLimiter: createMemoryRateLimiter(clock.now),
     clientIp: nodeClientIp(config.trustProxyHeader),
-    changes: noopChangeFeed,
+    live: noLiveHub,
     photos: createMemoryPhotoStore(),
     ...opts.deps,
   });
