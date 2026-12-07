@@ -3,9 +3,9 @@ import { HtmlSecrets, RUN_SANDBOX } from "@ourkit/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../../api";
 import { errorText } from "../../lib/errors";
-import { useLiveChannel } from "../../lib/live";
+import { type LiveChannel, useLiveChannel } from "../../lib/live";
 import { Button } from "../../ui/button";
-import { type BridgeApi, createBridge } from "./bridge";
+import { type BridgeApi, createBridge, liveRoom } from "./bridge";
 import { type RunError, readRunMessage } from "./messages";
 import { MAX_ERRORS, ProblemBanner } from "./problem-banner";
 
@@ -40,16 +40,26 @@ const MAX_RENEW = 2;
 /** 누구로 여는지: 공간 멤버(appId) 또는 링크 참여자(링크 token, 기본 템플릿 앱만) */
 export type RunAs = { kind: "member"; appId: string } | { kind: "link"; token: string };
 
-function connect(kind: RunAs["kind"], id: string, showErrors: boolean) {
+function connect(
+  kind: RunAs["kind"],
+  id: string,
+  showErrors: boolean,
+  live: () => LiveChannel | null,
+) {
+  const room = liveRoom(live);
   if (kind === "link") {
     const c = api.link(id);
-    return { issue: c.run, bridge: { data: c.data, html: c.htmlData } satisfies BridgeApi };
+    return {
+      issue: c.run,
+      bridge: { data: c.data, html: c.htmlData, room } satisfies BridgeApi,
+    };
   }
   return {
     issue: () => api.apps.run(id),
     bridge: {
       data: api.apps.data(id),
       html: api.apps.htmlData(id),
+      room,
       ...(showErrors && { manage: manageSecrets(id) }),
     } satisfies BridgeApi,
   };
@@ -62,6 +72,7 @@ function connect(kind: RunAs["kind"], id: string, showErrors: boolean) {
  * - 오류는 만든 사람·편집자에게만 "문제가 생겼어요"와 AI 고치기 문장 복사로 보여 줍니다.
  * - 연결 다리(window.ourkit) 호출은 bridge.ts 가 이 앱·이 사람으로 고정해 처리합니다.
  * - 실시간 연결(화면이 맡음)의 "바뀜"과 연결 상태를 실행 칸에 전합니다. 실행 칸의 watch 가 다시 읽습니다.
+ * - 방(ourkit.room): 지금 있는 사람·받은 신호를 실행 칸에 전하고, 보내기는 연결 다리 room.send 로 받습니다.
  */
 export function HtmlRunner(props: { as: RunAs; title: string; showErrors: boolean }) {
   const frame = useRef<HTMLIFrameElement>(null);
@@ -72,21 +83,29 @@ export function HtmlRunner(props: { as: RunAs; title: string; showErrors: boolea
   const [errors, setErrors] = useState<RunError[]>([]);
   const kind = props.as.kind;
   const id = props.as.kind === "member" ? props.as.appId : props.as.token;
-  const conn = useMemo(() => connect(kind, id, props.showErrors), [kind, id, props.showErrors]);
+  const live = useLiveChannel();
+  // 연결은 화면이 맡고 늦게 생길 수 있어, 방 신호는 보낼 때의 연결을 씁니다.
+  const liveRef = useRef(live);
+  liveRef.current = live;
+  const conn = useMemo(
+    () => connect(kind, id, props.showErrors, () => liveRef.current),
+    [kind, id, props.showErrors],
+  );
   const bridge = useMemo(
     () => createBridge(conn.bridge, { title: props.title }),
     [conn, props.title],
   );
 
-  const live = useLiveChannel();
   // 실행 칸에 보내는 알림(내용 없음: 무엇이 바뀌었는지만). 출처 없는 칸이라 targetOrigin 은 "*" 만 가능
   const toFrame = useCallback((m: Record<string, unknown>) => {
     frame.current?.contentWindow?.postMessage({ __ourkit: 1, ...m }, "*");
   }, []);
-  const liveState = useCallback(
-    () => toFrame({ type: "live", open: live?.status() === "open" }),
-    [live, toFrame],
-  );
+  const liveState = useCallback(() => {
+    toFrame({ type: "live", open: live?.status() === "open" });
+    // 방(⑫ 3-3): 실행 칸이 늦게 열려도 지금 있는 사람을 바로 알 수 있게 마지막 목록을 다시 보냅니다.
+    const people = live?.people();
+    if (people) toFrame({ type: "people", people });
+  }, [live, toFrame]);
   useEffect(() => {
     if (!live) return;
     const offs = [
@@ -94,6 +113,8 @@ export function HtmlRunner(props: { as: RunAs; title: string; showErrors: boolea
       // 끊긴 사이 놓친 바뀜이 있을 수 있어 모두 다시 읽게 합니다.
       live.on("reconnected", () => toFrame({ type: "changed", target: null, name: "" })),
       live.on("status", liveState),
+      live.on("people", (people) => toFrame({ type: "people", people })),
+      live.on("signal", (data, from) => toFrame({ type: "signal", data, from })),
     ];
     return () => {
       for (const off of offs) off();

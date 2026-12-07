@@ -134,5 +134,7 @@ export function createPreviewApi(opts: {
       locked = next.locked;
     },
   };
-  return { data: createMemoryDataApi({ authorName: opts.me }), html, manage };
+  // 방: 미리보기에는 나 혼자라 신호를 받을 사람이 없습니다(보내기는 성공, 아무도 받지 않음).
+  const room: NonNullable<BridgeApi["room"]> = { send: () => {} };
+  return { data: createMemoryDataApi({ authorName: opts.me }), html, manage, room };
 }

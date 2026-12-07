@@ -221,6 +221,55 @@ describe("연결 코드 동작(window.ourkit·localStorage)", () => {
     });
   });
 
+  it("방: 부모가 준 지금 있는 사람·신호를 전하고(다른 창은 무시), 보내기는 부모에게 맡김", async () => {
+    const b = boot();
+    type Room = {
+      on: (k: string, f: (...a: unknown[]) => void) => () => void;
+      send: (d?: unknown) => Promise<unknown>;
+    };
+    const room = (b.win.ourkit as { room: Room }).room;
+    expect(Object.isFrozen(room)).toBe(true);
+    const push = (data: Record<string, unknown>, source: unknown = b.win.parent) =>
+      b.fire("message", {
+        source,
+        origin: "https://ourkit.test",
+        data: { __ourkit: 1, ...data },
+        stopImmediatePropagation() {},
+      });
+    const people: unknown[] = [];
+    const signals: unknown[][] = [];
+    room.on("people", (p) => people.push(p));
+    const off = room.on("signal", (d, from) => signals.push([d, from]));
+
+    push({ type: "people", people: [{ name: "민지", isMe: true, extra: 1 }, { name: "준호" }] });
+    push({ type: "people", people: [] }, {}); // 다른 창
+    expect(people).toEqual([
+      [
+        { name: "민지", isMe: true },
+        { name: "준호", isMe: false },
+      ],
+    ]);
+    push({ type: "signal", data: { type: "heart" }, from: { name: "준호", isMe: false } });
+    expect(signals).toEqual([[{ type: "heart" }, { name: "준호", isMe: false }]]);
+    off();
+    push({ type: "signal", data: 1, from: { name: "준호" } });
+    expect(signals).toHaveLength(1);
+
+    // 늦게 구독해도 마지막 목록을 바로 받음
+    const late = await new Promise((r) => room.on("people", r));
+    expect(late).toEqual([
+      { name: "민지", isMe: true },
+      { name: "준호", isMe: false },
+    ]);
+
+    void room.send({ type: "heart" });
+    expect(b.sent.at(-1)).toMatchObject({ method: "room.send", args: [{ type: "heart" }] });
+    void room.send();
+    expect(b.sent.at(-1)).toMatchObject({ method: "room.send", args: [null] });
+    expect(() => room.on("chat", () => {})).toThrow();
+    expect(() => room.on("people", "x" as never)).toThrow();
+  });
+
   it("localStorage 는 첫 내용을 갖고 시작해 0.5초 모아 부모에게 저장을 맡김, 256KB 를 넘으면 QuotaExceededError", () => {
     vi.useFakeTimers();
     try {

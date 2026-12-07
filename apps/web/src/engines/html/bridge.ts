@@ -5,6 +5,7 @@ import {
   DRAW_KEY,
   HTML_SECRET_KEY,
   HtmlSecrets,
+  LIVE_LIMITS,
   LocalItems,
   PickInput,
 } from "@ourkit/schema";
@@ -28,6 +29,11 @@ export interface BridgeApi {
     secrets(): Promise<HtmlSecrets>;
     saveSecrets(next: HtmlSecrets): Promise<void>;
   };
+  /**
+   * 방 신호 보내기(⑫ 3-3, 공간 멤버만). 실시간 연결을 맡은 화면이 넘겨 줍니다.
+   * 보낼 수 없으면 BridgeError(room_members_only·unavailable)를 던집니다. 없으면 unavailable.
+   */
+  room?: { send(data: unknown): void };
 }
 
 export interface BridgeRecord {
@@ -82,6 +88,8 @@ const ARGS = {
   "photo.list": z.tuple([]),
   "photo.get": z.tuple([id]),
   "photo.remove": z.tuple([id]),
+  // 방 신호: JSON 값 하나(크기는 아래에서 바이트로 셈)
+  "room.send": z.tuple([z.unknown()]),
 } as const;
 
 type Method = keyof typeof ARGS;
@@ -122,6 +130,35 @@ export type Bridge = ((method: string, args: unknown[]) => Promise<BridgeResult>
 export interface BridgeOptions {
   /** 올리기 전 사진 줄이기(기본: 캔버스로 1600px JPEG). 테스트에서 바꿔 끼웁니다. */
   shrink?: (file: Blob) => Promise<{ bytes: Uint8Array; type: string }>;
+  /** 방 신호 빈도 계산용 시계(테스트에서 바꿔 끼움) */
+  now?: () => number;
+}
+
+/** 서버를 거치지 않고 연결 다리가 바로 거절할 때(방 신호). 코드는 실행 칸의 OurkitError.code 로 그대로 갑니다. */
+export class BridgeError extends Error {
+  constructor(
+    readonly code: string,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+const ROOM_OFF = "지금은 함께 보기 연결이 없어요. 잠시 뒤 다시 해 주세요.";
+
+/** 실시간 연결(LiveChannel 모양)로 방 신호를 보내는 처리기. 링크 참여자·연결 전에는 거부 */
+export function liveRoom(
+  get: () => { room(): boolean | null; send(data: unknown): boolean } | null,
+): NonNullable<BridgeApi["room"]> {
+  return {
+    send(data) {
+      const live = get();
+      if (live?.room() === false) {
+        throw new BridgeError("room_members_only", "방은 공간 멤버만 쓸 수 있어요.");
+      }
+      if (!live || !live.send(data)) throw new BridgeError("unavailable", ROOM_OFF);
+    },
+  };
 }
 
 export function createBridge(
@@ -130,6 +167,7 @@ export function createBridge(
   opts: BridgeOptions = {},
 ): Bridge {
   const shrink = opts.shrink ?? shrinkPhoto;
+  const now = opts.now ?? Date.now;
   /**
    * localStorage 저장은 마지막 내용만 남기고 한 번에 하나씩 보냅니다(순서 뒤바뀜 방지).
    * keepalive 로 보내 화면을 새로고침·닫아도 이미 보낸 저장은 끝까지 갑니다.
@@ -154,6 +192,26 @@ export function createBridge(
       })();
     }
     return localRunning.then(() => true);
+  }
+
+  /** 방 신호: 서버와 같은 크기·빈도 한도를 여기서 먼저 확인해 바로 알려 줍니다(서버도 다시 확인). */
+  let rate = { sec: -1, n: 0 };
+  function sendSignal(data: unknown) {
+    if (!api.room) throw new BridgeError("unavailable", ROOM_OFF);
+    const json = JSON.stringify(data ?? null);
+    if (new TextEncoder().encode(json).length > LIVE_LIMITS.maxSignalBytes) {
+      throw new BridgeError(
+        "too_big",
+        `신호는 ${LIVE_LIMITS.maxSignalBytes}바이트까지 보낼 수 있어요.`,
+      );
+    }
+    const sec = Math.floor(now() / 1000);
+    if (rate.sec !== sec) rate = { sec, n: 0 };
+    if (rate.n >= LIVE_LIMITS.signalsPerSecond) {
+      throw new BridgeError("rate_limited", "신호를 너무 자주 보내고 있어요.");
+    }
+    rate.n++;
+    api.room.send(data ?? null);
   }
 
   async function listAll(collection: string): Promise<BridgeRecord[]> {
@@ -301,6 +359,11 @@ export function createBridge(
         await api.html.photos.remove(pid);
         return true;
       }
+      case "room.send": {
+        const [data] = ARGS["room.send"].parse(args);
+        sendSignal(data);
+        return true;
+      }
     }
   }
 
@@ -324,7 +387,7 @@ export function createBridge(
           error: { code: "bad_request", message: "함수에 넘긴 값의 모양이 맞지 않아요." },
         };
       }
-      if (e instanceof OurkitApiError) {
+      if (e instanceof OurkitApiError || e instanceof BridgeError) {
         return { ok: false, error: { code: e.code, message: e.message } };
       }
       return { ok: false, error: { code: "error", message: "요청을 처리하지 못했어요." } };

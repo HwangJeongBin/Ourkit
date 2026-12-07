@@ -50,6 +50,10 @@ function promptFor(what: string): string {
        list 결과: [{ id, data, author: { name, isMe } }]     : 함께 쓰는 기록
    - ourkit.collection(이름).watch(목록 => 화면 다시 그리기)  : 누가 바꾸면 바로 반영(실시간)
    - ourkit.shared.watch(key, 값 => 화면 다시 그리기)          : 함께 쓰는 값이 바뀌면 바로 반영
+   - ourkit.room.on("people", 사람들 => …)                    : 지금 앱을 보고 있는 사람 [{ name, isMe }]
+   - ourkit.room.on("signal", (데이터, 보낸사람) => …) / ourkit.room.send(데이터)
+       : 지금 보고 있는 사람에게만 가는 짧은 신호(하트·시작 신호 등, 2KB·1초 10개까지). 저장되지 않으니
+         점수·기록은 room 이 아니라 collection·scores 에 저장해. 링크로 들어온 사람은 room 을 쓸 수 없어.
    - ourkit.scores(이름).submit(점수) / .top(10)             : 순위
        top 결과: [{ rank, name, score, isMe }]. 시간처럼 작을수록 좋은 점수는 submit(점수, { lowerIsBetter: true })
    - ourkit.secret.check(키, 답) → { correct }               : 정답 확인

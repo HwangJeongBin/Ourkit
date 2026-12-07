@@ -38,7 +38,11 @@ export function HtmlPreview(props: {
     const onMessage = (e: MessageEvent) => {
       const m = readRunMessage(e, frame.current?.contentWindow);
       if (!m) return;
-      if (m.type === "call") {
+      if (m.type === "loaded") {
+        // 방: 미리보기는 나 혼자 있는 방
+        const people = [{ name: props.me, isMe: true }];
+        (e.source as Window).postMessage({ __ourkit: 1, type: "people", people }, "*");
+      } else if (m.type === "call") {
         const win = e.source as Window;
         void bridge(m.method, m.args).then((r) => {
           win.postMessage({ __ourkit: 1, type: "result", id: m.id, ...r }, "*");
@@ -50,7 +54,7 @@ export function HtmlPreview(props: {
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [bridge]);
+  }, [bridge, props.me]);
 
   return (
     <div className="relative flex min-h-0 flex-1 flex-col">

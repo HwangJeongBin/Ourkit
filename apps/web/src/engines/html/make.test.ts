@@ -26,6 +26,8 @@ describe("buildPrompt", () => {
     expect(p).toContain("ourkit.members()");
     // 반응속도처럼 작을수록 좋은 점수(검증 앱 2): 빠지면 가장 느린 사람이 1등
     expect(p).toContain("{ lowerIsBetter: true }");
+    expect(p).toContain("ourkit.room.send(데이터)");
+    expect(p).toContain("room 이 아니라 collection");
   });
   it("설명이 없으면 이어서 설명한다고 적고, 긴 설명은 자릅니다", () => {
     expect(buildPrompt(" ")).toContain("내가 이어서 설명할게");

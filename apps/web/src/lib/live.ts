@@ -26,6 +26,8 @@ export interface LiveChannel {
   status(): LiveStatus;
   /** 방을 쓸 수 있는지(공간 멤버). 첫 hello 전에는 null */
   room(): boolean | null;
+  /** 마지막으로 받은 "지금 있는 사람"(방을 쓸 수 있을 때). 연결이 끊기면 null */
+  people(): LivePerson[] | null;
   on<K extends keyof LiveEvents>(event: K, fn: LiveEvents[K]): () => void;
   /** 방 신호(공간 멤버만, 저장하지 않음). 연결이 없으면 false */
   send(data: unknown): boolean;
@@ -87,6 +89,7 @@ export function createLive(url: string, env: Env = browserEnv()): LiveChannel {
   let ws: WebSocket | null = null;
   let status: LiveStatus = "closed";
   let room: boolean | null = null;
+  let people: LivePerson[] | null = null;
   let stopped = false;
   let everOpened = false;
   let retryMs = LIVE_RETRY_MIN_MS;
@@ -119,6 +122,7 @@ export function createLive(url: string, env: Env = browserEnv()): LiveChannel {
       case "changed":
         return emit("changed", m.target, m.name);
       case "people":
+        people = m.people;
         return emit("people", m.people);
       case "signal":
         return emit("signal", m.data, m.from);
@@ -168,6 +172,7 @@ export function createLive(url: string, env: Env = browserEnv()): LiveChannel {
     s.onclose = (e) => {
       cleanup();
       room = null;
+      people = null;
       setStatus("closed");
       // 권한을 다시 확인할 때가 되어 끊긴 것이면 바로 다시 붙습니다.
       if (e.code === LIVE_CLOSE.reauth) retryMs = LIVE_RETRY_MIN_MS;
@@ -189,6 +194,7 @@ export function createLive(url: string, env: Env = browserEnv()): LiveChannel {
       retry = null;
       cleanup();
       room = null;
+      people = null;
       setStatus("closed");
     } else {
       retryMs = LIVE_RETRY_MIN_MS;
@@ -201,6 +207,7 @@ export function createLive(url: string, env: Env = browserEnv()): LiveChannel {
   return {
     status: () => status,
     room: () => room,
+    people: () => people,
     on(event, fn) {
       (fns[event] as Set<typeof fn>).add(fn);
       return () => {

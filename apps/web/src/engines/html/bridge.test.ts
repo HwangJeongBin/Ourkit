@@ -1,7 +1,7 @@
 import { OurkitApiError } from "@ourkit/client";
 import type { AppRecord } from "@ourkit/schema";
 import { describe, expect, it, vi } from "vitest";
-import { type BridgeApi, createBridge } from "./bridge";
+import { type BridgeApi, type BridgeError, createBridge, liveRoom } from "./bridge";
 
 const USER = "6f1c1c1e-1b1a-4c3e-9d1e-2b2b2b2b2b2b";
 
@@ -392,5 +392,61 @@ describe("HTML 앱 연결 다리(부모 쪽)", () => {
     expect(await h("photo.get", [""])).toMatchObject({ ok: false });
     expect(shrink).not.toHaveBeenCalled();
     expect(calls).toEqual([]);
+  });
+
+  it("방 신호: 연결 다리로 받아 실시간 연결로 보내고, 크기·빈도 한도를 넘거나 연결이 없으면 거절", async () => {
+    const { api } = fakeApi();
+    const sent: unknown[] = [];
+    let t = 1_000_000;
+    const h = createBridge(
+      { ...api, room: { send: (d) => void sent.push(d) } },
+      { title: "t" },
+      { now: () => t },
+    );
+    expect(await h("room.send", [{ type: "heart" }])).toEqual({ ok: true, value: true });
+    expect(await h("room.send", [null])).toEqual({ ok: true, value: true });
+    expect(sent).toEqual([{ type: "heart" }, null]);
+    expect(await h("room.send", [])).toMatchObject({ ok: false, error: { code: "bad_request" } });
+    // 2KB 넘는 신호는 보내지 않음
+    expect(await h("room.send", ["가".repeat(700)])).toMatchObject({
+      ok: false,
+      error: { code: "too_big" },
+    });
+    // 1초에 10개까지(앞의 2개 포함)
+    for (let i = 0; i < 8; i++) expect((await h("room.send", [i])).ok).toBe(true);
+    expect(await h("room.send", [9])).toMatchObject({ ok: false, error: { code: "rate_limited" } });
+    t += 1000;
+    expect((await h("room.send", [10])).ok).toBe(true);
+    expect(sent).toHaveLength(11);
+
+    // 방을 넘겨받지 못한 화면(연결 없음)
+    const off = createBridge(api, { title: "t" });
+    expect(await off("room.send", [1])).toMatchObject({
+      ok: false,
+      error: { code: "unavailable" },
+    });
+  });
+
+  it("방 신호 처리기: 링크 참여자는 거부, 연결 전·끊김은 unavailable", () => {
+    let live: { room(): boolean | null; send(d: unknown): boolean } | null = null;
+    const r = liveRoom(() => live);
+    const code = () => {
+      try {
+        r.send({ a: 1 });
+        return "ok";
+      } catch (e) {
+        return (e as BridgeError).code;
+      }
+    };
+    expect(code()).toBe("unavailable");
+    const send = vi.fn(() => true);
+    live = { room: () => false, send };
+    expect(code()).toBe("room_members_only");
+    expect(send).not.toHaveBeenCalled();
+    live = { room: () => null, send: () => false };
+    expect(code()).toBe("unavailable");
+    live = { room: () => true, send };
+    expect(code()).toBe("ok");
+    expect(send).toHaveBeenCalledWith({ a: 1 });
   });
 });

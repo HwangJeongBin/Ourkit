@@ -97,6 +97,9 @@ describe("createLive", () => {
     last().recv({ t: "hello", room: true });
     expect(ch.status()).toBe("open");
     expect(ch.room()).toBe(true);
+    expect(ch.people()).toBeNull();
+    last().recv({ t: "people", people: [{ name: "민지", isMe: true }] });
+    expect(ch.people()).toEqual([{ name: "민지", isMe: true }]);
 
     last().recv({ t: "changed", target: "records", name: "answers" });
     expect(changed).toHaveBeenCalledWith("records", "answers");
@@ -118,8 +121,10 @@ describe("createLive", () => {
     last().recv({ t: "hello", room: false });
     expect(back).not.toHaveBeenCalled();
 
+    last().recv({ t: "people", people: [] });
     last().drop();
     expect(ch.status()).toBe("closed");
+    expect(ch.people()).toBeNull();
     expect(FakeWs.all).toHaveLength(1);
     vi.advanceTimersByTime(999);
     expect(FakeWs.all).toHaveLength(1);

@@ -124,6 +124,14 @@ function call(method, args, o) {
 }
 var liveOpen = false;
 var watchers = new Set();
+var roomPeople = null;
+var roomFns = { people: new Set(), signal: new Set() };
+function roomEmit(kind, a, b) {
+  roomFns[kind].forEach(function (fn) {
+    try { fn(a, b); } catch (err) { report("error", text(err), "room " + kind); }
+  });
+}
+function person(p) { return Object.freeze({ name: String(p && p.name || ""), isMe: !!(p && p.isMe) }); }
 function notify(target, name) {
   watchers.forEach(function (w) {
     if (target === null || (w.target === target && w.name === name)) w.load();
@@ -141,6 +149,18 @@ window.addEventListener("message", function (e) {
   if (m.type === "live") {
     e.stopImmediatePropagation();
     liveOpen = m.open === true;
+    return;
+  }
+  if (m.type === "people") {
+    e.stopImmediatePropagation();
+    if (!Array.isArray(m.people)) return;
+    roomPeople = Object.freeze(m.people.map(person));
+    roomEmit("people", roomPeople);
+    return;
+  }
+  if (m.type === "signal") {
+    e.stopImmediatePropagation();
+    roomEmit("signal", m.data === undefined ? null : m.data, person(m.from));
     return;
   }
   if (m.type !== "result") return;
@@ -238,6 +258,19 @@ function scores(name) {
     }
   });
 }
+var room = Object.freeze({
+  on: function (kind, fn) {
+    if (kind !== "people" && kind !== "signal") throw bridgeError("bad_request", "room.on 의 첫 값은 people 또는 signal 이어야 해요.");
+    if (typeof fn !== "function") throw bridgeError("bad_request", "room.on 에는 함수를 넘겨 주세요.");
+    roomFns[kind].add(fn);
+    if (kind === "people" && roomPeople) {
+      var now = roomPeople;
+      Promise.resolve().then(function () { if (roomFns.people.has(fn)) { try { fn(now); } catch (err) { report("error", text(err), "room people"); } } });
+    }
+    return function () { roomFns[kind].delete(fn); };
+  },
+  send: function (data) { return call("room.send", [data === undefined ? null : data]); }
+});
 var ourkit = Object.freeze({
   ready: function () { return call("ready", []); },
   members: function () { return call("members", []); },
@@ -254,6 +287,7 @@ var ourkit = Object.freeze({
     }
   }),
   collection: collection,
+  room: room,
   scores: scores,
   photo: photo,
   secret: Object.freeze({

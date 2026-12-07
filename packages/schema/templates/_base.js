@@ -49,6 +49,11 @@ function memoryOurkit() {
       }
     },
     collection: col,
+    /* 방: Ourkit 밖에서는 나 혼자 있는 방(신호를 받을 사람이 없음) */
+    room: {
+      on: function (k, cb) { if (k === "people") setTimeout(function () { cb([{ name: me.name, isMe: true }]); }, 0); return function () {}; },
+      send: async function () { return true; }
+    },
     scores: function () { var best = null; return { submit: async function (s) { best = best === null ? s : Math.max(best, s); return { best: best }; }, top: async function () { return best === null ? [] : [{ rank: 1, name: me.name, score: best, isMe: true }]; } }; },
     secret: {
       check: async function (k, a) { return { correct: (secrets.answers[k] || []).some(function (x) { return norm(x) === norm(a); }) }; },
