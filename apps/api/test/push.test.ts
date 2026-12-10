@@ -1,6 +1,7 @@
 import { PUSH_RECORD_INTERVAL_MS } from "@ourkit/schema";
 import { sql } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
+import { objectParticle } from "../src/services/push";
 import { addMember, gcall, joinLink, newApp, newSpace, openLink } from "./app-helpers";
 import {
   type Agent,
@@ -202,6 +203,96 @@ describe.each(["cookie", "bearer"] as AuthMode[])("알림 (%s)", (mode) => {
     expect(got()).toEqual([tokenOf(owner)]);
   });
 
+  async function add(t: TestApp, who: Agent, appId: string) {
+    const r = await call(t, who, "POST", col(appId), { questionId: "q1", text: "처음 답" });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    await t.settle();
+    return r.body.id as string;
+  }
+  async function edit(t: TestApp, who: Agent, appId: string, id: string, text = SECRET_TEXT) {
+    const r = await call(t, who, "PATCH", `${col(appId)}/${id}`, { text });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    await t.settle();
+  }
+
+  it("기록 수정: 다른 멤버만 '업데이트했어요'를 받고, 고친 사람·내용은 없음", async () => {
+    const { t, push, owner, friend, third, outsider, appId, got } = await setup();
+    const id = await add(t, friend, appId);
+    push.sent.length = 0;
+    t.clock.advanceMs(PUSH_RECORD_INTERVAL_MS);
+    await edit(t, friend, appId, id);
+    expect(got().sort()).toEqual([tokenOf(owner), tokenOf(third)].sort());
+    expect(got()).not.toContain(tokenOf(friend));
+    expect(got()).not.toContain(tokenOf(outsider));
+    expect(push.sent[0]?.msg).toEqual({
+      title: "우리 셋",
+      body: "하니님이 'qna 앱'을 업데이트했어요",
+      path: `/a/${appId}`,
+    });
+    expect(JSON.stringify(push.sent)).not.toContain(SECRET_TEXT);
+  });
+
+  it("추가·수정은 합쳐서 10분에 한 번, 삭제는 알리지 않음", async () => {
+    const { t, push, friend, appId, got } = await setup();
+    const id = await add(t, friend, appId);
+    const first = got().length;
+    expect(first).toBe(2);
+    await edit(t, friend, appId, id);
+    expect(got().length).toBe(first);
+    t.clock.advanceMs(PUSH_RECORD_INTERVAL_MS);
+    const r = await call(t, friend, "DELETE", `${col(appId)}/${id}`);
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    await t.settle();
+    expect(push.sent.length).toBe(first);
+  });
+
+  it("수정 알림도 끈 사람·다른 공간에는 가지 않음", async () => {
+    const { t, owner, friend, third, outsider, spaceId, otherSpace, appId, got, push } =
+      await setup();
+    const id = await add(t, friend, appId);
+    const otherApp = await newApp(t, outsider, otherSpace, "qna");
+    const oid = await add(t, outsider, otherApp);
+    await call(t, owner, "PUT", `/v1/spaces/${spaceId}/push`, { muted: true });
+    await call(t, third, "PUT", `/v1/apps/${appId}/push`, { muted: true });
+    push.sent.length = 0;
+    t.clock.advanceMs(PUSH_RECORD_INTERVAL_MS);
+    await edit(t, friend, appId, id);
+    await edit(t, outsider, otherApp, oid);
+    expect(got()).toEqual([]);
+  });
+
+  it("직접 만든 앱: 함께 쓰는 칸 저장·점수 등록은 알리고, 나만 보는 칸은 알리지 않음", async () => {
+    const { t, push, owner, friend, third, spaceId, got } = await setup();
+    const r = await call(t, owner, "POST", `/v1/spaces/${spaceId}/apps`, {
+      engine: "html",
+      title: "저녁 게임",
+      html: "<!doctype html><html><head></head><body>게임</body></html>",
+    });
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    const app = r.body.id as string;
+    const d = `/v1/apps/${app}/data`;
+
+    const me = await call(t, friend, "PUT", `${d}/kv/me/diary`, { value: SECRET_TEXT });
+    expect(me.status, JSON.stringify(me.body)).toBe(200);
+    await t.settle();
+    expect(got()).toEqual([]);
+
+    const shared = await call(t, owner, "PUT", `${d}/kv/shared/state`, { value: SECRET_TEXT });
+    expect(shared.status, JSON.stringify(shared.body)).toBe(200);
+    await t.settle();
+    expect(got().sort()).toEqual([tokenOf(friend), tokenOf(third)].sort());
+    expect(push.sent[0]?.msg.body).toBe("민지님이 '저녁 게임'을 업데이트했어요");
+
+    push.sent.length = 0;
+    t.clock.advanceMs(PUSH_RECORD_INTERVAL_MS);
+    const sc = await call(t, friend, "POST", `${d}/scores/game`, { score: 10 });
+    expect(sc.status, JSON.stringify(sc.body)).toBe(200);
+    await t.settle();
+    expect(got().sort()).toEqual([tokenOf(owner), tokenOf(third)].sort());
+    expect(push.sent[0]?.msg.body).toBe("하니님이 '저녁 게임'에 새 기록을 남겼어요");
+    expect(JSON.stringify(push.sent)).not.toContain(SECRET_TEXT);
+  });
+
   it("없어진 기기(gone)는 지움", async () => {
     const { t, push, owner, friend, appId } = await setup();
     push.gone.add(tokenOf(owner));
@@ -277,5 +368,13 @@ describe.each(["cookie", "bearer"] as AuthMode[])("알림 (%s)", (mode) => {
     await register(t, v);
     const appId = await newApp(t, u, spaceId, "qna");
     await answer(t, u, appId);
+  });
+});
+
+describe("알림 문구 조사", () => {
+  it("받침에 따라 을/를, 한글이 아니면 을(를)", () => {
+    expect(objectParticle("우리 투표")).toBe("를");
+    expect(objectParticle("qna 앱")).toBe("을");
+    expect(objectParticle("Game")).toBe("을(를)");
   });
 });

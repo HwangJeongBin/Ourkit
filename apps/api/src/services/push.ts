@@ -184,12 +184,23 @@ async function deliver(
   if (gone.length > 0) await db.delete(pushDevices).where(inArray(pushDevices.id, gone));
 }
 
-/** 내 공간 앱에 새 기록. 같은 앱은 사람마다 10분에 한 번 */
-export async function notifyNewRecord(
+/** 앱에서 일어난 일: 새 기록(added)·기록 수정이나 공유 저장(updated). 삭제는 알리지 않음 */
+export type AppActivity = "added" | "updated";
+
+/** 받침이 있으면 '을', 없으면 '를'. 한글로 끝나지 않으면 '을(를)' */
+export function objectParticle(word: string) {
+  const code = word.trim().codePointAt(word.trim().length - 1) ?? 0;
+  if (code < 0xac00 || code > 0xd7a3) return "을(를)";
+  return (code - 0xac00) % 28 === 0 ? "를" : "을";
+}
+
+/** 내 공간 앱에서 다른 사람이 한 일. 같은 앱은 사람마다 10분에 한 번(추가·수정 합쳐서) */
+export async function notifyAppActivity(
   db: DbOrTx,
   sender: PushSender,
   crypt: PushCrypto,
   a: AppAccess,
+  kind: AppActivity,
   now: Date,
 ) {
   const author = a.principal.kind === "member" ? a.principal.userId : null;
@@ -200,7 +211,7 @@ export async function notifyNewRecord(
     a.appId,
     now,
   );
-  console.log(`[push] 새 기록 알림 대상 기기 ${list.length}대`);
+  console.log(`[push] 앱 알림(${kind}) 대상 기기 ${list.length}대`);
   if (list.length === 0) return;
 
   const userIds = [...new Set(list.map((d) => d.userId))];
@@ -235,9 +246,13 @@ export async function notifyNewRecord(
     name = u?.name ?? "누군가";
   }
   // 기록 내용은 넣지 않습니다(누가, 어느 앱에만).
+  const title = a.app.title;
   await deliver(db, sender, crypt, send, {
     title: row?.space ?? "Ourkit",
-    body: `${name}님이 '${a.app.title}'에 새 기록을 남겼어요`,
+    body:
+      kind === "added"
+        ? `${name}님이 '${title}'에 새 기록을 남겼어요`
+        : `${name}님이 '${title}'${objectParticle(title)} 업데이트했어요`,
     path: `/a/${a.appId}`,
   });
 }

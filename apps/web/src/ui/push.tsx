@@ -53,7 +53,7 @@ export function PushBanner() {
   return (
     <div className="mb-4 flex items-center gap-2 rounded-lg bg-accent/10 px-3 py-2.5">
       <Bell size={20} weight="fill" className="shrink-0 text-accent" />
-      <span className="min-w-0 flex-1 text-sm">새 기록·새 멤버 알림 받기</span>
+      <span className="min-w-0 flex-1 text-sm">새 소식·새 멤버 알림 받기</span>
       <Button size="sm" onClick={enable}>
         켜기
       </Button>

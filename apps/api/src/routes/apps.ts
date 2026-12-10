@@ -66,7 +66,7 @@ import {
   removePhoto,
   uploadPhoto,
 } from "../services/photos";
-import { type PushCrypto, notifyNewRecord } from "../services/push";
+import { type AppActivity, type PushCrypto, notifyAppActivity } from "../services/push";
 import {
   addRecord,
   deleteRecord,
@@ -115,6 +115,11 @@ function dataRoutes(
     inBackground(
       c,
       deps.live.publish({ appId: a.appId, spaceId: a.spaceId, target, name, at: deps.now() }),
+    );
+  /** 공간 멤버에게 휴대폰 알림(링크 참여자가 해도 받는 사람은 멤버뿐, 내용은 넣지 않음). 응답 뒤에 보냅니다. */
+  const notify = (c: Context, a: AppAccess, kind: AppActivity) =>
+    pushLater(c, deps, pushCrypto, (db, sender, crypt) =>
+      notifyAppActivity(db, sender, crypt, a, kind, deps.now()),
     );
 
   // ── HTML 앱 비밀(2-4) ──
@@ -192,8 +197,11 @@ function dataRoutes(
     const a = await resolve(c);
     const { value } = await parseJson(c, PutKvInput);
     const key = c.req.param("key");
-    const out = await putKv(c.var.db, a, parseScope(c.req.param("scope")), key, value, deps.now());
+    const scope = parseScope(c.req.param("scope"));
+    const out = await putKv(c.var.db, a, scope, key, value, deps.now());
     changed(c, a, "kv", key);
+    // 함께 쓰는 칸(shared)만 알림. 나만 보는 칸(me)은 다른 사람이 볼 것이 없음
+    if (scope === "shared") notify(c, a, "updated");
     return c.json(out);
   });
 
@@ -214,10 +222,7 @@ function dataRoutes(
     const name = c.req.param("name");
     const out = await addRecord(c.var.db, a, name, body, deps.now());
     changed(c, a, "records", name);
-    // 공간 멤버에게 "새 기록" 알림(링크 참여자가 써도 받는 사람은 멤버뿐, 기록 내용은 넣지 않음)
-    pushLater(c, deps, pushCrypto, (db, sender, crypt) =>
-      notifyNewRecord(db, sender, crypt, a, deps.now()),
-    );
+    notify(c, a, "added");
     return c.json(out, 201);
   });
   r.patch("/collections/:name/:recordId", async (c) => {
@@ -228,6 +233,7 @@ function dataRoutes(
     const name = c.req.param("name");
     const out = await updateRecord(c.var.db, a, name, c.req.param("recordId"), body, deps.now());
     changed(c, a, "records", name);
+    notify(c, a, "updated");
     return c.json(out);
   });
   r.delete("/collections/:name/:recordId", async (c) => {
@@ -271,6 +277,7 @@ function dataRoutes(
     const name = c.req.param("name");
     const out = await submitScore(c.var.db, a, name, input, deps.now());
     changed(c, a, "records", `_scores:${name}`);
+    notify(c, a, "added");
     return c.json(out);
   });
   return r;
