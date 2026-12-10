@@ -15,3 +15,7 @@ test-results/
 .wrangler/
 .dev.vars*
 !.dev.vars.example
+
+# Firebase 설정(4-3, 프로젝트마다 받음). 공개돼도 큰일은 아니지만 저장소에는 두지 않습니다.
+google-services.json
+GoogleService-Info.plist

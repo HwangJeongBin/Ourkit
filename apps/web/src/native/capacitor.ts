@@ -6,6 +6,7 @@ import { finishAppLogin, parseAuthReturn } from "../lib/app-login";
 import { installNative } from "../lib/native";
 import { SESSION_EVENT } from "../lib/session";
 import { navigate } from "../router";
+import { startPush } from "./push";
 
 /**
  * 앱 빌드에서만 불러오는 Capacitor 연결(4-2). 웹 번들에는 들어가지 않습니다.
@@ -30,6 +31,7 @@ export async function startNative() {
       }
     },
     openBrowser: (url) => Browser.open({ url }),
+    push: await startPush(),
   });
 
   const seen = new Set<string>();

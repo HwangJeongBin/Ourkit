@@ -49,7 +49,8 @@ MIT·Apache-2.0·OFL은 저작권 고지를 함께 배포해야 하므로, 앱 �
 | @capacitor/browser | 8.0.5 | MIT, © 2020-present Ionic | https://github.com/ionic-team/capacitor-plugins |
 | @capacitor/share | 8.0.3 | MIT, © 2020-present Ionic | https://github.com/ionic-team/capacitor-plugins |
 | @aparajita/capacitor-secure-storage | 8.0.1 | MIT, © 2020-present Aparajita Fishman | https://github.com/aparajita/capacitor-secure-storage |
+| @capacitor/push-notifications | 8.1.3 | MIT, © 2020-present Ionic | https://github.com/ionic-team/capacitor-plugins |
 
-Android 프로젝트가 가져오는 AndroidX 등 Google 라이브러리는 Apache-2.0입니다. 앱 안 오픈소스 고지 화면은 스토어 출시(4-6) 전에 만듭니다.
+Android 프로젝트가 가져오는 AndroidX·Firebase Messaging 등 Google 라이브러리는 Apache-2.0입니다. 앱 안 오픈소스 고지 화면은 스토어 출시(4-6) 전에 만듭니다.
 
 개발 도구(Vite, Vitest, TypeScript, Biome, Playwright, tsx 등)는 배포물에 들어가지 않아 표에서 뺐습니다. 모두 MIT 또는 Apache-2.0입니다.

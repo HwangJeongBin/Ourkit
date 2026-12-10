@@ -16,6 +16,16 @@ export interface Native {
   share(url: string, title: string): Promise<boolean>;
   /** 시스템 브라우저(Android Custom Tabs·iOS SFSafariViewController)로 열기 */
   openBrowser(url: string): Promise<void>;
+  /** 휴대폰 알림(4-3). Firebase 설정 없이 만든 앱이면 null */
+  push: PushBridge | null;
+}
+
+export type PushPermission = "granted" | "denied" | "prompt";
+
+export interface PushBridge {
+  permission(): Promise<PushPermission>;
+  /** 알림 권한을 묻고, 받으면 이 기기를 등록합니다. */
+  enable(): Promise<PushPermission>;
 }
 
 let impl: Native | null = null;

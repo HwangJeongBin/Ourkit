@@ -9,6 +9,7 @@ import { LiveContext, useLive } from "../lib/live";
 import { useAppTheme } from "../lib/theme";
 import { Link } from "../router";
 import { ErrorNote, Loading, Page, TopBar } from "../ui/page";
+import { PushMuteButton } from "../ui/push";
 import { DeleteAppIconButton } from "./delete-app";
 
 /** 공간 멤버가 앱을 쓰는 화면. standalone 이면 앱 셸(위 막대) 없이 엔진 화면만(앱 WebView 용). */
@@ -46,6 +47,7 @@ export function AppScreen(props: { appId: string; standalone: boolean }) {
       title={app.engine === "html" ? app.title : undefined}
       right={
         <>
+          <PushMuteButton kind="app" id={app.id} />
           {canManage && (
             <Link
               to={`/a/${app.id}/edit`}

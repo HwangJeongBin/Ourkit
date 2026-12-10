@@ -21,6 +21,7 @@ import { Card } from "../ui/card";
 import { Confirm } from "../ui/confirm";
 import { KakaoShareButton } from "../ui/kakao-share-button";
 import { ErrorNote, Loading, Page, TopBar } from "../ui/page";
+import { PushBanner, PushMuteButton } from "../ui/push";
 import { useToast } from "../ui/toast";
 import { AppMenuButton } from "./delete-app";
 
@@ -77,8 +78,9 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
   if (!space) return <Loading />;
   return (
     <Page>
-      <TopBar back="/" title={space.name} />
+      <TopBar back="/" title={space.name} right={<PushMuteButton kind="space" id={space.id} />} />
       {err && <ErrorNote>{err}</ErrorNote>}
+      <PushBanner />
 
       <section>
         <div className="flex items-center justify-between">
