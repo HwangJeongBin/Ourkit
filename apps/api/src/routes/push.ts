@@ -35,6 +35,8 @@ export function pushLater(
       const session = deps.database.open();
       try {
         await work(session.db, sender, crypt);
+      } catch (e) {
+        console.warn("[push] 알림 작업 실패", e instanceof Error ? e.message : e);
       } finally {
         await session.close();
       }
@@ -52,6 +54,7 @@ export function pushRoutes(deps: Deps, crypt: PushCrypto) {
     const { userId, sessionId } = requireUser(c);
     const input = await parseJson(c, RegisterPushDeviceInput);
     await registerDevice(c.var.db, { userId, sessionId }, input, crypt, deps.now());
+    console.log(`[push] 기기 등록(${input.platform})`);
     return c.json({ ok: true as const });
   });
 

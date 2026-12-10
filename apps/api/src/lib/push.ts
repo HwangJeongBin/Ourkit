@@ -104,7 +104,7 @@ export function fcmSender(
                 token,
                 notification: { title: msg.title, body: msg.body },
                 data: { path: msg.path },
-                android: { priority: "high" },
+                android: { priority: "HIGH" },
                 apns: { payload: { aps: { sound: "default" } } },
               },
             }),
@@ -120,7 +120,8 @@ export function fcmSender(
           return "gone";
         }
         if (res.status === 401) access = null;
-        console.warn(`[push] FCM 응답 ${res.status}`);
+        // 응답 본문에는 토큰이 없고 오류 이유만 있음(앞부분만)
+        console.warn(`[push] FCM 응답 ${res.status} ${text.slice(0, 300)}`);
         return "error";
       } catch (e) {
         console.warn("[push] 보내기 실패", e instanceof Error ? e.message : e);

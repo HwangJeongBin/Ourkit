@@ -170,13 +170,17 @@ async function deliver(
   msg: PushMessage,
 ) {
   const gone: string[] = [];
-  await Promise.all(
+  const results = await Promise.all(
     list.map(async (d) => {
       const token = await crypt.decrypt(d.tokenEnc);
       const r = token ? await sender.send(token, d.platform, msg) : "gone";
       if (r === "gone") gone.push(d.id);
+      return r;
     }),
   );
+  // 운영에서 알림이 안 올 때 원인을 보기 위한 개수만(토큰·사람 정보 없음)
+  const count = (k: string) => results.filter((r) => r === k).length;
+  console.log(`[push] 보냄 ok=${count("ok")} gone=${count("gone")} error=${count("error")}`);
   if (gone.length > 0) await db.delete(pushDevices).where(inArray(pushDevices.id, gone));
 }
 
@@ -196,6 +200,7 @@ export async function notifyNewRecord(
     a.appId,
     now,
   );
+  console.log(`[push] 새 기록 알림 대상 기기 ${list.length}대`);
   if (list.length === 0) return;
 
   const userIds = [...new Set(list.map((d) => d.userId))];
@@ -211,7 +216,10 @@ export async function notifyNewRecord(
     .returning({ userId: pushSent.userId });
   const ok = new Set(allowed.map((r) => r.userId));
   const send = list.filter((d) => ok.has(d.userId));
-  if (send.length === 0) return;
+  if (send.length === 0) {
+    console.log("[push] 10분 안에 보낸 적 있어 건너뜀");
+    return;
+  }
 
   const [row] = await db
     .select({ space: spaces.name })
