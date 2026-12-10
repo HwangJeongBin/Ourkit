@@ -338,3 +338,57 @@ export const appHtmlVersions = pgTable(
     index("app_html_versions_space_idx").on(t.spaceId),
   ],
 );
+
+// ── 알림(4-3, 설계 stage4 3장) ─────────────────────────────
+
+/**
+ * 알림 받을 기기. FCM 토큰은 해시(id, 같은 기기 찾기)와 암호문(보낼 때만 풂)으로만 둡니다.
+ * 등록한 로그인 세션에 묶여, 로그아웃·만료된 세션의 기기에는 보내지 않습니다.
+ */
+export const pushDevices = pgTable(
+  "push_devices",
+  {
+    /** FCM 토큰의 해시 */
+    id: text("id").primaryKey(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    sessionId: text("session_id")
+      .notNull()
+      .references(() => sessions.id, { onDelete: "cascade" }),
+    platform: text("platform").$type<"android" | "ios">().notNull(),
+    tokenEnc: text("token_enc").notNull(),
+    createdAt: createdAt(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("push_devices_user_idx").on(t.userId)],
+);
+
+/** 알림 끄기(공간별·앱별). 행이 있으면 끈 것 */
+export const pushMutes = pgTable(
+  "push_mutes",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<"space" | "app">().notNull(),
+    targetId: uuid("target_id").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.kind, t.targetId] })],
+);
+
+/** 같은 앱의 새 기록 알림은 사람마다 10분에 한 번(마지막으로 보낸 시각) */
+export const pushSent = pgTable(
+  "push_sent",
+  {
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    appId: uuid("app_id")
+      .notNull()
+      .references(() => apps.id, { onDelete: "cascade" }),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.appId] })],
+);

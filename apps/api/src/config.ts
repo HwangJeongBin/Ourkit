@@ -17,6 +17,8 @@ const Env = z.object({
   TRUST_PROXY_HEADER: z.string().optional(),
   /** 신고 알림을 받을 디스코드 웹훅 주소(비밀 값). 비우면 알림 없이 DB 에만 남깁니다. */
   REPORT_WEBHOOK_URL: z.string().optional(),
+  /** 휴대폰 알림(4-3) Firebase 서비스 계정 키 JSON(비밀 값). 비우면 알림을 보내지 않습니다. */
+  FCM_SERVICE_ACCOUNT: z.string().optional(),
 });
 
 export interface Config {
@@ -38,6 +40,8 @@ export interface Config {
   runTicketSecret: string;
   /** 신고 알림 웹훅 주소. 없으면 null */
   reportWebhookUrl: string | null;
+  /** FCM 서비스 계정 키 JSON. 없으면 null(알림 안 보냄) */
+  fcmServiceAccount: string | null;
 }
 
 export { APP_ORIGINS };
@@ -85,5 +89,6 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
       : null,
     runTicketSecret: runTicketSecret ?? DEV_RUN_TICKET_SECRET,
     reportWebhookUrl: emptyToUndef(env.REPORT_WEBHOOK_URL) ?? null,
+    fcmServiceAccount: emptyToUndef(env.FCM_SERVICE_ACCOUNT) ?? null,
   };
 }

@@ -37,7 +37,9 @@ import {
   PhotoUploadResult,
   type PickInput,
   PickResult,
+  PushSetting,
   RecordPage,
+  type RegisterPushDeviceInput,
   type ReportInput,
   type RestoreHtmlInput,
   RunTicket,
@@ -353,6 +355,17 @@ export function createOurkitClient(options: OurkitClientOptions) {
         request("POST", `/spaces/${seg(spaceId)}/invites`, CreatedInvite, {}),
       revokeInvite: (spaceId: string, inviteId: string) =>
         request("DELETE", `/spaces/${seg(spaceId)}/invites/${seg(inviteId)}`, Ok),
+      /** 이 공간 알림 끄기(새 기록·새 멤버) */
+      push: {
+        get: (spaceId: string) => request("GET", `/spaces/${seg(spaceId)}/push`, PushSetting),
+        set: (spaceId: string, muted: boolean) =>
+          request("PUT", `/spaces/${seg(spaceId)}/push`, PushSetting, { muted }),
+      },
+    },
+    /** 휴대폰 알림 받을 기기(앱만). 로그인 세션에 묶이고, 로그아웃하면 지워집니다. */
+    push: {
+      register: (input: RegisterPushDeviceInput) => request("POST", "/push/devices", Ok, input),
+      unregister: (token: string) => request("DELETE", "/push/devices", Ok, { token }),
     },
     invites: {
       preview: (token: string) => request("GET", `/invites/${seg(token)}`, InvitePreview),
@@ -373,6 +386,12 @@ export function createOurkitClient(options: OurkitClientOptions) {
       update: (appId: string, input: UpdateAppInput) =>
         request("PATCH", `/apps/${seg(appId)}`, AppDetail, input),
       remove: (appId: string) => request("DELETE", `/apps/${seg(appId)}`, Ok),
+      /** 이 앱의 새 기록 알림 끄기 */
+      push: {
+        get: (appId: string) => request("GET", `/apps/${seg(appId)}/push`, PushSetting),
+        set: (appId: string, muted: boolean) =>
+          request("PUT", `/apps/${seg(appId)}/push`, PushSetting, { muted }),
+      },
       /** 깜짝 숨김(HTML 앱): 주인공에게는 공개 시각까지 앱이 보이지 않음. 만든 사람·편집자만 */
       surprise: {
         set: (appId: string, input: SetSurpriseInput) =>

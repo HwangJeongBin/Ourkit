@@ -4,6 +4,7 @@ import { createDb, sharedDatabase } from "../db/client";
 import { nodeClientIp } from "../lib/client-ip";
 import { discordWebhook } from "../lib/ops-alert";
 import { createMemoryPhotoStore } from "../lib/photo-store";
+import { fcmSender } from "../lib/push";
 import { createMemoryRateLimiter } from "../lib/rate-limit";
 import type { Deps } from "../types";
 import { createNodeLiveHub } from "./node-live";
@@ -23,6 +24,7 @@ export function createNodeDeps(config: Config, opts: { now?: () => Date } = {}) 
     live: live.hub,
     photos: createMemoryPhotoStore(),
     opsAlert: config.reportWebhookUrl ? discordWebhook(config.reportWebhookUrl) : null,
+    push: config.fcmServiceAccount ? fcmSender(config.fcmServiceAccount) : null,
   };
   return { deps, close, handleUpgrade: live.handleUpgrade };
 }

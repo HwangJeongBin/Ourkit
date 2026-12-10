@@ -6,6 +6,7 @@ import { apps } from "../db/schema";
 import { iso, parseJson } from "../lib/http";
 import { inBackground } from "../lib/live";
 import { removeSpacePhotos } from "../services/photos";
+import { type PushCrypto, notifyNewMember } from "../services/push";
 import {
   acceptInvite,
   createInvite,
@@ -19,8 +20,9 @@ import {
   revokeInvite,
 } from "../services/spaces";
 import type { AppEnv, Deps } from "../types";
+import { pushLater } from "./push";
 
-export function spaceRoutes(deps: Deps) {
+export function spaceRoutes(deps: Deps, pushCrypto: PushCrypto) {
   const { config } = deps;
   const r = new Hono<AppEnv>();
 
@@ -103,7 +105,14 @@ export function spaceRoutes(deps: Deps) {
 
   r.post("/invites/:token/accept", async (c) => {
     const { userId } = requireUser(c);
-    return c.json(await acceptInvite(c.var.db, c.req.param("token"), userId, deps.now()));
+    const out = await acceptInvite(c.var.db, c.req.param("token"), userId, deps.now());
+    // 처음 들어온 사람이면 기존 멤버에게 알림(내용: 이름과 공간 이름뿐)
+    if (!out.alreadyMember) {
+      pushLater(c, deps, pushCrypto, (db, sender, crypt) =>
+        notifyNewMember(db, sender, crypt, out.spaceId, userId, deps.now()),
+      );
+    }
+    return c.json(out);
   });
 
   return r;

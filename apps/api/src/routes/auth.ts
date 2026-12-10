@@ -24,6 +24,7 @@ import { inBackground } from "../lib/live";
 import { randomToken } from "../lib/tokens";
 import { deleteAccount } from "../services/account";
 import { removeSpacePhotos } from "../services/photos";
+import { removeSessionDevices } from "../services/push";
 import { consumeTicket, issueTicket } from "../services/tickets";
 import { findOrCreateUser, getUser, normalizeDisplayName, toMe } from "../services/users";
 import type { AppEnv, Deps } from "../types";
@@ -174,7 +175,11 @@ export function authRoutes(deps: Deps) {
   // ── 로그아웃 ────────────────────────────────────────────
   r.post("/auth/logout", async (c) => {
     const auth = c.var.auth;
-    if (auth) await revokeSessionById(c.var.db, auth.sessionId, deps.now());
+    if (auth) {
+      await revokeSessionById(c.var.db, auth.sessionId, deps.now());
+      // 이 로그인으로 등록한 기기에는 더 알림을 보내지 않습니다.
+      await removeSessionDevices(c.var.db, auth.sessionId);
+    }
     clearSessionCookie(c, config);
     return c.json({ ok: true as const });
   });

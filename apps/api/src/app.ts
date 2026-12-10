@@ -6,6 +6,7 @@ import { appRoutes } from "./routes/apps";
 import { authRoutes } from "./routes/auth";
 import { liveRoutes } from "./routes/live";
 import { publicRoutes } from "./routes/public";
+import { pushCryptoFor, pushRoutes } from "./routes/push";
 import { spaceRoutes } from "./routes/spaces";
 import type { AppEnv, Deps } from "./types";
 
@@ -56,9 +57,11 @@ export function createApp(deps: Deps) {
   });
   v1.use("*", csrfGuard(deps));
   v1.use("*", authenticate(deps));
+  const pushCrypto = pushCryptoFor(deps);
   v1.route("/", authRoutes(deps));
-  v1.route("/", spaceRoutes(deps));
-  v1.route("/", appRoutes(deps));
+  v1.route("/", spaceRoutes(deps, pushCrypto));
+  v1.route("/", appRoutes(deps, pushCrypto));
+  v1.route("/", pushRoutes(deps, pushCrypto));
   v1.route("/", liveRoutes(deps));
   v1.route("/", publicRoutes(deps));
   app.route("/v1", v1);

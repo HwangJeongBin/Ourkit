@@ -1,4 +1,4 @@
-import { createApp, createKakaoClient, discordWebhook, loadConfig } from "@ourkit/api";
+import { createApp, createKakaoClient, discordWebhook, fcmSender, loadConfig } from "@ourkit/api";
 import { createWebCore } from "@ourkit/web/server/core";
 import {
   bindingRateLimiter,
@@ -37,6 +37,7 @@ function apiFor(env: Env) {
     KAKAO_CLIENT_SECRET: env.KAKAO_CLIENT_SECRET,
     RUN_TICKET_SECRET: env.RUN_TICKET_SECRET,
     REPORT_WEBHOOK_URL: env.REPORT_WEBHOOK_URL,
+    FCM_SERVICE_ACCOUNT: env.FCM_SERVICE_ACCOUNT,
   });
   const now = () => new Date();
   const api = createApp({
@@ -49,6 +50,7 @@ function apiFor(env: Env) {
     live: doLiveHub(env.APP_LIVE),
     photos: kvPhotoStore(env.PHOTOS),
     opsAlert: config.reportWebhookUrl ? discordWebhook(config.reportWebhookUrl) : null,
+    push: config.fcmServiceAccount ? fcmSender(config.fcmServiceAccount) : null,
   });
   cached = { env, api, origin: config.apiOrigin.replace(/\/$/, "") };
   return cached;

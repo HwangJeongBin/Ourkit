@@ -1,7 +1,17 @@
 import { DELETED_USER_NAME } from "@ourkit/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { appKv, authIdentities, sessions, spaceMembers, tickets, users } from "../db/schema";
+import {
+  appKv,
+  authIdentities,
+  pushDevices,
+  pushMutes,
+  pushSent,
+  sessions,
+  spaceMembers,
+  tickets,
+  users,
+} from "../db/schema";
 import { leaveSpace } from "./spaces";
 
 /**
@@ -31,6 +41,10 @@ export async function deleteAccount(db: Db, userId: string, now: Date) {
       .where(eq(users.id, userId));
     await tx.delete(authIdentities).where(eq(authIdentities.userId, userId));
     await tx.delete(sessions).where(eq(sessions.userId, userId));
+    // 알림 기기(세션과 함께 지워지지만 분명히)·끄기 설정·보낸 기록
+    await tx.delete(pushDevices).where(eq(pushDevices.userId, userId));
+    await tx.delete(pushMutes).where(eq(pushMutes.userId, userId));
+    await tx.delete(pushSent).where(eq(pushSent.userId, userId));
     // 아직 안 쓴 로그인·실시간 표도 버립니다(탈퇴 직전에 받은 표로 다시 들어오지 못하게).
     await tx.delete(tickets).where(sql`${tickets.payload}->>'userId' = ${userId}`);
   });

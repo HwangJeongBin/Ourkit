@@ -6,6 +6,7 @@ import { createDb, sharedDatabase } from "../src/db/client";
 import { nodeClientIp } from "../src/lib/client-ip";
 import { noLiveHub } from "../src/lib/live";
 import { createMemoryPhotoStore } from "../src/lib/photo-store";
+import type { PushMessage, PushResult, PushSender } from "../src/lib/push";
 import { createMemoryRateLimiter } from "../src/lib/rate-limit";
 import type { Deps } from "../src/types";
 import { TEST_DATABASE_URL } from "./db-url";
@@ -20,7 +21,7 @@ export async function resetDb() {
   await db.execute(
     sql`TRUNCATE users, auth_identities, sessions, spaces, space_members, space_invites,
       apps, app_editors, app_links, link_participants, app_kv, app_records,
-      app_html_versions, app_reports, tickets CASCADE`,
+      app_html_versions, app_reports, tickets, push_devices, push_mutes, push_sent CASCADE`,
   );
 }
 
@@ -64,6 +65,15 @@ export function createTestApp(
 ) {
   const clock = createClock();
   const config = testConfig(opts.env);
+  // 응답 뒤 작업(waitUntil)을 모아 두었다가 t.settle() 로 기다립니다(알림 보내기 확인용).
+  const pending: Promise<unknown>[] = [];
+  const executionCtx = {
+    waitUntil: (p: Promise<unknown>) => {
+      pending.push(p);
+    },
+    passThroughOnException: () => {},
+    props: {},
+  };
   const app = createApp({
     database: sharedDatabase(db),
     config,
@@ -74,9 +84,29 @@ export function createTestApp(
     live: noLiveHub,
     photos: createMemoryPhotoStore(),
     opsAlert: null,
+    push: null,
     ...opts.deps,
   });
-  return { app, clock, config };
+  const request = app.request;
+  app.request = (input, init, env, ctx) => request(input, init, env, ctx ?? executionCtx);
+  const settle = async () => {
+    while (pending.length > 0) await Promise.all(pending.splice(0));
+  };
+  return { app, clock, config, settle };
+}
+
+/** 보낸 알림을 기록하는 가짜 FCM. gone 에 넣은 토큰은 "없는 기기"로 응답합니다. */
+export function fakePush() {
+  const sent: { token: string; msg: PushMessage }[] = [];
+  const gone = new Set<string>();
+  const sender: PushSender = {
+    async send(token, _platform, msg): Promise<PushResult> {
+      if (gone.has(token)) return "gone";
+      sent.push({ token, msg });
+      return "ok";
+    },
+  };
+  return { sender, sent, gone };
 }
 
 export type AuthMode = "cookie" | "bearer";

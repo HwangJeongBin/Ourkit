@@ -66,6 +66,7 @@ import {
   removePhoto,
   uploadPhoto,
 } from "../services/photos";
+import { type PushCrypto, notifyNewRecord } from "../services/push";
 import {
   addRecord,
   deleteRecord,
@@ -82,6 +83,7 @@ import {
 import { recordReport, reportAlertText, reporterOf } from "../services/reports";
 import { checkSecret, openLocked, principalKey } from "../services/secrets";
 import type { AppEnv, Deps } from "../types";
+import { pushLater } from "./push";
 
 const WRITE = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
@@ -102,7 +104,11 @@ function parseLimit(v: string | undefined) {
  * 앱 데이터 라우트(SDK 표면). 멤버(/apps/:appId/data)와 링크 참여자(/l/:token/data)가 같은 핸들러를 쓰고,
  * 누가 접근하는지는 resolve 가 정합니다.
  */
-function dataRoutes(deps: Deps, resolve: (c: Context<AppEnv>) => Promise<AppAccess>) {
+function dataRoutes(
+  deps: Deps,
+  pushCrypto: PushCrypto,
+  resolve: (c: Context<AppEnv>) => Promise<AppAccess>,
+) {
   const r = new Hono<AppEnv>();
   /** 쓰기가 끝난 뒤 같은 앱을 연 화면에 "바뀜"을 알립니다(실시간 ⑫). 응답은 기다리지 않습니다. */
   const changed = (c: Context, a: AppAccess, target: "records" | "kv", name: string) =>
@@ -208,6 +214,10 @@ function dataRoutes(deps: Deps, resolve: (c: Context<AppEnv>) => Promise<AppAcce
     const name = c.req.param("name");
     const out = await addRecord(c.var.db, a, name, body, deps.now());
     changed(c, a, "records", name);
+    // 공간 멤버에게 "새 기록" 알림(링크 참여자가 써도 받는 사람은 멤버뿐, 기록 내용은 넣지 않음)
+    pushLater(c, deps, pushCrypto, (db, sender, crypt) =>
+      notifyNewRecord(db, sender, crypt, a, deps.now()),
+    );
     return c.json(out, 201);
   });
   r.patch("/collections/:name/:recordId", async (c) => {
@@ -266,7 +276,7 @@ function dataRoutes(deps: Deps, resolve: (c: Context<AppEnv>) => Promise<AppAcce
   return r;
 }
 
-export function appRoutes(deps: Deps) {
+export function appRoutes(deps: Deps, pushCrypto: PushCrypto) {
   const { config } = deps;
   const r = new Hono<AppEnv>();
 
@@ -412,7 +422,7 @@ export function appRoutes(deps: Deps) {
   // ── 멤버 데이터 ──
   r.route(
     "/apps/:appId/data",
-    dataRoutes(deps, async (c) => {
+    dataRoutes(deps, pushCrypto, async (c) => {
       const { userId } = requireUser(c);
       return resolveMemberAccess(c.var.db, c.req.param("appId") ?? "", userId, deps.now());
     }),
@@ -543,7 +553,7 @@ export function appRoutes(deps: Deps) {
 
   r.route(
     "/l/:token/data",
-    dataRoutes(deps, async (c) => {
+    dataRoutes(deps, pushCrypto, async (c) => {
       const a = await resolveLinkAccess(c.var.db, c.req.param("token") ?? "", readSecret(c));
       blockSurpriseHero(a.app, c.var.auth?.userId, deps.now());
       if (WRITE.has(c.req.method) && a.principal.kind === "participant") {

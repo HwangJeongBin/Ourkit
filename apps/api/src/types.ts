@@ -5,6 +5,7 @@ import type { Db } from "./db/client";
 import type { LiveHub } from "./lib/live";
 import type { OpsAlert } from "./lib/ops-alert";
 import type { PhotoStore } from "./lib/photo-store";
+import type { PushSender } from "./lib/push";
 import type { RateLimiter } from "./lib/rate-limit";
 
 /**
@@ -40,6 +41,8 @@ export interface Deps {
   photos: PhotoStore | null;
   /** 운영자 알림(신고). 없으면 DB 에만 남깁니다. */
   opsAlert: OpsAlert | null;
+  /** 휴대폰 알림 보내기(4-3). 없으면 기기 등록·설정은 되고 보내지만 않습니다. */
+  push: PushSender | null;
 }
 
 export interface AuthInfo {
