@@ -210,7 +210,7 @@ export function checkHtml(source: string): HtmlCheck {
   if (usesLocalStorage(parsed.html)) {
     items.push({
       level: "warn",
-      text: "나만 보는 앱이에요. 내가 적은 내용은 나에게만 보이고, 함께 쓰는 사람들과 나눠 보지 못해요.",
+      text: "나만 보는 앱이에요. 내가 적은 내용은 나에게만 보이고, 다른 사람에게 알림도 가지 않아요.",
       fix: "localStorage 대신 window.ourkit 으로 저장해서 함께 쓰는 사람들이 서로 남긴 것을 볼 수 있게 바꿔 줘. 나만 볼 내용은 ourkit.me, 함께 볼 내용은 ourkit.collection 으로.",
     });
   }
