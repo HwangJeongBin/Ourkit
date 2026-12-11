@@ -18,9 +18,10 @@ import {
 export const TemplateCategory = z.enum(["couple", "friends", "family"]);
 export type TemplateCategory = z.infer<typeof TemplateCategory>;
 
+/** 공간 종류(SpaceKind)의 함께 쓰는 공간 이름과 같게 둡니다. */
 export const TEMPLATE_CATEGORY_LABEL: Record<TemplateCategory, string> = {
   couple: "커플",
-  friends: "친구",
+  friends: "친구·모임",
   family: "가족",
 };
 
@@ -316,4 +317,25 @@ export const HTML_MEMBER_ONLY_TEMPLATES: readonly string[] = [
 export function htmlLinkShareable(source: unknown): boolean {
   if (typeof source !== "string" || !source.startsWith("template:")) return false;
   return !HTML_MEMBER_ONLY_TEMPLATES.includes(source.slice("template:".length));
+}
+
+/** 템플릿으로 만든 앱을 링크로 공유할 수 있는지. 기본 엔진 앱은 모두 되고 HTML 은 멤버 전용만 빠짐. */
+export function templateLinkShareable(t: Pick<TemplateSummary, "id" | "engine">): boolean {
+  return t.engine !== "html" || !HTML_MEMBER_ONLY_TEMPLATES.includes(t.id);
+}
+
+/**
+ * 공간 종류에 맞춰 템플릿을 나눕니다(설계: docs/space-kinds-design.md 3장).
+ * 함께 쓰는 공간은 그 종류 템플릿을 먼저(`fit`), 나머지는 아래(`others`).
+ * 공개 공간은 링크로 공유할 수 있는 템플릿만 `fit` 에 두고 멤버 전용은 뺍니다.
+ */
+export function templatesForSpace<T extends Pick<TemplateSummary, "id" | "engine" | "category">>(
+  list: readonly T[],
+  kind: "couple" | "friends" | "family" | "public",
+): { fit: T[]; others: T[] } {
+  if (kind === "public") return { fit: list.filter(templateLinkShareable), others: [] };
+  return {
+    fit: list.filter((t) => t.category === kind),
+    others: list.filter((t) => t.category !== kind),
+  };
 }

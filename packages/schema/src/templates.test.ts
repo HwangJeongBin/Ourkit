@@ -13,7 +13,13 @@ import {
 } from "./engines";
 import { HTML_MAX_BYTES, extractSecrets, usesLocalStorage, utf8Bytes } from "./html";
 import { HTML_TEMPLATES } from "./html-templates.gen";
-import { HTML_MEMBER_ONLY_TEMPLATES, TEMPLATES, htmlLinkShareable } from "./templates";
+import {
+  HTML_MEMBER_ONLY_TEMPLATES,
+  TEMPLATES,
+  htmlLinkShareable,
+  templateLinkShareable,
+  templatesForSpace,
+} from "./templates";
 
 const htmlTemplates = TEMPLATES.filter((t) => t.engine === "html");
 
@@ -114,6 +120,31 @@ describe("HTML 앱 링크 공유", () => {
     expect(htmlLinkShareable("template:heart-together")).toBe(false);
     expect(htmlLinkShareable("user")).toBe(false);
     expect(htmlLinkShareable(undefined)).toBe(false);
+  });
+});
+
+describe("공간 종류별 템플릿", () => {
+  it("함께 쓰는 공간: 그 종류 템플릿이 먼저, 나머지는 아래로 빠짐없이", () => {
+    for (const kind of ["couple", "friends", "family"] as const) {
+      const { fit, others } = templatesForSpace(TEMPLATES, kind);
+      expect(fit.length, kind).toBeGreaterThan(0);
+      expect(fit.every((t) => t.category === kind)).toBe(true);
+      expect(others.every((t) => t.category !== kind)).toBe(true);
+      expect(fit.length + others.length).toBe(TEMPLATES.length);
+    }
+  });
+
+  it("공개 공간: 링크로 공유할 수 있는 템플릿만, 멤버 전용은 숨김", () => {
+    const { fit, others } = templatesForSpace(TEMPLATES, "public");
+    expect(others).toEqual([]);
+    const ids = fit.map((t) => t.id);
+    for (const id of HTML_MEMBER_ONLY_TEMPLATES) expect(ids).not.toContain(id);
+    expect(ids).toContain("about-me");
+    expect(ids).toContain("balance-game");
+    // 링크 공유 판정(htmlLinkShareable)과 같은 결과
+    for (const t of htmlTemplates) {
+      expect(templateLinkShareable(t), t.id).toBe(htmlLinkShareable(`template:${t.id}`));
+    }
   });
 });
 

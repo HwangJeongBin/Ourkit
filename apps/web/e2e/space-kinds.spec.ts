@@ -1,0 +1,76 @@
+import { expect, test } from "@playwright/test";
+import { devLogin, shot } from "./helpers";
+
+test.use({ viewport: { width: 360, height: 740 } });
+
+/** 공간 종류(7-2): 홈 두 묶음, "누구와 쓰나요?", 종류에 맞는 템플릿, 공개 공간은 멤버 전용 템플릿 숨김 */
+test("공간 종류를 골라 만들고, 종류에 맞는 템플릿을 먼저 봄", async ({ page }) => {
+  await devLogin(page, "종류민지");
+  // 가입 때 만든 공간은 함께 쓰는 공간 · 친구·모임
+  const groups = page.getByRole("region", { name: "함께 쓰는 공간" });
+  await expect(groups.getByRole("link", { name: /내 공간.*친구·모임/ })).toBeVisible();
+  await expect(page.getByRole("region", { name: "공개 공간" })).toContainText("링크 하나로");
+  await shot(page, "space-kinds-home");
+
+  // 커플 공간 만들기: 종류를 고르기 전에는 만들 수 없음
+  await page.getByRole("button", { name: "새 공간 만들기" }).click();
+  await page.getByLabel("새 공간 이름").fill("우리 둘");
+  await expect(page.getByRole("button", { name: "만들기", exact: true })).toBeDisabled();
+  await page.getByText("커플", { exact: true }).click();
+  await shot(page, "space-kinds-new");
+  await page.getByRole("button", { name: "만들기", exact: true }).click();
+  await expect(page).toHaveURL(/\/s\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: /공간 종류\s*커플/ })).toBeVisible();
+
+  await page.getByRole("link", { name: /새 앱 만들기/ }).click();
+  await expect(page.getByRole("heading", { name: "커플 템플릿" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "다른 템플릿" })).toBeVisible();
+  // 커플 템플릿이 다른 템플릿보다 위에
+  const names = await page.getByRole("listitem").allTextContents();
+  const couple = names.findIndex((t) => t.includes("커플 질문 기록"));
+  const grocery = names.findIndex((t) => t.includes("장보기 리스트"));
+  expect(couple).toBeGreaterThanOrEqual(0);
+  expect(couple).toBeLessThan(grocery);
+  await expect(page.getByRole("link", { name: /AI로 만들기/ })).toBeVisible();
+  await shot(page, "space-kinds-couple-templates");
+
+  // 소유자는 함께 쓰는 공간끼리 종류를 바꿈
+  await page.goBack();
+  await page.getByRole("button", { name: "바꾸기" }).click();
+  await expect(page.getByText("누구나", { exact: true })).toHaveCount(0);
+  await page.getByText("가족", { exact: true }).click();
+  await expect(page.getByRole("heading", { name: /공간 종류\s*가족/ })).toBeVisible();
+
+  // 공개 공간: 초대 없음, 링크로 공유할 수 있는 템플릿만
+  await page.goto("/");
+  await page.getByRole("button", { name: "새 공간 만들기" }).click();
+  await page.getByText("누구나", { exact: true }).click();
+  await page.getByLabel("새 공간 이름").fill("내 질문함");
+  await page.getByRole("button", { name: "만들기", exact: true }).click();
+  await expect(page.getByText("공개 공간은 초대 없이")).toBeVisible();
+  await expect(page.getByRole("button", { name: "초대 링크 만들기" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "바꾸기" })).toHaveCount(0);
+
+  await page.getByRole("link", { name: /새 앱 만들기/ }).click();
+  await expect(page.getByText("링크로 누구나 참여할 수 있는 템플릿이에요.")).toBeVisible();
+  await expect(page.getByRole("link", { name: /나에 대해 답해줘/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /밸런스 게임/ })).toBeVisible();
+  for (const memberOnly of [/마니또/, /같이 보며 하트/, /기념일 D-day/]) {
+    await expect(page.getByRole("link", { name: memberOnly })).toHaveCount(0);
+  }
+  // 직접 만든 앱 공개는 4-4에서
+  await expect(page.getByRole("link", { name: /AI로 만들기/ })).toHaveCount(0);
+  await expect(page.getByText("곧 열려요")).toBeVisible();
+  await shot(page, "space-kinds-public-templates");
+
+  // 홈: 두 묶음에 나뉘어 보임
+  await page.goto("/");
+  await expect(
+    page.getByRole("region", { name: "공개 공간" }).getByRole("link", { name: /내 질문함/ }),
+  ).toBeVisible();
+  await expect(
+    page
+      .getByRole("region", { name: "함께 쓰는 공간" })
+      .getByRole("link", { name: /우리 둘.*가족/ }),
+  ).toBeVisible();
+});

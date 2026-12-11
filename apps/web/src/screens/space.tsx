@@ -1,4 +1,12 @@
-import type { AppSummary, Me, Space, SpaceMember } from "@ourkit/schema";
+import {
+  type AppSummary,
+  GroupSpaceKind,
+  type Me,
+  SPACE_KIND_LABEL,
+  type Space,
+  type SpaceMember,
+  isGroupSpace,
+} from "@ourkit/schema";
 import {
   CaretRight,
   Copy,
@@ -14,10 +22,12 @@ import { ENGINE_LABEL } from "../engines";
 import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
 import { canNativeShare, copyText, shareOrCopy } from "../lib/share";
+import { SPACE_KIND_HINT } from "../lib/space-kind";
 import { surpriseWaitText } from "../lib/surprise";
 import { Link, navigate } from "../router";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
+import { Choice } from "../ui/choice";
 import { Confirm } from "../ui/confirm";
 import { KakaoShareButton } from "../ui/kakao-share-button";
 import { ErrorNote, Loading, Page, TopBar } from "../ui/page";
@@ -151,53 +161,61 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
         )}
       </section>
 
-      <section className="mt-8">
-        <h2 className="text-xl">
-          멤버 <span className="font-sans text-base text-muted">{space.memberCount}명</span>
-        </h2>
-        <ul className="mt-2 flex flex-wrap gap-2">
-          {members.map((m) => (
-            <li key={m.userId} className="rounded-full bg-surface px-3 py-1.5 text-sm shadow-sm">
-              {m.displayName}
-              {m.role === "owner" && <span className="text-muted"> · 소유자</span>}
-              {m.userId === props.me.id && <span className="text-accent"> · 나</span>}
-            </li>
-          ))}
-        </ul>
-        {inviteUrl ? (
-          <div className="mt-3 rounded-lg bg-surface p-3 shadow-sm">
-            <p className="break-all text-sm" data-testid="invite-url">
-              {inviteUrl}
-            </p>
-            <p className="mt-0.5 text-xs text-muted">7일 동안 쓸 수 있어요.</p>
-            <KakaoShareButton url={inviteUrl} className="mt-3" />
-            <div className={cn("mt-2 grid gap-2", canNativeShare() && "grid-cols-2")}>
-              <Button
-                variant="secondary"
-                onClick={async () => {
-                  if (await copyText(inviteUrl)) toast("초대 링크를 복사했어요");
-                }}
-              >
-                <Copy size={18} /> 복사
-              </Button>
-              {canNativeShare() && (
+      {isGroupSpace(space.kind) ? (
+        <section className="mt-8">
+          <h2 className="text-xl">
+            멤버 <span className="font-sans text-base text-muted">{space.memberCount}명</span>
+          </h2>
+          <ul className="mt-2 flex flex-wrap gap-2">
+            {members.map((m) => (
+              <li key={m.userId} className="rounded-full bg-surface px-3 py-1.5 text-sm shadow-sm">
+                {m.displayName}
+                {m.role === "owner" && <span className="text-muted"> · 소유자</span>}
+                {m.userId === props.me.id && <span className="text-accent"> · 나</span>}
+              </li>
+            ))}
+          </ul>
+          {inviteUrl ? (
+            <div className="mt-3 rounded-lg bg-surface p-3 shadow-sm">
+              <p className="break-all text-sm" data-testid="invite-url">
+                {inviteUrl}
+              </p>
+              <p className="mt-0.5 text-xs text-muted">7일 동안 쓸 수 있어요.</p>
+              <KakaoShareButton url={inviteUrl} className="mt-3" />
+              <div className={cn("mt-2 grid gap-2", canNativeShare() && "grid-cols-2")}>
                 <Button
+                  variant="secondary"
                   onClick={async () => {
-                    const note = await shareOrCopy(inviteUrl, `${space.name}에 초대할게요`);
-                    if (note) toast(note);
+                    if (await copyText(inviteUrl)) toast("초대 링크를 복사했어요");
                   }}
                 >
-                  <ShareNetwork size={18} /> 공유하기
+                  <Copy size={18} /> 복사
                 </Button>
-              )}
+                {canNativeShare() && (
+                  <Button
+                    onClick={async () => {
+                      const note = await shareOrCopy(inviteUrl, `${space.name}에 초대할게요`);
+                      if (note) toast(note);
+                    }}
+                  >
+                    <ShareNetwork size={18} /> 공유하기
+                  </Button>
+                )}
+              </div>
             </div>
-          </div>
-        ) : (
-          <Button variant="secondary" className="mt-3 w-full" onClick={invite}>
-            <UserPlus size={18} /> 초대 링크 만들기
-          </Button>
-        )}
-      </section>
+          ) : (
+            <Button variant="secondary" className="mt-3 w-full" onClick={invite}>
+              <UserPlus size={18} /> 초대 링크 만들기
+            </Button>
+          )}
+        </section>
+      ) : (
+        <p className="mt-8 text-sm text-muted">
+          공개 공간은 초대 없이, 앱마다 링크로 누구나 참여해요.
+        </p>
+      )}
+
+      <SpaceKindSection space={space} onChange={setSpace} onError={setErr} />
 
       <div className="mt-10 text-center">
         <Confirm
@@ -214,5 +232,58 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
         />
       </div>
     </Page>
+  );
+}
+
+/** 공간 종류: 소유자는 함께 쓰는 공간끼리(커플·친구·모임·가족) 바꿀 수 있어요. */
+function SpaceKindSection(props: {
+  space: Space;
+  onChange: (s: Space) => void;
+  onError: (m: string) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const { space } = props;
+  const canChange = space.myRole === "owner" && isGroupSpace(space.kind);
+
+  const change = async (kind: GroupSpaceKind) => {
+    try {
+      props.onChange(await api.spaces.update(space.id, { kind }));
+      setEditing(false);
+    } catch (e) {
+      props.onError(errorText(e));
+    }
+  };
+
+  return (
+    <section className="mt-8">
+      <div className="flex items-center justify-between">
+        <h2 className="text-xl">
+          공간 종류{" "}
+          <span className="font-sans text-base text-muted">{SPACE_KIND_LABEL[space.kind]}</span>
+        </h2>
+        {canChange && !editing && (
+          <Button variant="ghost" size="sm" onClick={() => setEditing(true)}>
+            바꾸기
+          </Button>
+        )}
+      </div>
+      {editing && (
+        <div className="mt-2">
+          <Choice
+            name="공간 종류"
+            value={GroupSpaceKind.safeParse(space.kind).data ?? null}
+            options={GroupSpaceKind.options.map((k) => ({
+              value: k,
+              label: SPACE_KIND_LABEL[k],
+              hint: SPACE_KIND_HINT[k],
+            }))}
+            onChange={change}
+          />
+          <p className="mt-2 text-xs text-muted">
+            종류에 맞는 템플릿을 먼저 보여 줘요. 공개 공간으로는 바꿀 수 없어요.
+          </p>
+        </div>
+      )}
+    </section>
   );
 }

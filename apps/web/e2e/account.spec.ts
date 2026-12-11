@@ -4,8 +4,12 @@ import { devLogin } from "./helpers";
 /** 회원 탈퇴(4-1): 내 정보 → 안내 확인 → 탈퇴 → 로그인 화면, 같은 이름으로 다시 들어오면 새 계정 */
 test("내 정보에서 탈퇴하면 로그인 화면으로, 다시 로그인하면 새 계정", async ({ page }) => {
   await devLogin(page, "탈퇴민지");
+  await page.getByRole("button", { name: "새 공간 만들기" }).click();
+  await page.getByText("친구·모임", { exact: true }).click();
   await page.getByPlaceholder(/새 공간 이름/).fill("동아리");
-  await page.getByRole("button", { name: "만들기" }).click();
+  await page.getByRole("button", { name: "만들기", exact: true }).click();
+  await expect(page).toHaveURL(/\/s\//);
+  await page.goto("/");
   await expect(page.getByRole("link", { name: /동아리/ })).toBeVisible();
 
   await page.getByRole("link", { name: "내 정보" }).click();

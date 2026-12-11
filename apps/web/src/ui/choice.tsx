@@ -3,7 +3,8 @@ import { cn } from "../lib/cn";
 /** 여러 선택지 중 하나(라디오 카드). 설명이 있으면 아래에 작게 보여 줍니다. */
 export function Choice<T extends string>(props: {
   name: string;
-  value: T;
+  /** 아직 고르지 않았으면 null */
+  value: T | null;
   options: readonly { value: T; label: string; hint?: string }[];
   onChange: (v: T) => void;
   disabled?: boolean;

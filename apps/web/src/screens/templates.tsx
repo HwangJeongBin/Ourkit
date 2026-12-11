@@ -1,4 +1,11 @@
-import { TEMPLATE_CATEGORY_LABEL, type TemplateSummary } from "@ourkit/schema";
+import {
+  SPACE_KIND_LABEL,
+  type SpaceKind,
+  TEMPLATE_CATEGORY_LABEL,
+  type TemplateSummary,
+  isGroupSpace,
+  templatesForSpace,
+} from "@ourkit/schema";
 import { CaretRight } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
@@ -9,63 +16,119 @@ import { ErrorNote, Loading, Page, TopBar } from "../ui/page";
 
 export function TemplatesScreen(props: { spaceId: string }) {
   const [list, setList] = useState<TemplateSummary[] | null>(null);
+  const [kind, setKind] = useState<SpaceKind | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
-    api.templates
-      .list()
-      .then((r) => setList(r.templates))
+    Promise.all([api.templates.list(), api.spaces.get(props.spaceId)])
+      .then(([t, s]) => {
+        setList(t.templates);
+        setKind(s.kind);
+      })
       .catch((e) => setErr(errorText(e)));
-  }, []);
+  }, [props.spaceId]);
+
+  const loaded = list !== null && kind !== null;
+  const { fit, others } = loaded ? templatesForSpace(list, kind) : { fit: [], others: [] };
+  const group = kind === null || isGroupSpace(kind);
 
   return (
     <Page>
       <TopBar back={`/s/${props.spaceId}`} title="템플릿 고르기" />
       <p className="text-[15px] text-muted">
-        마음에 드는 템플릿을 골라 우리에게 맞게 조금만 바꾸면 돼요.
+        {group
+          ? "마음에 드는 템플릿을 골라 우리에게 맞게 조금만 바꾸면 돼요."
+          : "링크로 누구나 참여할 수 있는 템플릿이에요."}
       </p>
-      <Link to={`/s/${props.spaceId}/ai`} className="mt-4 block">
-        <Card className="flex items-center gap-3 border-accent/40 bg-accent/5 hover:bg-accent/10">
-          <span className="text-4xl" aria-hidden>
-            🪄
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="font-semibold">AI로 만들기</span>
-            <span className="mt-0.5 block text-sm text-muted">
-              ChatGPT나 Claude에게 부탁해 원하는 앱을 직접 만들어요.
-            </span>
-          </span>
-          <CaretRight size={18} className="text-muted" />
-        </Card>
-      </Link>
+      {group ? (
+        <Link to={`/s/${props.spaceId}/ai`} className="mt-4 block">
+          <AiCard hint="ChatGPT나 Claude에게 부탁해 원하는 앱을 직접 만들어요." />
+        </Link>
+      ) : (
+        // 직접 만든 앱의 링크 공개는 별도 실행 주소가 생기는 4-4에서 엽니다.
+        <div className="mt-4" aria-disabled="true">
+          <AiCard hint="직접 만든 앱을 누구나 쓰게 하는 기능을 준비하고 있어요." locked />
+        </div>
+      )}
       {err && <ErrorNote>{err}</ErrorNote>}
-      {list === null && !err ? (
+      {!loaded && !err ? (
         <Loading />
       ) : (
-        <ul className="mt-4 space-y-2">
-          {list?.map((t) => (
-            <li key={t.id}>
-              <Link to={`/s/${props.spaceId}/new/${t.id}`} className="block">
-                <Card className="flex items-center gap-3 hover:bg-bg">
-                  <span className="text-4xl" aria-hidden>
-                    {t.emoji}
-                  </span>
-                  <span className="min-w-0 flex-1">
-                    <span className="flex items-center gap-1.5">
-                      <span className="font-semibold">{t.name}</span>
-                      <span className="rounded-full bg-ink/5 px-2 py-0.5 text-xs text-muted">
-                        {TEMPLATE_CATEGORY_LABEL[t.category]}
-                      </span>
-                    </span>
-                    <span className="mt-0.5 block text-sm text-muted">{t.description}</span>
-                  </span>
-                  <CaretRight size={18} className="text-muted" />
-                </Card>
-              </Link>
-            </li>
-          ))}
-        </ul>
+        loaded && (
+          <>
+            {group && kind && (
+              <h2 className="mt-6 text-sm font-semibold text-muted">
+                {SPACE_KIND_LABEL[kind]} 템플릿
+              </h2>
+            )}
+            <TemplateList spaceId={props.spaceId} list={fit} showCategory={false} />
+            {others.length > 0 && (
+              <>
+                <h2 className="mt-6 text-sm font-semibold text-muted">다른 템플릿</h2>
+                <TemplateList spaceId={props.spaceId} list={others} showCategory />
+              </>
+            )}
+          </>
+        )
       )}
       <p className="mt-6 text-center text-sm text-muted">템플릿은 앞으로 더 늘어나요.</p>
     </Page>
+  );
+}
+
+function AiCard(props: { hint: string; locked?: boolean }) {
+  return (
+    <Card
+      className={
+        props.locked
+          ? "flex items-center gap-3 opacity-60"
+          : "flex items-center gap-3 border-accent/40 bg-accent/5 hover:bg-accent/10"
+      }
+    >
+      <span className="text-4xl" aria-hidden>
+        🪄
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="font-semibold">
+          AI로 만들기
+          {props.locked && (
+            <span className="ml-1.5 rounded-full bg-ink/5 px-2 py-0.5 text-xs font-normal text-muted">
+              곧 열려요
+            </span>
+          )}
+        </span>
+        <span className="mt-0.5 block text-sm text-muted">{props.hint}</span>
+      </span>
+      {!props.locked && <CaretRight size={18} className="text-muted" />}
+    </Card>
+  );
+}
+
+function TemplateList(props: { spaceId: string; list: TemplateSummary[]; showCategory: boolean }) {
+  return (
+    <ul className="mt-2 space-y-2">
+      {props.list.map((t) => (
+        <li key={t.id}>
+          <Link to={`/s/${props.spaceId}/new/${t.id}`} className="block">
+            <Card className="flex items-center gap-3 hover:bg-bg">
+              <span className="text-4xl" aria-hidden>
+                {t.emoji}
+              </span>
+              <span className="min-w-0 flex-1">
+                <span className="flex items-center gap-1.5">
+                  <span className="font-semibold">{t.name}</span>
+                  {props.showCategory && (
+                    <span className="shrink-0 rounded-full bg-ink/5 px-2 py-0.5 text-xs text-muted">
+                      {TEMPLATE_CATEGORY_LABEL[t.category]}
+                    </span>
+                  )}
+                </span>
+                <span className="mt-0.5 block text-sm text-muted">{t.description}</span>
+              </span>
+              <CaretRight size={18} className="text-muted" />
+            </Card>
+          </Link>
+        </li>
+      ))}
+    </ul>
   );
 }
