@@ -1,4 +1,4 @@
-import { APP_TITLE_MAX } from "@ourkit/schema";
+import { APP_TITLE_MAX, type SpaceKind, isGroupSpace } from "@ourkit/schema";
 import { ArrowSquareOut, Check, CheckCircle, Copy, Eye } from "@phosphor-icons/react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -29,7 +29,7 @@ import { navigate } from "../router";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Input, Label, Textarea } from "../ui/input";
-import { BottomBar, ErrorNote, Page, TopBar } from "../ui/page";
+import { BottomBar, ErrorNote, Loading, Page, TopBar } from "../ui/page";
 import { useToast } from "../ui/toast";
 
 interface Draft {
@@ -71,7 +71,46 @@ const scrollToStep = (id: string) =>
  * ① 무엇을 만들지 적고 부탁 글 복사(복사됐다는 창) → ② AI 열기와 그곳에서 할 일 → ③ 받은 코드 넣기·검사
  * → ④ 이름 정하고 올리기. 올리기 전에는 서버에 아무것도 보내지 않습니다.
  */
+/**
+ * 공개 공간에서는 직접 만든 앱을 올릴 수 없어(4-4 별도 실행 주소 전까지) 안내만 보여 줍니다.
+ * 주소를 직접 열었을 때를 위한 것으로, 템플릿 화면은 이미 이 카드를 잠가 둡니다.
+ */
 export function HtmlMakeScreen(props: { spaceId: string; myName: string }) {
+  const [kind, setKind] = useState<SpaceKind | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    api.spaces
+      .get(props.spaceId)
+      .then((s) => setKind(s.kind))
+      .catch((e) => setErr(errorText(e)));
+  }, [props.spaceId]);
+  if (err) {
+    return (
+      <Page>
+        <TopBar back={`/s/${props.spaceId}`} title="AI로 만들기" />
+        <ErrorNote>{err}</ErrorNote>
+      </Page>
+    );
+  }
+  if (!kind) return <Loading />;
+  if (!isGroupSpace(kind)) {
+    return (
+      <Page>
+        <TopBar back={`/s/${props.spaceId}/new`} title="AI로 만들기" />
+        <Card className="text-center">
+          <p className="font-semibold">공개 공간에서는 아직 쓸 수 없어요</p>
+          <p className="mt-1 text-sm text-muted">
+            직접 만든 앱을 누구나 쓰게 하는 기능을 준비하고 있어요. 지금은 함께 쓰는 공간에서 만들어
+            주세요.
+          </p>
+        </Card>
+      </Page>
+    );
+  }
+  return <HtmlMakeForm {...props} />;
+}
+
+function HtmlMakeForm(props: { spaceId: string; myName: string }) {
   const toast = useToast();
   const storeKey = `ourkit:ai-draft:${props.spaceId}`;
   const [draft, setDraft] = useState<Draft>(() => loadDraft(storeKey));

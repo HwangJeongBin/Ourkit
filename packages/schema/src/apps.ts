@@ -20,6 +20,10 @@ export const AppSummary = z.object({
   creatorId: z.string().uuid(),
   myRole: AppRole,
   linkEnabled: z.boolean(),
+  /** 공간 앱 목록에서만: 링크가 켜져 있고 닫히지 않았을 때의 주소 */
+  linkUrl: z.string().nullable().optional(),
+  /** 공간 앱 목록에서만: 링크로 참여한 사람 수(링크를 새로 만들기 전 참여자 포함) */
+  participantCount: z.number().int().nonnegative().optional(),
   version: z.number().int(),
   createdAt: isoDate,
   updatedAt: isoDate,

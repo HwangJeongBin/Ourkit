@@ -290,7 +290,9 @@ export function appRoutes(deps: Deps, pushCrypto: PushCrypto) {
   // ── 앱 ──
   r.get("/spaces/:spaceId/apps", async (c) => {
     const { userId } = requireUser(c);
-    return c.json({ apps: await listApps(c.var.db, c.req.param("spaceId"), userId, deps.now()) });
+    return c.json({
+      apps: await listApps(c.var.db, c.req.param("spaceId"), userId, config, deps.now()),
+    });
   });
   r.post("/spaces/:spaceId/apps", async (c) => {
     const { userId } = requireUser(c);

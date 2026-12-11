@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { devLogin, shot } from "./helpers";
+import { devLogin, joinAsGuest, shot } from "./helpers";
 
 test.use({ viewport: { width: 360, height: 740 } });
 
@@ -73,4 +73,42 @@ test("공간 종류를 골라 만들고, 종류에 맞는 템플릿을 먼저 �
       .getByRole("region", { name: "함께 쓰는 공간" })
       .getByRole("link", { name: /우리 둘.*가족/ }),
   ).toBeVisible();
+});
+
+/** 공개 공간(7-3): 앱을 만들면 링크가 바로 켜지고, 공간 화면에서 참여자 수와 링크 복사를 봄 */
+test("공개 공간 앱은 바로 링크로 참여할 수 있음", async ({ page, browser, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await devLogin(page, "공개민지");
+  await page.getByRole("button", { name: "새 공간 만들기" }).click();
+  await page.getByText("누구나", { exact: true }).click();
+  await page.getByLabel("새 공간 이름").fill("내 질문함");
+  await page.getByRole("button", { name: "만들기", exact: true }).click();
+  await expect(page).toHaveURL(/\/s\/[0-9a-f-]{36}$/);
+  const spaceUrl = page.url();
+
+  // 직접 만든 앱(AI로 만들기)은 주소로 열어도 잠겨 있음
+  await page.goto(`${spaceUrl}/ai`);
+  await expect(page.getByText("공개 공간에서는 아직 쓸 수 없어요")).toBeVisible();
+
+  await page.goto(spaceUrl);
+  await page.getByRole("link", { name: /새 앱 만들기/ }).click();
+  await page.getByRole("link", { name: /나에 대해 답해줘/ }).click();
+  await page.getByLabel("제목", { exact: true }).fill("내 첫인상 알려줘");
+  await page.getByRole("button", { name: "저장하고 공간에 올리기" }).click();
+  await expect(page).toHaveURL(/\/a\/[0-9a-f-]{36}$/);
+
+  await page.goto(spaceUrl);
+  const row = page.getByTestId("public-link-row");
+  await expect(row).toContainText("링크로 참여한 사람 0명");
+  await row.getByRole("button", { name: /링크 복사/ }).click();
+  await expect(page.getByText("링크를 복사했어요")).toBeVisible();
+  const linkUrl = await page.evaluate(() => navigator.clipboard.readText());
+  expect(linkUrl).toMatch(/\/l\/[A-Za-z0-9_-]{22}$/);
+  await shot(page, "space-kinds-public-space");
+
+  // 비회원이 참여하면 참여자 수가 늘어남
+  const { ctx } = await joinAsGuest(browser, linkUrl, "손님");
+  await page.reload();
+  await expect(page.getByTestId("public-link-row")).toContainText("링크로 참여한 사람 1명");
+  await ctx.close();
 });

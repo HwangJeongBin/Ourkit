@@ -13,9 +13,9 @@ import {
 } from "@ourkit/schema";
 import { and, desc, eq, isNull, notInArray, sql } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client";
-import { appHtmlVersions, appLinks, apps, users } from "../db/schema";
+import { appHtmlVersions, appLinks, apps, spaces, users } from "../db/schema";
 import { gunzipText, gzipText } from "../lib/gzip";
-import { errors, iso } from "../lib/http";
+import { HttpError, errors, iso } from "../lib/http";
 import { signRunTicket, verifyRunTicket } from "../lib/run-ticket";
 import { hashToken, isUuid } from "../lib/tokens";
 import {
@@ -153,6 +153,19 @@ export async function uploadHtml(
   now: Date,
 ) {
   const a = await requireHtmlManager(db, appId, userId, now);
+  // 공개 공간은 링크로 누구나 쓰므로, 직접 만든 코드는 별도 실행 주소(4-4)가 생길 때까지 받지 않습니다.
+  const [space] = await db
+    .select({ kind: spaces.kind })
+    .from(spaces)
+    .where(eq(spaces.id, a.spaceId))
+    .limit(1);
+  if (space?.kind === "public") {
+    throw new HttpError(
+      403,
+      "public_space",
+      "공개 공간의 앱은 아직 코드를 바꿀 수 없어요. 직접 만든 앱 공개는 곧 열려요.",
+    );
+  }
   const p = await prepareHtml(input.html);
   const secrets = p.secrets ?? (a.app.privateConfig as HtmlSecrets);
   const updated = await db.transaction(async (tx) => {

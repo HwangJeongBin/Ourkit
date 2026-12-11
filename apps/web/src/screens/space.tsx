@@ -124,36 +124,39 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
                   </Card>
                 </li>
               ) : (
-                <li key={a.id} className="relative">
-                  <Link to={`/a/${a.id}`} className="block">
-                    <Card
-                      className={cn(
-                        "flex items-center gap-3 hover:bg-bg",
-                        a.myRole !== "member" && "pr-14",
-                      )}
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate font-semibold">{a.title}</span>
-                        <span className="flex items-center gap-1.5 text-sm text-muted">
-                          {ENGINE_LABEL[a.engine]}
-                          {a.surprise && <span>· 🎁 깜짝 준비 중</span>}
-                          {a.linkEnabled && (
-                            <span className="inline-flex items-center gap-0.5 text-accent">
-                              · <LinkSimple size={14} /> 링크 공유 중
-                            </span>
-                          )}
+                <li key={a.id}>
+                  <div className="relative">
+                    <Link to={`/a/${a.id}`} className="block">
+                      <Card
+                        className={cn(
+                          "flex items-center gap-3 hover:bg-bg",
+                          a.myRole !== "member" && "pr-14",
+                        )}
+                      >
+                        <span className="min-w-0 flex-1">
+                          <span className="block truncate font-semibold">{a.title}</span>
+                          <span className="flex items-center gap-1.5 text-sm text-muted">
+                            {ENGINE_LABEL[a.engine]}
+                            {a.surprise && <span>· 🎁 깜짝 준비 중</span>}
+                            {a.linkEnabled && (
+                              <span className="inline-flex items-center gap-0.5 text-accent">
+                                · <LinkSimple size={14} /> 링크 공유 중
+                              </span>
+                            )}
+                          </span>
                         </span>
-                      </span>
-                      {a.myRole === "member" && <CaretRight size={18} className="text-muted" />}
-                    </Card>
-                  </Link>
-                  {/* 링크 밖에 두어 메뉴를 눌러도 앱이 열리지 않게 */}
-                  <div className="absolute right-2 top-1/2 -translate-y-1/2">
-                    <AppMenuButton
-                      app={a}
-                      onRemoved={() => setApps((xs) => xs.filter((x) => x.id !== a.id))}
-                    />
+                        {a.myRole === "member" && <CaretRight size={18} className="text-muted" />}
+                      </Card>
+                    </Link>
+                    {/* 링크 밖에 두어 메뉴를 눌러도 앱이 열리지 않게 */}
+                    <div className="absolute right-2 top-1/2 -translate-y-1/2">
+                      <AppMenuButton
+                        app={a}
+                        onRemoved={() => setApps((xs) => xs.filter((x) => x.id !== a.id))}
+                      />
+                    </div>
                   </div>
+                  {!isGroupSpace(space.kind) && <PublicLinkRow app={a} />}
                 </li>
               ),
             )}
@@ -232,6 +235,57 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
         />
       </div>
     </Page>
+  );
+}
+
+/** 공개 공간 앱 카드 아래: 링크로 참여한 사람 수와 링크 복사·공유. */
+function PublicLinkRow(props: { app: AppSummary }) {
+  const toast = useToast();
+  const { app } = props;
+  const url = app.linkUrl;
+  return (
+    <div
+      className="mx-1 flex items-center gap-2 rounded-b-lg bg-surface/60 px-3 py-2"
+      data-testid="public-link-row"
+    >
+      <span className="min-w-0 flex-1 text-sm text-muted">
+        {url ? `링크로 참여한 사람 ${app.participantCount ?? 0}명` : "링크가 꺼져 있어요"}
+      </span>
+      {url ? (
+        <>
+          <Button
+            size="sm"
+            variant="secondary"
+            aria-label={`${app.title} 링크 복사`}
+            onClick={async () => {
+              toast((await copyText(url)) ? "링크를 복사했어요" : "복사하지 못했어요");
+            }}
+          >
+            <Copy size={16} /> 복사
+          </Button>
+          {canNativeShare() && (
+            <Button
+              size="sm"
+              aria-label={`${app.title} 링크 공유`}
+              onClick={async () => {
+                const note = await shareOrCopy(url, app.title);
+                if (note) toast(note);
+              }}
+            >
+              <ShareNetwork size={16} /> 공유
+            </Button>
+          )}
+        </>
+      ) : (
+        app.myRole !== "member" && (
+          <Button asChild size="sm" variant="secondary">
+            <Link to={`/a/${app.id}/share`}>
+              <LinkSimple size={16} /> 링크 켜기
+            </Link>
+          </Button>
+        )
+      )}
+    </div>
   );
 }
 

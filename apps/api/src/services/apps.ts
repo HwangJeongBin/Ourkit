@@ -6,11 +6,13 @@ import {
   ENGINES,
   ENGINE_CONFIG,
   type EngineId,
+  HTML_MEMBER_ONLY_TEMPLATES,
   type SetSurpriseInput,
   type UpdateAppInput,
   type UpdateLinkInput,
   findTemplate,
   htmlLinkShareable,
+  isGroupSpace,
   linkWriteNeedsNickname,
   webUrls,
 } from "@ourkit/schema";
@@ -19,8 +21,16 @@ import { type SQL, and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm"
 import type { z } from "zod";
 import type { Config } from "../config";
 import type { Db, DbOrTx } from "../db/client";
-import { appEditors, appHtmlVersions, appLinks, apps, spaceMembers, users } from "../db/schema";
-import { errors, iso, jsonBytes } from "../lib/http";
+import {
+  appEditors,
+  appHtmlVersions,
+  appLinks,
+  apps,
+  linkParticipants,
+  spaceMembers,
+  users,
+} from "../db/schema";
+import { HttpError, errors, iso, jsonBytes } from "../lib/http";
 import { isUuid, randomToken } from "../lib/tokens";
 import {
   type AppAccess,
@@ -136,24 +146,55 @@ function toDetail(a: Access, enabled: boolean, now: Date) {
   };
 }
 
-export async function listApps(db: Db, spaceId: string, userId: string, now: Date) {
+export async function listApps(db: Db, spaceId: string, userId: string, config: Config, now: Date) {
   await requireMembership(db, spaceId, userId);
+  const counts = db
+    .select({ appId: linkParticipants.appId, n: sql<number>`count(*)::int`.as("n") })
+    .from(linkParticipants)
+    .groupBy(linkParticipants.appId)
+    .as("participant_counts");
   const rows = await db
-    .select({ app: apps, editor: appEditors.userId, linkEnabled: appLinks.enabled })
+    .select({ app: apps, editor: appEditors.userId, link: appLinks, participants: counts.n })
     .from(apps)
     .leftJoin(appEditors, and(eq(appEditors.appId, apps.id), eq(appEditors.userId, userId)))
     .leftJoin(appLinks, eq(appLinks.appId, apps.id))
+    .leftJoin(counts, eq(counts.appId, apps.id))
     .where(and(eq(apps.spaceId, spaceId), isNull(apps.deletedAt)))
     .orderBy(desc(apps.createdAt), asc(apps.id));
-  return rows.map((r) =>
-    toSummary(
+  return rows.map((r) => {
+    const s = toSummary(
       r.app,
       r.app.creatorId === userId ? "creator" : r.editor ? "editor" : "member",
-      r.linkEnabled ?? false,
+      r.link?.enabled ?? false,
       userId,
       now,
-    ),
-  );
+    );
+    // 링크 주소는 멤버 누구나 볼 수 있음(getLinkSettings 와 같음). 깜짝 주인공에게는 가림.
+    const open = r.link?.enabled && !r.link.blockedAt && !s.surprise?.forMe;
+    return {
+      ...s,
+      linkUrl: open && r.link ? webUrls.link(config.webOrigin, r.link.token) : null,
+      participantCount: r.participants ?? 0,
+    };
+  });
+}
+
+/**
+ * 공개 공간에서 만들 수 있는 앱인지(설계: docs/space-kinds-design.md 3장).
+ * 링크로 누구나 쓰는 곳이라 멤버 전용 템플릿은 안 되고, 직접 만든 HTML 은 4-4(별도 실행 주소)까지 잠급니다.
+ */
+function assertPublicSpaceApp(engine: EngineId, templateId: string | undefined) {
+  if (engine !== "html") return;
+  if (templateId === undefined) {
+    throw new HttpError(
+      403,
+      "public_space",
+      "직접 만든 앱을 누구나 쓰게 하는 기능은 곧 열려요. 지금은 함께 쓰는 공간에 올려 주세요.",
+    );
+  }
+  if (HTML_MEMBER_ONLY_TEMPLATES.includes(templateId)) {
+    throw new HttpError(403, "public_space", "이 템플릿은 함께 쓰는 공간에서만 쓸 수 있어요.");
+  }
 }
 
 export async function createApp(
@@ -163,10 +204,12 @@ export async function createApp(
   input: z.output<typeof CreateAppInputSchema>,
   now: Date,
 ) {
-  await requireMembership(db, spaceId, userId);
+  const { space } = await requireMembership(db, spaceId, userId);
   if (input.templateId !== undefined && findTemplate(input.templateId)?.engine !== input.engine) {
     throw errors.badRequest("없는 템플릿이거나 엔진이 다릅니다.");
   }
+  const publicSpace = !isGroupSpace(space.kind);
+  if (publicSpace) assertPublicSpaceApp(input.engine, input.templateId);
   // HTML 앱: 기본 템플릿이면 서버에 있는 코드를 쓰고(클라이언트가 보낸 코드는 받지 않음),
   // 직접 만든 앱이면 html 이 꼭 있어야 합니다. 다른 엔진은 html 을 받지 않습니다.
   const fromTemplate = input.engine === "html" && input.templateId !== undefined;
@@ -235,10 +278,24 @@ export async function createApp(
       };
       await seedRecords(tx, access, input.seed, now);
     }
+    // 공개 공간의 앱은 처음부터 링크를 켭니다(공개 범위·닉네임은 공유 화면에서 바꿈).
+    if (publicSpace) {
+      const manifest = ENGINES[row.engine];
+      const link = {
+        enabled: true,
+        visibility: "group" as const,
+        nicknameMode: manifest.defaultNicknameMode,
+        level: "view" as const,
+      };
+      if (linkWriteNeedsNickname(row.engine, link)) link.nicknameMode = "required";
+      await tx
+        .insert(appLinks)
+        .values({ appId: row.id, token: randomToken(), ...link, updatedAt: now });
+    }
     return row;
   });
   return {
-    ...toSummary(app, "creator", false, userId, now),
+    ...toSummary(app, "creator", publicSpace, userId, now),
     config: app.config,
     privateConfig: app.privateConfig,
   };
