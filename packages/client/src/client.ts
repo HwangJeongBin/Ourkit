@@ -59,7 +59,7 @@ import {
   type UpdateSpaceInput,
   type UploadHtmlInput,
 } from "@ourkit/schema";
-import type { ZodType, ZodTypeDef } from "zod";
+import type { ZodType, ZodTypeDef, z } from "zod";
 import type { FetchLike } from "./fetch-types";
 
 /**
@@ -343,9 +343,9 @@ export function createOurkitClient(options: OurkitClientOptions) {
     },
     spaces: {
       list: () => request("GET", "/spaces", SpaceList),
-      create: (input: CreateSpaceInput) => request("POST", "/spaces", Space, input),
+      create: (input: z.input<typeof CreateSpaceInput>) => request("POST", "/spaces", Space, input),
       get: (spaceId: string) => request("GET", `/spaces/${seg(spaceId)}`, Space),
-      update: (spaceId: string, input: UpdateSpaceInput) =>
+      update: (spaceId: string, input: z.input<typeof UpdateSpaceInput>) =>
         request("PATCH", `/spaces/${seg(spaceId)}`, Space, input),
       members: (spaceId: string) =>
         request("GET", `/spaces/${seg(spaceId)}/members`, SpaceMemberList),

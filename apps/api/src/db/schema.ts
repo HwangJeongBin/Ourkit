@@ -1,4 +1,4 @@
-import type { EngineId, LinkLevel, LinkVisibility, NicknameMode } from "@ourkit/schema";
+import type { EngineId, LinkLevel, LinkVisibility, NicknameMode, SpaceKind } from "@ourkit/schema";
 import { sql } from "drizzle-orm";
 import {
   boolean,
@@ -64,6 +64,10 @@ export const sessions = pgTable(
 export const spaces = pgTable("spaces", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
+  /** 공간 종류. 기존 공간과 종류를 보내지 않는 예전 앱은 friends(친구·모임). docs/space-kinds-design.md */
+  kind: text("kind").$type<SpaceKind>().notNull().default("friends"),
+  /** 공개 공간 대표 페이지(/p/…) 주소. 다시 만들 수 있어 원문을 저장합니다(공개 링크와 같음). */
+  pageToken: text("page_token").unique(),
   ownerId: uuid("owner_id")
     .notNull()
     .references(() => users.id),

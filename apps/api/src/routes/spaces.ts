@@ -16,8 +16,8 @@ import {
   listMembers,
   listSpaces,
   previewInvite,
-  renameSpace,
   revokeInvite,
+  updateSpace,
 } from "../services/spaces";
 import type { AppEnv, Deps } from "../types";
 import { pushLater } from "./push";
@@ -34,7 +34,7 @@ export function spaceRoutes(deps: Deps, pushCrypto: PushCrypto) {
   r.post("/spaces", async (c) => {
     const { userId } = requireUser(c);
     const input = await parseJson(c, CreateSpaceInput);
-    return c.json(await createSpace(c.var.db, userId, input.name, deps.now()), 201);
+    return c.json(await createSpace(c.var.db, userId, input, deps.now()), 201);
   });
 
   r.get("/spaces/:spaceId", async (c) => {
@@ -45,7 +45,7 @@ export function spaceRoutes(deps: Deps, pushCrypto: PushCrypto) {
   r.patch("/spaces/:spaceId", async (c) => {
     const { userId } = requireUser(c);
     const input = await parseJson(c, UpdateSpaceInput);
-    return c.json(await renameSpace(c.var.db, c.req.param("spaceId"), userId, input.name));
+    return c.json(await updateSpace(c.var.db, c.req.param("spaceId"), userId, input));
   });
 
   r.get("/spaces/:spaceId/members", async (c) => {

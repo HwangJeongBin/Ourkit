@@ -268,3 +268,67 @@ describe.each(["cookie", "bearer"] as AuthMode[])("그룹 공간 (%s)", (mode) =
     expect((await call(t, first, "GET", `/v1/spaces/${id}`)).status).toBe(404);
   });
 });
+
+// 공간 종류(설계: docs/space-kinds-design.md)
+describe.each(["cookie", "bearer"] as AuthMode[])("공간 종류 (%s)", (mode) => {
+  it("종류를 골라 만들고, 보내지 않으면 친구·모임, 가입 때 만든 '내 공간'도 친구·모임", async () => {
+    const t = createTestApp();
+    const a = await login(t, "민지", mode);
+    for (const kind of ["couple", "friends", "family", "public"]) {
+      const r = await call(t, a, "POST", "/v1/spaces", { name: kind, kind });
+      expect(r.status).toBe(201);
+      expect(r.body.kind).toBe(kind);
+    }
+    const old = await call(t, a, "POST", "/v1/spaces", { name: "예전 앱" });
+    expect(old.body.kind).toBe("friends");
+    const list = await call(t, a, "GET", "/v1/spaces");
+    expect(list.body.spaces.map((s: { name: string; kind: string }) => [s.name, s.kind])).toEqual([
+      ["내 공간", "friends"],
+      ["couple", "couple"],
+      ["friends", "friends"],
+      ["family", "family"],
+      ["public", "public"],
+      ["예전 앱", "friends"],
+    ]);
+    expect((await call(t, a, "POST", "/v1/spaces", { name: "x", kind: "group" })).status).toBe(400);
+  });
+
+  it("함께 쓰는 공간끼리는 소유자가 종류를 바꿀 수 있고, 공개 공간과는 서로 바꾸지 않음", async () => {
+    const t = createTestApp();
+    const owner = await login(t, "민지", mode);
+    const member = await login(t, "준호", mode);
+    const id = await newSpace(t, owner);
+    expect((await join(t, member, (await invite(t, owner, id)).token)).status).toBe(200);
+
+    const changed = await call(t, owner, "PATCH", `/v1/spaces/${id}`, { kind: "couple" });
+    expect(changed.status).toBe(200);
+    expect(changed.body).toMatchObject({ kind: "couple", name: "우리 둘" });
+    const renamed = await call(t, owner, "PATCH", `/v1/spaces/${id}`, { name: "우리 셋" });
+    expect(renamed.body).toMatchObject({ kind: "couple", name: "우리 셋" });
+
+    expect((await call(t, member, "PATCH", `/v1/spaces/${id}`, { kind: "family" })).status).toBe(
+      403,
+    );
+    expect((await call(t, owner, "PATCH", `/v1/spaces/${id}`, { kind: "public" })).status).toBe(
+      400,
+    );
+    expect((await call(t, owner, "PATCH", `/v1/spaces/${id}`, {})).status).toBe(400);
+
+    const pub = await call(t, owner, "POST", "/v1/spaces", { name: "내 질문함", kind: "public" });
+    const r = await call(t, owner, "PATCH", `/v1/spaces/${pub.body.id}`, { kind: "friends" });
+    expect(r.status).toBe(409);
+    expect(r.body.error.code).toBe("public_space");
+    // 이름은 바꿀 수 있음
+    const n = await call(t, owner, "PATCH", `/v1/spaces/${pub.body.id}`, { name: "질문 받아요" });
+    expect(n.body).toMatchObject({ kind: "public", name: "질문 받아요" });
+  });
+
+  it("공개 공간은 초대를 만들 수 없음", async () => {
+    const t = createTestApp();
+    const owner = await login(t, "민지", mode);
+    const pub = await call(t, owner, "POST", "/v1/spaces", { name: "내 질문함", kind: "public" });
+    const r = await call(t, owner, "POST", `/v1/spaces/${pub.body.id}/invites`, {});
+    expect(r.status).toBe(403);
+    expect(r.body.error.code).toBe("public_space");
+  });
+});

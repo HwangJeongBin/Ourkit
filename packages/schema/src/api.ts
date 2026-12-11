@@ -10,6 +10,7 @@ export const ErrorCode = z.enum([
   "invalid_origin",
   "space_full",
   "invite_invalid",
+  "public_space",
   "ticket_invalid",
   "conflict",
   "payload_too_large",
@@ -89,10 +90,30 @@ export type AppLoginInput = z.infer<typeof AppLoginInput>;
 export const SpaceRole = z.enum(["owner", "member"]);
 export type SpaceRole = z.infer<typeof SpaceRole>;
 
+/**
+ * 공간 종류(설계: docs/space-kinds-design.md). couple·friends·family 는 초대한 회원끼리 쓰는
+ * 함께 쓰는 공간이고, public 은 만든 사람이 관리하며 링크로 누구나 참여하는 공개 공간입니다.
+ * 함께 쓰는 공간끼리는 바꿀 수 있지만, 함께 쓰는 공간 ↔ 공개 공간은 바꾸지 않습니다.
+ */
+export const SpaceKind = z.enum(["couple", "friends", "family", "public"]);
+export type SpaceKind = z.infer<typeof SpaceKind>;
+export const GroupSpaceKind = z.enum(["couple", "friends", "family"]);
+export type GroupSpaceKind = z.infer<typeof GroupSpaceKind>;
+export const SPACE_KIND_LABEL: Record<SpaceKind, string> = {
+  couple: "커플",
+  friends: "친구·모임",
+  family: "가족",
+  public: "누구나",
+};
+/** 종류를 보내지 않는 예전 앱 화면이 만든 공간의 종류 */
+export const DEFAULT_SPACE_KIND: SpaceKind = "friends";
+export const isGroupSpace = (k: SpaceKind) => k !== "public";
+
 export const Space = z.object({
   id: z.string().uuid(),
   name: z.string(),
   ownerId: z.string().uuid(),
+  kind: SpaceKind,
   myRole: SpaceRole,
   memberCount: z.number().int(),
   createdAt: isoDate,
@@ -102,10 +123,16 @@ export type Space = z.infer<typeof Space>;
 export const SpaceList = z.object({ spaces: z.array(Space) });
 export type SpaceList = z.infer<typeof SpaceList>;
 
-export const CreateSpaceInput = z.object({ name: spaceName }).strict();
+export const CreateSpaceInput = z
+  .object({ name: spaceName, kind: SpaceKind.default(DEFAULT_SPACE_KIND) })
+  .strict();
 export type CreateSpaceInput = z.infer<typeof CreateSpaceInput>;
 
-export const UpdateSpaceInput = z.object({ name: spaceName }).strict();
+/** 이름·종류 바꾸기(소유자만). 종류는 함께 쓰는 공간끼리만 바꿀 수 있습니다. */
+export const UpdateSpaceInput = z
+  .object({ name: spaceName.optional(), kind: GroupSpaceKind.optional() })
+  .strict()
+  .refine((v) => v.name !== undefined || v.kind !== undefined, { message: "바꿀 값이 없습니다." });
 export type UpdateSpaceInput = z.infer<typeof UpdateSpaceInput>;
 
 export const SpaceMember = z.object({

@@ -1,4 +1,10 @@
-import { INVITE_TTL_DAYS, MAX_SPACE_MEMBERS } from "@ourkit/schema";
+import {
+  type GroupSpaceKind,
+  INVITE_TTL_DAYS,
+  MAX_SPACE_MEMBERS,
+  type SpaceKind,
+  isGroupSpace,
+} from "@ourkit/schema";
 import { and, asc, count, eq, gt, inArray, isNull } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client";
 import { spaceInvites, spaceMembers, spaces, users } from "../db/schema";
@@ -10,6 +16,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 const spaceFull = () =>
   new HttpError(409, "space_full", `공간 인원이 가득 찼습니다 (최대 ${MAX_SPACE_MEMBERS}명).`);
+/** 공개 공간은 초대 대신 링크로 참여합니다(설계: docs/space-kinds-design.md). */
+const publicSpaceNoInvite = () =>
+  new HttpError(403, "public_space", "공개 공간은 초대 대신 링크로 함께해요.");
 const inviteInvalid = () =>
   new HttpError(404, "invite_invalid", "초대 링크가 만료되었거나 취소되었습니다.");
 
@@ -48,6 +57,7 @@ function toSpaceDto(s: typeof spaces.$inferSelect, role: "owner" | "member", mem
   return {
     id: s.id,
     name: s.name,
+    kind: s.kind,
     ownerId: s.ownerId,
     myRole: role,
     memberCount,
@@ -88,11 +98,16 @@ export async function getSpace(db: Db, spaceId: string, userId: string) {
   return toSpaceDto(space, role, await countActiveMembers(db, spaceId));
 }
 
-export async function createSpace(db: Db, userId: string, name: string, now: Date) {
+export async function createSpace(
+  db: Db,
+  userId: string,
+  input: { name: string; kind: SpaceKind },
+  now: Date,
+) {
   return db.transaction(async (tx) => {
     const [space] = await tx
       .insert(spaces)
-      .values({ name, ownerId: userId, createdAt: now })
+      .values({ name: input.name, kind: input.kind, ownerId: userId, createdAt: now })
       .returning();
     if (!space) throw new Error("공간 생성 실패");
     await tx
@@ -102,11 +117,22 @@ export async function createSpace(db: Db, userId: string, name: string, now: Dat
   });
 }
 
-/** 이름 변경은 소유자만. */
-export async function renameSpace(db: Db, spaceId: string, userId: string, name: string) {
-  const { role } = await requireMembership(db, spaceId, userId);
-  if (role !== "owner") throw errors.forbidden("공간 이름은 소유자만 바꿀 수 있습니다.");
-  await db.update(spaces).set({ name }).where(eq(spaces.id, spaceId));
+/**
+ * 이름·종류 바꾸기는 소유자만. 종류는 함께 쓰는 공간끼리(커플·친구·가족)만 바꿉니다.
+ * 함께 쓰는 공간 ↔ 공개 공간은 멤버·링크 처리가 달라 바꾸지 않습니다.
+ */
+export async function updateSpace(
+  db: Db,
+  spaceId: string,
+  userId: string,
+  input: { name?: string; kind?: GroupSpaceKind },
+) {
+  const { space, role } = await requireMembership(db, spaceId, userId);
+  if (role !== "owner") throw errors.forbidden("공간 이름·종류는 소유자만 바꿀 수 있습니다.");
+  if (input.kind !== undefined && !isGroupSpace(space.kind)) {
+    throw new HttpError(409, "public_space", "공개 공간은 종류를 바꿀 수 없어요.");
+  }
+  await db.update(spaces).set({ name: input.name, kind: input.kind }).where(eq(spaces.id, spaceId));
   return getSpace(db, spaceId, userId);
 }
 
@@ -188,7 +214,8 @@ export async function leaveSpace(db: Db, spaceId: string, userId: string, now: D
 
 /** 초대 만들기: 모든 멤버가 가능. 원문 토큰은 응답으로 한 번만 돌려주고 DB 에는 해시만 저장합니다. */
 export async function createInvite(db: Db, spaceId: string, userId: string, now: Date) {
-  await requireMembership(db, spaceId, userId);
+  const { space } = await requireMembership(db, spaceId, userId);
+  if (!isGroupSpace(space.kind)) throw publicSpaceNoInvite();
   if ((await countActiveMembers(db, spaceId)) >= MAX_SPACE_MEMBERS) throw spaceFull();
   const token = randomToken();
   const expiresAt = new Date(now.getTime() + INVITE_TTL_DAYS * DAY_MS);
@@ -268,6 +295,7 @@ export async function acceptInvite(db: Db, token: string, userId: string, now: D
   return db.transaction(async (tx) => {
     const found = await findValidInvite(tx, token, now);
     if (!found) throw inviteInvalid();
+    if (!isGroupSpace(found.space.kind)) throw publicSpaceNoInvite();
     const spaceId = found.space.id;
 
     const [locked] = await tx
