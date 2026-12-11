@@ -300,6 +300,14 @@ export const LinkPreview = z.object({
 });
 export type LinkPreview = z.infer<typeof LinkPreview>;
 
+/** 공개 공간 대표 페이지(/p/…)의 앱 하나: 링크 미리보기와 참여 주소(/l/…) */
+export const PublicPageApp = LinkPreview.extend({ url: z.string() });
+export type PublicPageApp = z.infer<typeof PublicPageApp>;
+
+/** 로그인 없이 보는 공개 페이지. 링크가 켜져 있고 닫히지 않은 앱만 담깁니다. */
+export const PublicPage = z.object({ spaceName: z.string(), apps: z.array(PublicPageApp) });
+export type PublicPage = z.infer<typeof PublicPage>;
+
 /**
  * 공간 멤버끼리만 쓰는 기본 HTML 템플릿. 링크로 공유하지 않습니다.
  * 마니또: 멤버끼리 짝을 뽑음, 기념일: 사진은 멤버만, 같이 보며 하트: 방(ourkit.room)은 멤버만.

@@ -37,6 +37,7 @@ import {
   PhotoUploadResult,
   type PickInput,
   PickResult,
+  PublicPage,
   PushSetting,
   RecordPage,
   type RegisterPushDeviceInput,
@@ -50,6 +51,7 @@ import {
   Space,
   SpaceList,
   SpaceMemberList,
+  SpacePage,
   type SubmitScoreInput,
   Template,
   TemplateList,
@@ -57,6 +59,7 @@ import {
   type UpdateLinkInput,
   type UpdateMeInput,
   type UpdateSpaceInput,
+  type UpdateSpacePageInput,
   type UploadHtmlInput,
 } from "@ourkit/schema";
 import type { ZodType, ZodTypeDef, z } from "zod";
@@ -355,6 +358,12 @@ export function createOurkitClient(options: OurkitClientOptions) {
         request("POST", `/spaces/${seg(spaceId)}/invites`, CreatedInvite, {}),
       revokeInvite: (spaceId: string, inviteId: string) =>
         request("DELETE", `/spaces/${seg(spaceId)}/invites/${seg(inviteId)}`, Ok),
+      /** 공개 공간 대표 페이지(/p/…). 켜기·끄기는 소유자만. */
+      page: {
+        get: (spaceId: string) => request("GET", `/spaces/${seg(spaceId)}/page`, SpacePage),
+        set: (spaceId: string, input: z.input<typeof UpdateSpacePageInput>) =>
+          request("PUT", `/spaces/${seg(spaceId)}/page`, SpacePage, input),
+      },
       /** 이 공간 알림 끄기(새 기록·새 멤버) */
       push: {
         get: (spaceId: string) => request("GET", `/spaces/${seg(spaceId)}/push`, PushSetting),
@@ -464,6 +473,9 @@ export function createOurkitClient(options: OurkitClientOptions) {
       request("GET", `/public/l/${seg(token)}/preview`, LinkPreview, undefined, {
         anonymous: true,
       }),
+    /** 공개 공간 대표 페이지(/p/…). 로그인 없이. */
+    publicPage: (token: string) =>
+      request("GET", `/public/p/${seg(token)}`, PublicPage, undefined, { anonymous: true }),
   };
 }
 

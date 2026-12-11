@@ -1,4 +1,4 @@
-import { CreateSpaceInput, UpdateSpaceInput, webUrls } from "@ourkit/schema";
+import { CreateSpaceInput, UpdateSpaceInput, UpdateSpacePageInput, webUrls } from "@ourkit/schema";
 import { eq } from "drizzle-orm";
 import { Hono } from "hono";
 import { requireUser } from "../auth/middleware";
@@ -7,6 +7,7 @@ import { iso, parseJson } from "../lib/http";
 import { inBackground } from "../lib/live";
 import { removeSpacePhotos } from "../services/photos";
 import { type PushCrypto, notifyNewMember } from "../services/push";
+import { getSpacePage, updateSpacePage } from "../services/space-page";
 import {
   acceptInvite,
   createInvite,
@@ -46,6 +47,17 @@ export function spaceRoutes(deps: Deps, pushCrypto: PushCrypto) {
     const { userId } = requireUser(c);
     const input = await parseJson(c, UpdateSpaceInput);
     return c.json(await updateSpace(c.var.db, c.req.param("spaceId"), userId, input));
+  });
+
+  // 공개 공간 대표 페이지(/p/…) 켜기·끄기
+  r.get("/spaces/:spaceId/page", async (c) => {
+    const { userId } = requireUser(c);
+    return c.json(await getSpacePage(c.var.db, c.req.param("spaceId"), userId, config));
+  });
+  r.put("/spaces/:spaceId/page", async (c) => {
+    const { userId } = requireUser(c);
+    const input = await parseJson(c, UpdateSpacePageInput);
+    return c.json(await updateSpacePage(c.var.db, c.req.param("spaceId"), userId, input, config));
   });
 
   r.get("/spaces/:spaceId/members", async (c) => {

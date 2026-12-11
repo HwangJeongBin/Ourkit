@@ -135,6 +135,16 @@ export const UpdateSpaceInput = z
   .refine((v) => v.name !== undefined || v.kind !== undefined, { message: "바꿀 값이 없습니다." });
 export type UpdateSpaceInput = z.infer<typeof UpdateSpaceInput>;
 
+/** 공개 공간 대표 페이지(/p/…) 설정. 꺼져 있으면 url 은 null. */
+export const SpacePage = z.object({ enabled: z.boolean(), url: z.string().nullable() });
+export type SpacePage = z.infer<typeof SpacePage>;
+
+/** 공개 페이지 켜기·끄기(소유자만). regenerate 면 새 주소를 만들어 예전 주소는 열리지 않게 합니다. */
+export const UpdateSpacePageInput = z
+  .object({ enabled: z.boolean(), regenerate: z.boolean().default(false) })
+  .strict();
+export type UpdateSpacePageInput = z.infer<typeof UpdateSpacePageInput>;
+
 export const SpaceMember = z.object({
   userId: z.string().uuid(),
   displayName: z.string(),

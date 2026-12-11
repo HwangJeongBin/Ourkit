@@ -8,6 +8,7 @@ export const URL_PREFIX = {
   link: "l",
   space: "s",
   app: "a",
+  page: "p",
 } as const;
 
 /**
@@ -31,4 +32,5 @@ export const webUrls = {
   link: (webOrigin: string, token: string) => join(webOrigin, URL_PREFIX.link, token),
   space: (webOrigin: string, spaceId: string) => join(webOrigin, URL_PREFIX.space, spaceId),
   app: (webOrigin: string, appId: string) => join(webOrigin, URL_PREFIX.app, appId),
+  page: (webOrigin: string, token: string) => join(webOrigin, URL_PREFIX.page, token),
 };

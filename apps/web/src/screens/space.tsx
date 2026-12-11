@@ -5,11 +5,14 @@ import {
   SPACE_KIND_LABEL,
   type Space,
   type SpaceMember,
+  type SpacePage,
   isGroupSpace,
 } from "@ourkit/schema";
 import {
   CaretRight,
   Copy,
+  Eye,
+  Globe,
   LinkSimple,
   Plus,
   ShareNetwork,
@@ -213,9 +216,7 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
           )}
         </section>
       ) : (
-        <p className="mt-8 text-sm text-muted">
-          공개 공간은 초대 없이, 앱마다 링크로 누구나 참여해요.
-        </p>
+        <PublicPageSection space={space} onError={setErr} />
       )}
 
       <SpaceKindSection space={space} onChange={setSpace} onError={setErr} />
@@ -235,6 +236,121 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
         />
       </div>
     </Page>
+  );
+}
+
+/**
+ * 공개 공간 대표 페이지(/p/…): 앱을 한 페이지에 모아 링크 하나로 알림.
+ * 처음엔 꺼져 있고 소유자가 만들어야 생깁니다(앱 목록이 한꺼번에 드러나므로).
+ */
+function PublicPageSection(props: { space: Space; onError: (e: string) => void }) {
+  const toast = useToast();
+  const { space, onError } = props;
+  const [page, setPage] = useState<SpacePage | null>(null);
+  const [busy, setBusy] = useState(false);
+  const isOwner = space.myRole === "owner";
+  useEffect(() => {
+    api.spaces.page
+      .get(space.id)
+      .then(setPage)
+      .catch((e) => onError(errorText(e)));
+  }, [space.id, onError]);
+
+  const set = async (enabled: boolean, regenerate = false) => {
+    setBusy(true);
+    try {
+      setPage(await api.spaces.page.set(space.id, { enabled, regenerate }));
+      if (regenerate) toast("새 주소로 바꿨어요. 예전 주소는 더 열리지 않아요");
+    } catch (e) {
+      onError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const url = page?.url ?? null;
+  return (
+    <section className="mt-8" aria-label="공개 페이지">
+      <h2 className="text-xl">공개 페이지</h2>
+      <p className="mt-1 text-sm text-muted">
+        링크가 켜진 앱을 한 페이지에 모아요. 인스타그램 프로필 같은 곳에 주소 하나만 붙여 두면
+        누구나 골라서 참여해요. 공개 공간은 초대 없이 앱마다 링크로 참여해요.
+      </p>
+      {page &&
+        (url ? (
+          <div className="mt-3 rounded-lg bg-surface p-3 shadow-sm">
+            <p className="break-all text-sm" data-testid="page-url">
+              {url}
+            </p>
+            <div
+              className={cn("mt-3 grid gap-2", canNativeShare() ? "grid-cols-3" : "grid-cols-2")}
+            >
+              <Button
+                variant="secondary"
+                onClick={async () => {
+                  toast(
+                    (await copyText(url)) ? "공개 페이지 주소를 복사했어요" : "복사하지 못했어요",
+                  );
+                }}
+              >
+                <Copy size={18} /> 복사
+              </Button>
+              {canNativeShare() && (
+                <Button
+                  onClick={async () => {
+                    const note = await shareOrCopy(url, space.name);
+                    if (note) toast(note);
+                  }}
+                >
+                  <ShareNetwork size={18} /> 공유
+                </Button>
+              )}
+              <Button asChild variant="secondary">
+                <Link to={new URL(url).pathname}>
+                  <Eye size={18} /> 보기
+                </Link>
+              </Button>
+            </div>
+            {isOwner && (
+              <div className="mt-2 flex justify-end gap-1">
+                <Confirm
+                  trigger={
+                    <Button variant="ghost" size="sm" className="text-muted" disabled={busy}>
+                      새 주소로 바꾸기
+                    </Button>
+                  }
+                  title="공개 페이지 주소를 바꿀까요?"
+                  description="예전 주소로는 더 열리지 않아요. 앱마다의 참여 링크는 그대로예요."
+                  confirmLabel="바꾸기"
+                  onConfirm={() => set(true, true)}
+                />
+                <Confirm
+                  trigger={
+                    <Button variant="ghost" size="sm" className="text-muted" disabled={busy}>
+                      끄기
+                    </Button>
+                  }
+                  title="공개 페이지를 끌까요?"
+                  description="주소로 들어와도 열리지 않아요. 앱마다의 참여 링크는 그대로예요."
+                  confirmLabel="끄기"
+                  onConfirm={() => set(false)}
+                />
+              </div>
+            )}
+          </div>
+        ) : (
+          isOwner && (
+            <Button
+              variant="secondary"
+              className="mt-3 w-full"
+              disabled={busy}
+              onClick={() => set(true)}
+            >
+              <Globe size={18} /> 공개 페이지 만들기
+            </Button>
+          )
+        ))}
+    </section>
   );
 }
 

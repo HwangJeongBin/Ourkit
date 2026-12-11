@@ -111,4 +111,26 @@ test("공개 공간 앱은 바로 링크로 참여할 수 있음", async ({ page
   await page.reload();
   await expect(page.getByTestId("public-link-row")).toContainText("링크로 참여한 사람 1명");
   await ctx.close();
+
+  // 공개 페이지(7-4): 만들면 주소가 생기고, 로그인 없이 앱을 골라 참여
+  await page.getByRole("button", { name: "공개 페이지 만들기" }).click();
+  const pageUrl = (await page.getByTestId("page-url").textContent())?.trim() ?? "";
+  expect(pageUrl).toMatch(/\/p\/[A-Za-z0-9_-]{22}$/);
+  await shot(page, "space-kinds-public-page-on");
+  const visitorCtx = await browser.newContext();
+  const visitor = await visitorCtx.newPage();
+  await visitor.goto(pageUrl);
+  await expect(visitor.getByRole("heading", { name: "내 질문함" })).toBeVisible();
+  await shot(visitor, "space-kinds-public-page");
+  await visitor.getByRole("link", { name: /내 첫인상 알려줘/ }).click();
+  await expect(visitor).toHaveURL(/\/l\/[A-Za-z0-9_-]{22}$/);
+  await expect(visitor.getByLabel("닉네임")).toBeVisible();
+
+  // 끄면 열리지 않음
+  await page.getByRole("button", { name: "끄기" }).click();
+  await page.getByRole("button", { name: "끄기" }).last().click();
+  await expect(page.getByRole("button", { name: "공개 페이지 만들기" })).toBeVisible();
+  await visitor.goto(pageUrl);
+  await expect(visitor.getByText("이 페이지는 열 수 없어요")).toBeVisible();
+  await visitorCtx.close();
 });

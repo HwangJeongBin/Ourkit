@@ -26,6 +26,36 @@ describe("웹 core (런타임 독립)", () => {
     expect(html).toContain(`content="https://ourkit.test/l/${TOKEN}"`);
   });
 
+  it("/p 는 공개 페이지 이름과 앱 수로 미리보기", async () => {
+    const paths: string[] = [];
+    const core = createWebCore({
+      indexHtml: async () => INDEX,
+      requestApi: async (path) => {
+        paths.push(path);
+        return Response.json({
+          spaceName: "민지의 질문함",
+          apps: [
+            {
+              title: "첫인상",
+              description: "답해 줘",
+              emoji: "🧩",
+              engine: "qna",
+              theme: "mint",
+              url: "https://ourkit.test/l/x",
+            },
+          ],
+        });
+      },
+      publicOrigin: "https://ourkit.test",
+    });
+    const html = await (await core.request(`/p/${TOKEN}`)).text();
+    expect(paths).toEqual([`/v1/public/p/${TOKEN}`]);
+    expect(html).toContain(`content="민지의 질문함"`);
+    expect(html).toContain("앱 1개 · 링크로 누구나 참여할 수 있어요. 🧩 첫인상");
+    expect(html).toContain("/og/mint-1f9e9.png");
+    expect(html).toContain(`content="noindex"`);
+  });
+
   it("API 가 실패하거나 느리면 기본 문구", async () => {
     const core = createWebCore({
       indexHtml: async () => INDEX,

@@ -15,6 +15,7 @@ describe("matchRoute", () => {
     ["/a/ap/edit", { name: "editApp", appId: "ap" }],
     ["/a/ap/share", { name: "share", appId: "ap" }],
     ["/l/tk", { name: "link", token: "tk", standalone: false }],
+    ["/p/tk", { name: "publicPage", token: "tk" }],
     ["/run/a/ap", { name: "app", appId: "ap", standalone: true }],
     ["/run/l/tk", { name: "link", token: "tk", standalone: true }],
     ["/l/tk/extra", { name: "notFound" }],

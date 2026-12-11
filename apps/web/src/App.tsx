@@ -12,6 +12,7 @@ import { InviteScreen } from "./screens/invite";
 import { LinkScreen } from "./screens/link";
 import { LoginScreen } from "./screens/login";
 import { NewAppScreen } from "./screens/new-app";
+import { PublicPageScreen } from "./screens/public-page";
 import { ShareScreen } from "./screens/share";
 import { SpaceScreen } from "./screens/space";
 import { TemplatesScreen } from "./screens/templates";
@@ -52,6 +53,8 @@ function Routes() {
   if (route.name === "link") {
     return <LinkScreen key={route.token} token={route.token} standalone={route.standalone} />;
   }
+  if (route.name === "publicPage")
+    return <PublicPageScreen key={route.token} token={route.token} />;
   if (me === undefined) return <Loading />;
   if (route.name === "invite") return <InviteScreen token={route.token} me={me} onLogin={reload} />;
   if (route.name === "login") {

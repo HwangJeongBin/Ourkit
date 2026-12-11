@@ -14,7 +14,7 @@ export { AppLive } from "./live";
 /**
  * Cloudflare Workers 어댑터. 화면과 API 를 한 주소에서 함께 내보냅니다.
  * - /v1/*, /health → API 앱(apps/api 의 createApp)
- * - /l/*, /i/*, /run/*, /healthz → 웹 core(OG 미리보기). API 는 HTTP 를 거치지 않고 같은 Worker 안에서 호출
+ * - /l/*, /i/*, /p/*, /run/*, /healthz → 웹 core(OG 미리보기). API 는 HTTP 를 거치지 않고 같은 Worker 안에서 호출
  * - 그 밖의 경로 → 정적 파일(wrangler.jsonc 의 assets, SPA 대체 포함). 이 경로는 Worker 를 거치지 않습니다.
  * Cloudflare 전용 코드는 이 패키지에만 둡니다.
  */
@@ -70,7 +70,7 @@ function readIndex(env: Env, url: URL) {
 }
 
 const isApi = (path: string) => path === "/health" || path.startsWith("/v1/");
-const isWeb = (path: string) => path === "/healthz" || /^\/(l|i|run)\//.test(path);
+const isWeb = (path: string) => path === "/healthz" || /^\/(l|i|p|run)\//.test(path);
 
 export default {
   async fetch(req, env, ctx): Promise<Response> {

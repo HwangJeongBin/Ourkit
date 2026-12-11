@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { gcall, joinLink, newApp } from "./app-helpers";
-import { type Agent, type AuthMode, call, createTestApp, fakePush, login } from "./helpers";
+import { blockLink } from "../src/services/reports";
+import { addMember, gcall, joinLink, newApp, newSpace } from "./app-helpers";
+import { type Agent, type AuthMode, call, createTestApp, db, fakePush, login } from "./helpers";
 
 /**
  * 공개 공간(7-3, 설계: docs/space-kinds-design.md 3장): 앱은 처음부터 링크가 켜지고,
@@ -132,5 +133,92 @@ describe.each(["cookie", "bearer"] as AuthMode[])("공개 공간 (%s)", (mode) =
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     await t.settle();
     expect(push.sent.map((s) => s.msg.body)).toEqual(["손님님이 'qna 앱'에 새 기록을 남겼어요"]);
+  });
+});
+
+/** 공개 공간 대표 페이지(7-4): 소유자가 켜면 로그인 없이 열린 링크 앱 목록을 봄 */
+describe.each(["cookie", "bearer"] as AuthMode[])("공개 페이지 (%s)", (mode) => {
+  it("켜면 주소가 생기고, 로그인 없이 열린 링크 앱만 보임", async () => {
+    const t = createTestApp();
+    const owner = await login(t, "민지", mode);
+    const pub = await call(t, owner, "POST", "/v1/spaces", { name: "내 질문함", kind: "public" });
+    const spaceId = pub.body.id as string;
+    const page = `/v1/spaces/${spaceId}/page`;
+
+    expect((await call(t, owner, "GET", page)).body).toEqual({ enabled: false, url: null });
+    const on = await call(t, owner, "PUT", page, { enabled: true });
+    expect(on.status, JSON.stringify(on.body)).toBe(200);
+    expect(on.body.enabled).toBe(true);
+    expect(on.body.url).toMatch(/\/p\/[A-Za-z0-9_-]{22}$/);
+    const token = (on.body.url as string).split("/p/")[1];
+    // 다시 켜도 같은 주소
+    expect((await call(t, owner, "PUT", page, { enabled: true })).body.url).toBe(on.body.url);
+
+    const qna = await newApp(t, owner, spaceId, "qna");
+    const off = await newApp(t, owner, spaceId, "checklist");
+    const closed = await newApp(t, owner, spaceId, "message");
+    await call(t, owner, "PUT", `/v1/apps/${off}/link`, { enabled: false });
+    await blockLink(db, closed, t.clock.now());
+    const qnaLink = (await call(t, owner, "GET", `/v1/apps/${qna}/link`)).body;
+
+    const view = await call(t, null, "GET", `/v1/public/p/${token}`);
+    expect(view.status, JSON.stringify(view.body)).toBe(200);
+    expect(view.res.headers.get("cache-control")).toBe("no-store");
+    expect(view.body).toEqual({
+      spaceName: "내 질문함",
+      apps: [
+        {
+          title: "qna 앱",
+          description: "답해 주세요",
+          emoji: "✨",
+          engine: "qna",
+          theme: "cream",
+          url: qnaLink.url,
+        },
+      ],
+    });
+
+    // 새 주소를 만들면 예전 주소는 열리지 않음, 끄면 아무 주소도 안 열림
+    const again = await call(t, owner, "PUT", page, { enabled: true, regenerate: true });
+    expect(again.body.url).not.toBe(on.body.url);
+    expect((await call(t, null, "GET", `/v1/public/p/${token}`)).status).toBe(404);
+    const token2 = (again.body.url as string).split("/p/")[1];
+    expect((await call(t, null, "GET", `/v1/public/p/${token2}`)).status).toBe(200);
+    expect((await call(t, owner, "PUT", page, { enabled: false })).body).toEqual({
+      enabled: false,
+      url: null,
+    });
+    expect((await call(t, null, "GET", `/v1/public/p/${token2}`)).status).toBe(404);
+    expect((await call(t, null, "GET", "/v1/public/p/not-a-token")).status).toBe(404);
+  });
+
+  it("함께 쓰는 공간에는 없고, 공간 밖 사람은 바꿀 수 없음", async () => {
+    const t = createTestApp();
+    const owner = await login(t, "민지", mode);
+    const friend = await login(t, "하니", mode);
+    const outsider = await login(t, "해린", mode);
+    const group = await newSpace(t, owner, "우리 둘");
+    await addMember(t, owner, group, friend);
+    for (const r of [
+      await call(t, owner, "GET", `/v1/spaces/${group}/page`),
+      await call(t, owner, "PUT", `/v1/spaces/${group}/page`, { enabled: true }),
+    ]) {
+      expect(r.status).toBe(409);
+      expect(r.body.error.code).toBe("public_space");
+    }
+    const pub = await call(t, owner, "POST", "/v1/spaces", { name: "내 질문함", kind: "public" });
+    const r = await call(t, outsider, "PUT", `/v1/spaces/${pub.body.id}/page`, { enabled: true });
+    expect(r.status).toBe(404);
+    expect((await call(t, null, "GET", `/v1/spaces/${pub.body.id}/page`)).status).toBe(401);
+  });
+
+  it("공간이 없어지면 페이지도 닫힘", async () => {
+    const t = createTestApp();
+    const owner = await login(t, "민지", mode);
+    const pub = await call(t, owner, "POST", "/v1/spaces", { name: "내 질문함", kind: "public" });
+    const on = await call(t, owner, "PUT", `/v1/spaces/${pub.body.id}/page`, { enabled: true });
+    const token = (on.body.url as string).split("/p/")[1];
+    expect((await call(t, owner, "POST", `/v1/spaces/${pub.body.id}/leave`, {})).status).toBe(200);
+    expect((await call(t, null, "GET", `/v1/public/p/${token}`)).status).toBe(404);
   });
 });

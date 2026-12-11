@@ -179,7 +179,7 @@ function JoinForm(props: {
   );
 }
 
-function MakeYourOwn() {
+export function MakeYourOwn() {
   return (
     <p className="mt-12 text-center">
       <Link to="/" className="text-sm font-semibold text-muted underline-offset-4 hover:underline">

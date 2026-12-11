@@ -50,6 +50,7 @@ export type Route =
   | { name: "editApp"; appId: string }
   | { name: "share"; appId: string }
   | { name: "link"; token: string; standalone: boolean }
+  | { name: "publicPage"; token: string }
   | { name: "notFound" };
 
 export function matchRoute(pathWithSearch: string): Route {
@@ -79,6 +80,7 @@ export function matchRoute(pathWithSearch: string): Route {
     if (c === "share" && n === 3) return { name: "share", appId: b };
   }
   if (a === "l" && b && n === 2) return { name: "link", token: b, standalone: false };
+  if (a === "p" && b && n === 2) return { name: "publicPage", token: b };
   if (a === "run" && n === 3 && c) {
     if (b === "a") return { name: "app", appId: c, standalone: true };
     if (b === "l") return { name: "link", token: c, standalone: true };

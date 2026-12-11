@@ -1,6 +1,7 @@
 import {
   InvitePreview,
   LinkPreview,
+  PublicPage,
   RUN_TICKET_PATTERN,
   RunPayload,
   TOKEN_PATTERN,
@@ -86,6 +87,30 @@ export function createWebCore(opts: WebCoreOptions) {
         }
       : { ...DEFAULT_META, url, image: defaultImage, noindex: true };
     // 미리보기 내용이 바뀔 수 있어 짧게만 캐시합니다.
+    return page(meta, "public, max-age=60");
+  });
+
+  // 공개 공간 대표 페이지(7-4). 대표 그림은 맨 위(가장 최근) 앱의 테마·이모지.
+  app.get("/p/:token", async (c) => {
+    const token = c.req.param("token");
+    const url = `${site}/p/${encodeURIComponent(token)}`;
+    const p = TOKEN_PATTERN.test(token) ? await getJson(`/v1/public/p/${token}`, PublicPage) : null;
+    const top = p?.apps[0];
+    const meta: OgMeta = p
+      ? {
+          title: p.spaceName,
+          description:
+            p.apps.length > 0
+              ? `앱 ${p.apps.length}개 · 링크로 누구나 참여할 수 있어요. ${p.apps
+                  .slice(0, 3)
+                  .map((a) => `${a.emoji} ${a.title}`)
+                  .join(", ")}`
+              : "링크로 누구나 참여하는 앱을 모아 두는 곳이에요.",
+          url,
+          image: top ? ogImageUrl(site, top.theme, top.emoji) : defaultImage,
+          noindex: true,
+        }
+      : { ...DEFAULT_META, url, image: defaultImage, noindex: true };
     return page(meta, "public, max-age=60");
   });
 
