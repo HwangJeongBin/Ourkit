@@ -35,6 +35,8 @@ export function HtmlSourceField(props: {
   onError: (msg: string) => void;
   /** 지금 할 일이 붙여 넣기일 때만 주 버튼 모양으로(한 화면에 빨간 버튼이 여러 개면 무엇을 누를지 헷갈림) */
   pasteFirst?: boolean;
+  /** 사용 기록용: 코드를 어떻게 넣었나(버튼·직접 붙여 넣기·파일)와 글자 수 */
+  onPasted?: (how: "button" | "manual" | "file", length: number) => void;
 }) {
   const file = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
@@ -49,6 +51,7 @@ export function HtmlSourceField(props: {
       const t = await navigator.clipboard.readText();
       if (t.trim()) {
         change(t);
+        props.onPasted?.("button", t.length);
         toast("붙여 넣었어요");
         return;
       }
@@ -85,6 +88,7 @@ export function HtmlSourceField(props: {
           id={props.id}
           value={props.value}
           onChange={(e) => change(e.target.value)}
+          onPaste={(e) => props.onPasted?.("manual", e.clipboardData.getData("text").length)}
           placeholder="AI가 준 코드를 복사해서 여기에 붙여 넣어 주세요"
           rows={6}
           spellCheck={false}
@@ -121,7 +125,9 @@ export function HtmlSourceField(props: {
               return;
             }
             try {
-              change(await f.text(), f.name);
+              const text = await f.text();
+              change(text, f.name);
+              props.onPasted?.("file", text.length);
             } catch {
               props.onError("파일을 읽지 못했어요.");
             }
@@ -174,7 +180,12 @@ export function scrollToFixGuide() {
  * 새 문제(warn·error)가 생기면 안내로 화면을 옮깁니다. 한 글자씩 고칠 때마다 움직이지 않도록 문제 목록이
  * 달라졌을 때만.
  */
-export function CheckList(props: { check: HtmlCheck; source: string }) {
+export function CheckList(props: {
+  check: HtmlCheck;
+  source: string;
+  /** 사용 기록용: 고쳐 달라는 글(또는 AI에게 보낼 말)을 복사했을 때 */
+  onFixCopy?: () => void;
+}) {
   const fix = buildCheckFixPrompt(props.check, props.source);
   const problems = checkProblems(props.check);
   const key = problems.join("\n");
@@ -198,7 +209,7 @@ export function CheckList(props: { check: HtmlCheck; source: string }) {
           );
         })}
       </ul>
-      {fix && <FixGuide key={fix.text} fix={fix} tone={tone} />}
+      {fix && <FixGuide key={fix.text} fix={fix} tone={tone} onCopy={props.onFixCopy} />}
     </div>
   );
 }
@@ -235,6 +246,7 @@ const GUIDE_TONE = {
 function FixGuide(props: {
   fix: { kind: "ask" | "fix"; text: string };
   tone: keyof typeof GUIDE_TONE;
+  onCopy?: () => void;
 }) {
   const blocked = props.tone === "error";
   const toast = useToast();
@@ -243,6 +255,7 @@ function FixGuide(props: {
   const copy = async () => {
     const ok = await copyText(props.fix.text);
     setCopied(ok);
+    if (ok) props.onCopy?.();
     toast(ok ? "복사했어요. 이제 AI 대화창에 붙여 넣어 주세요" : "복사하지 못했어요");
   };
   return (

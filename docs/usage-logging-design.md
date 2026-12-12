@@ -55,7 +55,8 @@
 | `make_upload` | ok, code(실패 코드), rounds(고친 횟수), total_ms | 끝까지 간 사람 |
 | `make_exit` | last_step, last_issues, last_error_sig, ms, had_code | **올리지 않고 나갔을 때 어디서, 무엇을 보고 있었나** |
 
-- `make_exit` 은 올리기 전에 화면을 떠나면(다른 화면·뒤로·앱 닫음·숨김 뒤 돌아오지 않음) 보냅니다. 화면을 떠날 때는 `sendBeacon`으로 보내 사라지지 않게 합니다.
+- `make_exit` 은 올리기 전에 화면을 떠나면(다른 화면·뒤로·앱 닫음·숨김 뒤 돌아오지 않음) 보냅니다. 화면을 떠날 때는 keepalive로 보내 사라지지 않게 합니다(2-2에서 sendBeacon 대신 정함).
+- `make_exit_reason` | reason(no_code·copy_hard·error_stuck·browsing·skip) — 7장 "다음에 돌아왔을 때 한 번 묻기"의 답(2-3에서 추가).
 - 오류 서명(`sig`): 오류 메시지에서 따옴표 안 글자·숫자를 지우고 앞 80자만 남깁니다. 예: `Cannot read properties of undefined (reading '…')`. 사용자 글이 메시지에 섞여도 남지 않게 하면서, 같은 오류끼리 묶어 셀 수 있습니다.
 
 ### 템플릿·앱 사용
@@ -99,7 +100,7 @@
 |---|---|---|
 | 2-1 ✅ | 기록 목록(schema), `events` 마이그레이션, `POST /v1/events`(검증·한도·오래된 것 지우기), 탈퇴 때 지우기 | 목록에 없는 이름·속성 거절, 1KB 넘으면 거절, 탈퇴하면 0건 |
 | 2-2 ✅ | 화면 쪽 `track()`·모아 보내기·떠날 때 보내기, 끄기 스위치, 공통·처음 흐름 기록 | e2e: 끄면 요청 없음, 화면 이동 기록 |
-| 2-3 | AI로 만들기 기록 전부(`make_*`, 오류 서명) | e2e: 2단계에서 나가면 `make_exit`(last_step=2) |
+| 2-3 ✅ | AI로 만들기 기록 전부(`make_*`, 오류 서명) | e2e: 2단계에서 나가면 `make_exit`(last_step=2) |
 | 2-4 | 템플릿·앱·링크·알림 기록, `stats` 명령 | 테스트 DB로 각 표 출력 |
 
 ## 6. 정한 것 (2026-12-11)
@@ -137,3 +138,14 @@
 - `app_ver`: 빌드한 커밋의 짧은 해시(`VITE_APP_VER`로 덮어쓸 수 있음).
 - 끄기: '내 정보 > 사용 기록 > 사용 기록 보내지 않기'. 이 기기의 localStorage에 두고, 켜는 순간 모아 둔 것도 버림.
 - 처음 쓰는 흐름: `login_start`(카카오 버튼), `login_fail`(돌아온 오류 값), `space_create_start`, `invite_copy`(복사), `invite_share`(카카오·공유 시트), `invite_open`(그때 로그인 상태).
+
+## 10. 2-3에서 정한 것 (2026-12-12)
+- 로직은 `apps/web/src/lib/make-track-core.ts`(단위 테스트), 화면 연결은 `make-track.ts`의 `useMakeSession`.
+- 단계: ① 설명 적기 → ② 부탁 글을 복사함 → ③ AI를 열었거나 코드를 넣음 → ④ 검사를 통과함. `make_step`은 한 번의 만들기에서 **처음 닿은 단계만**(설명을 고쳐 ①로 돌아가도 다시 세지 않음). `last_step`은 나갈 때 있던 단계.
+- 검사 항목에 짧은 이름(`CheckCode`)을 붙여 `make_check`·`make_exit`에 남김: empty·too_big·not_html·secrets_bad(올릴 수 없음), cut·empty_answer·local_only·network·blocked_host(고치는 게 좋음), secrets_kept·no_save(알림). 결과가 바뀔 때만 남김.
+- 미리보기 오류는 서명이 같으면 한 번, 한 번의 만들기에 5개까지. console 메시지는 남기지 않음.
+- `make_fix_copy`: 검사 안내의 "고쳐 달라는 글/AI에게 보낼 말"과 미리보기 오류 배너의 복사(issues=`run_error`) 모두. `round`는 몇 번째 복사인지.
+- `make_paste` how에 `file`(.html 파일에서 불러오기)을 더함.
+- **나간 것을 놓치지 않기**: 다른 화면·뒤로·페이지 닫음은 그 자리에서 keepalive로 보냄. 화면이 숨겨지면(AI 앱에 감) 지금 상태(단계·검사 항목·오류 서명·고친 횟수만, 글·코드 없음)를 localStorage에 저장해 두고 돌아오면 지움. 휴대폰이 숨긴 탭을 닫아 버렸으면, 다음에 앱을 열 때 30분이 지났으면 그때 나간 것으로 남김(시각은 숨긴 때). 30분 안에 같은 공간의 'AI로 만들기'로 돌아오면(탭이 새로 불러와진 경우) 같은 만들기로 이어 감.
+- **"지난번엔 어디서 막혔나요?"**: 올리지 않고 나간 뒤 다음에 'AI로 만들기'에 오면 맨 위에 한 번. 고르기만 하면 됨(닫기는 `skip`). 7일에 한 번까지. 올리면 묻지 않음. 기록을 끈 기기에서는 묻지도, 상태를 저장하지도 않음.
+- 7장의 나머지(오류 자리의 "Ourkit에 이 오류 알리기"·3번째 고치기에서 코드 보내 달라고 묻기·고쳐 주면 알리기)는 **코드를 받아 두는 곳(새 표·마이그레이션)**이 필요해 2-4 뒤 따로 함.

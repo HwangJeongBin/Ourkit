@@ -88,3 +88,81 @@ test("화면 이동을 기록하고, 끄면 보내지 않음", async ({ page }) 
   await page.goto("/");
   await expect.poll(() => sent.requests(), { timeout: 15_000 }).toBeGreaterThan(before);
 });
+
+/** 사용 기록(2-3): AI로 만들기에서 ②에서 나가면 make_exit(last_step=2), 다시 오면 "어디서 막혔나요?"를 한 번 물음 */
+test("AI로 만들기: 나간 단계를 남기고, 돌아오면 이유를 물음", async ({ browser }) => {
+  test.setTimeout(90_000);
+  const ctx = await browser.newContext({
+    viewport: { width: 360, height: 740 },
+    permissions: ["clipboard-read", "clipboard-write"],
+  });
+  const page = await ctx.newPage();
+  const sent = collectEvents(page);
+  const waitFor = async (name: string) =>
+    expect
+      .poll(() => sent.events.filter((e) => e.name === name), { timeout: 15_000 })
+      .not.toEqual([]);
+
+  await devLogin(page, "만들기민지");
+  await page
+    .getByRole("link", { name: /내 공간/ })
+    .first()
+    .click();
+  await page.getByRole("link", { name: /새 앱 만들기/ }).click();
+  await page.getByRole("link", { name: /AI로 만들기/ }).click();
+  // 지난번 기록이 없으면 묻지 않음
+  await expect(page.getByText("지난번엔 어디서 막혔나요?")).toHaveCount(0);
+  await page.getByLabel("어떤 앱을 만들까요?").fill("저녁 메뉴 투표");
+  await page.getByRole("button", { name: "AI에게 보낼 부탁 글 복사" }).click();
+  await page.getByRole("button", { name: "다음: AI 열기" }).click();
+
+  // ②에서 뒤로 나감 → 바로(keepalive) make_exit
+  await page.goBack();
+  await waitFor("make_exit");
+  expect(sent.events).toContainEqual(
+    expect.objectContaining({ name: "make_prompt_copy", props: { idea_len: "1-49", ok: true } }),
+  );
+  expect(sent.events.filter((e) => e.name === "make_step").map((e) => e.props.step)).toEqual([
+    1, 2,
+  ]);
+  const exit = sent.events.find((e) => e.name === "make_exit");
+  expect(exit?.props).toMatchObject({ last_step: 2, last_issues: [], had_code: false });
+  expect(exit).toMatchObject({ spaceKind: expect.any(String) });
+
+  // 다시 오면 한 번 물음 → 고르면 사라지고 기록
+  await page.getByRole("link", { name: /AI로 만들기/ }).click();
+  const ask = page.getByRole("region", { name: "지난번엔 어디서 막혔나요?" });
+  await expect(ask).toBeVisible();
+  await page.screenshot({ path: "test-results/make-exit-ask.png" });
+  await ask.getByRole("button", { name: "오류가 안 고쳐졌어요" }).click();
+  await expect(ask).toHaveCount(0);
+
+  // 코드를 넣으면 검사 결과(걸린 항목 이름만), 올리면 make_upload 이고 make_exit 은 없음
+  await page
+    .getByLabel("코드 붙여 넣기")
+    .fill('<title>메모</title><script>localStorage.setItem("a","1")</script>');
+  await page.getByRole("button", { name: "공간에 올리기" }).click();
+  await page.getByRole("button", { name: "그래도 올리기" }).click();
+  await expect(page).toHaveURL(/\/a\//);
+  await waitFor("make_upload");
+  const exits = sent.events.filter((e) => e.name === "make_exit").length;
+  expect(sent.events).toContainEqual(
+    expect.objectContaining({ name: "make_exit_reason", props: { reason: "error_stuck" } }),
+  );
+  expect(sent.events).toContainEqual(
+    expect.objectContaining({
+      name: "make_check",
+      props: { result: "warn", issues: ["local_only"] },
+    }),
+  );
+  expect(sent.events.find((e) => e.name === "make_upload")?.props).toMatchObject({
+    ok: true,
+    rounds: 0,
+  });
+  await page.waitForTimeout(1000);
+  expect(sent.events.filter((e) => e.name === "make_exit").length).toBe(exits);
+  expect(sent.dropped()).toBe(0);
+  // 다음에 와도 다시 묻지 않음(올렸고, 이미 답함)
+  await page.goto(page.url().replace(/\/a\/.*/, "/"));
+  await ctx.close();
+});

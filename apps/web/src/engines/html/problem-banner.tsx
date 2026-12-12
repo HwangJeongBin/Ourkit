@@ -12,7 +12,7 @@ export const MAX_ERRORS = 30;
  * 실행 중 오류 알림(설계 2장 ⑥). 화면 위에 "문제가 생겼어요"와
  * AI 에게 보낼 고치기 문장 복사 버튼을 띄웁니다. 만든 사람·편집자·미리보기에만 보여 줍니다.
  */
-export function ProblemBanner(props: { errors: RunError[] }) {
+export function ProblemBanner(props: { errors: RunError[]; onCopy?: () => void }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(0);
@@ -22,6 +22,7 @@ export function ProblemBanner(props: { errors: RunError[] }) {
 
   const copy = async () => {
     const ok = await copyText(fixRequest(props.errors));
+    if (ok) props.onCopy?.();
     toast(ok ? "복사했어요. AI에게 붙여 넣고 고친 코드를 받아 오세요" : "복사하지 못했어요");
   };
 

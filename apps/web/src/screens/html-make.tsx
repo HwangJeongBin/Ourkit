@@ -1,5 +1,6 @@
-import { APP_TITLE_MAX, type SpaceKind, isGroupSpace } from "@ourkit/schema";
-import { ArrowSquareOut, Check, CheckCircle, Copy, Eye } from "@phosphor-icons/react";
+import { OurkitApiError } from "@ourkit/client";
+import { APP_TITLE_MAX, type SpaceKind, isGroupSpace, sizeBucket } from "@ourkit/schema";
+import { ArrowSquareOut, Check, CheckCircle, Copy, Eye, X } from "@phosphor-icons/react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
@@ -18,12 +19,15 @@ import {
   buildPrompt,
   checkHtml,
   checkProblems,
+  checkSummary,
   cleanPasted,
   guessTitle,
 } from "../engines/html/make";
 import { PreviewSheet } from "../engines/html/preview";
 import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
+import { useExitReasonAsk, useMakeSession } from "../lib/make-track";
+import type { ExitReason } from "../lib/make-track-core";
 import { copyText } from "../lib/share";
 import { navigate } from "../router";
 import { Button } from "../ui/button";
@@ -107,11 +111,12 @@ export function HtmlMakeScreen(props: { spaceId: string; myName: string }) {
       </Page>
     );
   }
-  return <HtmlMakeForm {...props} />;
+  return <HtmlMakeForm {...props} kind={kind} />;
 }
 
-function HtmlMakeForm(props: { spaceId: string; myName: string }) {
+function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind }) {
   const toast = useToast();
+  const log = useMakeSession(props.spaceId, props.kind);
   const storeKey = `ourkit:ai-draft:${props.spaceId}`;
   const [draft, setDraft] = useState<Draft>(() => loadDraft(storeKey));
   const [dialog, setDialog] = useState<"done" | "failed" | null>(null);
@@ -153,13 +158,26 @@ function HtmlMakeForm(props: { spaceId: string; myName: string }) {
   const canUpload = !!check?.ok && title.length > 0 && !busy;
   const ask = buildPrompt(draft.idea);
 
+  // 사용 기록: 지금 단계(① 적기 ② AI 열기 ③ 코드 넣기 ④ 올리기), 코드가 있었는지, 검사 결과
+  const hasSource = source.length > 0;
+  const step = check?.ok ? 4 : draft.opened || hasSource ? 3 : draft.copied ? 2 : 1;
+  useEffect(() => log.step(step), [log, step]);
+  useEffect(() => log.hasCode(hasSource), [log, hasSource]);
+  useEffect(() => {
+    if (!check) return;
+    const { result, issues } = checkSummary(check);
+    log.check(result, issues);
+  }, [log, check]);
+
   const copyAsk = async () => {
     const ok = await copyText(ask);
+    log.promptCopy(sizeBucket(draft.idea.trim().length), ok);
     if (ok) set({ copied: true });
     setDialog(ok ? "done" : "failed");
   };
 
-  const openAi = () => {
+  const openAi = (name: string) => {
+    log.aiOpen(name);
     away.current = true;
     // 복사를 건너뛰고 바로 열어도, 붙여 넣을 글이 준비돼 있게
     if (!draft.copied) {
@@ -203,6 +221,7 @@ function HtmlMakeForm(props: { spaceId: string; myName: string }) {
     setErr(null);
     try {
       const app = await api.apps.create(props.spaceId, { engine: "html", title, html: source });
+      log.upload(true);
       try {
         localStorage.removeItem(storeKey);
         sessionStorage.removeItem(storeKey);
@@ -210,6 +229,7 @@ function HtmlMakeForm(props: { spaceId: string; myName: string }) {
       toast("공간에 올렸어요");
       navigate(`/a/${app.id}`, { replace: true });
     } catch (e) {
+      log.upload(false, e instanceof OurkitApiError ? e.code : "unknown");
       setPreview(false);
       setErr(errorText(e));
       setBusy(false);
@@ -223,6 +243,7 @@ function HtmlMakeForm(props: { spaceId: string; myName: string }) {
         ChatGPT나 Claude 같은 AI에게 부탁해서 앱을 만들어요. 아래 순서대로 하나씩 하면 돼요. 중간에
         AI 앱에 다녀와도 적은 내용은 남아 있어요.
       </p>
+      <ExitReasonAsk kind={props.kind} />
 
       <Step n={1} id="step-idea" title="어떤 앱을 만들지 적기" done={draft.copied}>
         <div>
@@ -272,7 +293,12 @@ function HtmlMakeForm(props: { spaceId: string; myName: string }) {
         <div className="grid grid-cols-2 gap-2">
           {AI_LINKS.map((l) => (
             <Button key={l.name} variant={draft.copied ? "default" : "secondary"} asChild>
-              <a href={l.url} target="_blank" rel="noopener noreferrer" onClick={openAi}>
+              <a
+                href={l.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => openAi(l.name)}
+              >
                 {l.name} 열기 <ArrowSquareOut size={16} />
               </a>
             </Button>
@@ -305,8 +331,9 @@ function HtmlMakeForm(props: { spaceId: string; myName: string }) {
           }}
           onError={setErr}
           pasteFirst={draft.opened}
+          onPasted={(how, n) => log.paste(sizeBucket(n), how)}
         />
-        {check && <CheckList check={check} source={source} />}
+        {check && <CheckList check={check} source={source} onFixCopy={() => log.fixCopy()} />}
       </Step>
 
       {check?.ok && (
@@ -354,6 +381,8 @@ function HtmlMakeForm(props: { spaceId: string; myName: string }) {
           title={title || "미리보기"}
           me={props.myName}
           onClose={() => setPreview(false)}
+          onRunError={(e) => log.previewError(e.kind, e.message)}
+          onFixCopy={() => log.fixCopy(["run_error"])}
         >
           <Button size="lg" onClick={() => upload()} disabled={!canUpload}>
             공간에 올리기
@@ -387,6 +416,56 @@ function HtmlMakeForm(props: { spaceId: string; myName: string }) {
         onClose={() => setDialog(null)}
       />
     </Page>
+  );
+}
+
+const EXIT_REASONS: { reason: ExitReason; label: string }[] = [
+  { reason: "no_code", label: "AI가 코드를 안 줬어요" },
+  { reason: "copy_hard", label: "복사·붙여넣기가 어려웠어요" },
+  { reason: "error_stuck", label: "오류가 안 고쳐졌어요" },
+  { reason: "browsing", label: "그냥 둘러봤어요" },
+];
+
+/**
+ * 지난번에 올리지 않고 나간 사람에게 한 번만 묻기(설계 7장). 나가는 순간에는 붙잡을 수 없어서 돌아왔을 때 묻고,
+ * 고르기만 하면 되게 합니다. 7일에 한 번까지.
+ */
+function ExitReasonAsk(props: { kind: SpaceKind }) {
+  const { ask, answer } = useExitReasonAsk(props.kind);
+  const toast = useToast();
+  if (!ask) return null;
+  return (
+    <section aria-label="지난번엔 어디서 막혔나요?" className="mt-4">
+      <Card className="space-y-3">
+        <div className="flex items-start gap-2">
+          <p className="flex-1 text-[15px] font-semibold">지난번엔 어디서 막혔나요?</p>
+          <button
+            type="button"
+            aria-label="묻지 않기"
+            onClick={() => answer("skip")}
+            className="-m-1 inline-flex h-8 w-8 items-center justify-center rounded-md text-muted hover:bg-ink/5"
+          >
+            <X size={18} />
+          </button>
+        </div>
+        <p className="-mt-2 text-sm text-muted">골라 주시면 더 쉽게 고칠게요.</p>
+        <div className="flex flex-wrap gap-2">
+          {EXIT_REASONS.map((r) => (
+            <Button
+              key={r.reason}
+              variant="secondary"
+              size="sm"
+              onClick={() => {
+                answer(r.reason);
+                toast("알려 주셔서 고마워요");
+              }}
+            >
+              {r.label}
+            </Button>
+          ))}
+        </div>
+      </Card>
+    </section>
   );
 }
 

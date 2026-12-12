@@ -46,9 +46,10 @@ export function createTracker(deps: TrackerDeps) {
   let queue: Queued[] = [];
 
   return {
-    track(ev: TrackedEvent, ctx: TrackContext = {}) {
+    /** agoMs: 이미 지난 일을 나중에 남길 때(예: 지난 방문에 나간 기록) 그만큼 앞선 시각으로 */
+    track(ev: TrackedEvent, ctx: TrackContext = {}, agoMs = 0) {
       if (!deps.enabled()) return;
-      queue.push({ ev, ctx, at: deps.now() });
+      queue.push({ ev, ctx, at: deps.now() - Math.max(0, agoMs) });
       if (queue.length > QUEUE_MAX) queue.splice(0, queue.length - QUEUE_MAX);
     },
     /** 모인 기록을 보냅니다. 화면을 떠날 때는 keepalive 로 보내 페이지가 닫혀도 끝까지 가게 합니다. */

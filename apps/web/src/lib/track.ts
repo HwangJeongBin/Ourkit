@@ -62,8 +62,13 @@ const tracker = createTracker({
 
 const screens = createScreenTracker(tracker, () => performance.now());
 
-export function track(ev: TrackedEvent, ctx?: TrackContext) {
-  tracker.track(ev, ctx);
+export function track(ev: TrackedEvent, ctx?: TrackContext, agoMs?: number) {
+  tracker.track(ev, ctx, agoMs);
+}
+
+/** 모인 기록을 바로 보냅니다(화면을 떠나는 순간처럼 사라질 수 있을 때 keepalive) */
+export function flushTracking(keepalive = false) {
+  tracker.flush(keepalive);
 }
 
 /** 지금 보고 있는 화면 이름(기록용) */

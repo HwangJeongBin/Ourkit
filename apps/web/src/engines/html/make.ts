@@ -89,8 +89,23 @@ export function guessTitle(html: string): string {
 }
 
 export type CheckLevel = "ok" | "info" | "warn" | "error";
+/** 검사 항목의 짧은 이름(사용 기록 make_check 에 남김. 글 내용 대신) */
+export type CheckCode =
+  | "size_ok"
+  | "empty"
+  | "too_big"
+  | "not_html"
+  | "secrets_bad"
+  | "cut"
+  | "secrets_kept"
+  | "empty_answer"
+  | "local_only"
+  | "network"
+  | "blocked_host"
+  | "no_save";
 export interface CheckItem {
   level: CheckLevel;
+  code: CheckCode;
   text: string;
   /** AI에게 고쳐 달라고 할 때 보낼 고칠 점(있으면 "고쳐 달라는 글 복사"에 들어감) */
   fix?: string;
@@ -149,28 +164,35 @@ export function blockedHosts(html: string): string[] {
 /** 올리기 전 검사. 서버도 같은 규칙(extractSecrets·크기)으로 다시 검사합니다. */
 export function checkHtml(source: string): HtmlCheck {
   const items: CheckItem[] = [];
-  const fail = (text: string, more: { fix?: string; ask?: string } = {}): HtmlCheck => ({
+  const fail = (
+    code: CheckCode,
+    text: string,
+    more: { fix?: string; ask?: string } = {},
+  ): HtmlCheck => ({
     ok: false,
-    items: [...items, { level: "error", text, ...more }],
+    items: [...items, { level: "error", code, text, ...more }],
     html: null,
     secrets: null,
   });
-  if (!source.trim()) return fail("코드를 붙여 넣거나 파일을 올려 주세요.");
+  if (!source.trim()) return fail("empty", "코드를 붙여 넣거나 파일을 올려 주세요.");
   const size = utf8Bytes(source);
   if (size > HTML_MAX_BYTES) {
-    return fail(`파일이 너무 커요(${formatSize(size)}). 1MB 이하만 올릴 수 있어요.`, {
+    return fail("too_big", `파일이 너무 커요(${formatSize(size)}). 1MB 이하만 올릴 수 있어요.`, {
       fix: "코드 전체를 1MB 이하로 줄여 줘. 코드 안에 넣은 큰 그림(data:)은 빼고, 같은 내용이 반복되는 부분은 반복문으로 바꿔.",
     });
   }
   if (!/<[a-z!][^>]*>/i.test(source)) {
     return fail(
+      "not_html",
       "앱 코드가 아닌 것 같아요. AI의 설명 글을 복사했거나, 코드의 일부만 복사했을 수 있어요.",
       { ask: ASK_WHOLE_CODE },
     );
   }
   const parsed = extractSecrets(source);
   if (!parsed.ok) {
-    return fail(parsed.message, { fix: `${parsed.detail} 규칙 5의 모양에 맞게 고쳐 줘.` });
+    return fail("secrets_bad", parsed.message, {
+      fix: `${parsed.detail} 규칙 5의 모양에 맞게 고쳐 줘.`,
+    });
   }
   // 여는 태그만 있고 닫는 태그가 모자라면 끊긴 코드(대부분 화면이 하얗게 나옴)
   if (
@@ -179,11 +201,12 @@ export function checkHtml(source: string): HtmlCheck {
   ) {
     items.push({
       level: "warn",
+      code: "cut",
       text: "코드가 중간에 끊긴 것 같아요. 이대로 올리면 앱이 하얗게 나오거나 버튼이 동작하지 않을 수 있어요.",
       ask: ASK_CUT_CODE,
     });
   }
-  items.push({ level: "ok", text: `크기 ${formatSize(size)} · 올릴 수 있어요` });
+  items.push({ level: "ok", code: "size_ok", text: `크기 ${formatSize(size)} · 올릴 수 있어요` });
 
   const s = parsed.secrets;
   const answers = s ? Object.keys(s.answers).length : 0;
@@ -195,6 +218,7 @@ export function checkHtml(source: string): HtmlCheck {
     ].filter(Boolean);
     items.push({
       level: "info",
+      code: "secrets_kept",
       text: `${parts.join("와 ")}를 따로 보관했어요. 앱 화면에는 보이지 않아요.`,
     });
   }
@@ -203,6 +227,7 @@ export function checkHtml(source: string): HtmlCheck {
     const keys = noAnswer.map((k) => `"${k}"`).join(", ");
     items.push({
       level: "warn",
+      code: "empty_answer",
       text: `정답이 비어 있는 문제가 있어요(${keys}). 이 문제는 누가 답해도 틀렸다고 나와요.`,
       fix: `비밀 블록(application/ourkit-secrets)의 answers 에서 ${noAnswer.join(", ")} 정답이 비어 있어. 정답을 채워 줘. 정답이 따로 없는 문제(자유롭게 쓰는 답 등)라면 비밀 블록에서 빼고 ourkit.secret.check 대신 ourkit.collection 에 답을 저장하게 해 줘.`,
     });
@@ -210,6 +235,7 @@ export function checkHtml(source: string): HtmlCheck {
   if (usesLocalStorage(parsed.html)) {
     items.push({
       level: "warn",
+      code: "local_only",
       text: "나만 보는 앱이에요. 내가 적은 내용은 나에게만 보이고, 다른 사람에게 알림도 가지 않아요.",
       fix: "localStorage 대신 window.ourkit 으로 저장해서 함께 쓰는 사람들이 서로 남긴 것을 볼 수 있게 바꿔 줘. 나만 볼 내용은 ourkit.me, 함께 볼 내용은 ourkit.collection 으로.",
     });
@@ -217,6 +243,7 @@ export function checkHtml(source: string): HtmlCheck {
   if (NETWORK.test(parsed.html)) {
     items.push({
       level: "warn",
+      code: "network",
       text: "인터넷에서 정보를 가져오거나 보내는 부분은 동작하지 않아요.",
       fix: "fetch·XMLHttpRequest 같은 외부 요청을 빼 줘. 필요한 내용은 코드 안에 넣고, 저장은 window.ourkit 으로 해.",
     });
@@ -226,6 +253,7 @@ export function checkHtml(source: string): HtmlCheck {
     const list = `${hosts.slice(0, 3).join(", ")}${hosts.length > 3 ? " 외" : ""}`;
     items.push({
       level: "warn",
+      code: "blocked_host",
       text: `다른 사이트(${list})에서 불러오는 부분이 막혀 있어 화면이 깨질 수 있어요.`,
       fix: `${hosts.join(", ")} 에서 불러오는 부분을 빼거나, 규칙 3의 주소에서만 불러오게 바꿔 줘.`,
     });
@@ -233,11 +261,22 @@ export function checkHtml(source: string): HtmlCheck {
   if (!USES_OURKIT.test(parsed.html) && !usesLocalStorage(parsed.html)) {
     items.push({
       level: "info",
+      code: "no_save",
       text: "기록이 남지 않는 앱 같아요. 앱을 나갔다 다시 들어오면 처음 화면으로 돌아가요.",
       fix: "앱을 나갔다 다시 들어와도 내용이 남도록 window.ourkit 으로 저장하게 바꿔 줘. 나만 볼 내용은 ourkit.me, 함께 볼 내용은 ourkit.collection 으로.",
     });
   }
   return { ok: true, items, html: parsed.html, secrets: s };
+}
+
+/** 사용 기록용 검사 결과: ok·warn·error 와 걸린 항목 이름(크기 확인 같은 ok 항목은 뺌) */
+export function checkSummary(check: HtmlCheck): {
+  result: "ok" | "warn" | "error";
+  issues: CheckCode[];
+} {
+  const issues = check.items.filter((i) => i.level !== "ok").map((i) => i.code);
+  const warn = check.items.some((i) => i.level === "warn");
+  return { result: !check.ok ? "error" : warn ? "warn" : "ok", issues };
 }
 
 /**

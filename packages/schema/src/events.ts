@@ -84,7 +84,7 @@ export const TrackedEvent = z.discriminatedUnion("name", [
   ev("make_prompt_copy", { idea_len: SizeBucket, ok: z.boolean() }),
   ev("make_ai_open", { ai: z.enum(["chatgpt", "claude", "other"]) }),
   ev("make_return", { away_ms: Ms }),
-  ev("make_paste", { size: SizeBucket, how: z.enum(["button", "manual"]) }),
+  ev("make_paste", { size: SizeBucket, how: z.enum(["button", "manual", "file"]) }),
   ev("make_check", { result: z.enum(["ok", "warn", "error"]), issues: Codes }),
   ev("make_preview_error", {
     kind: z.enum(["error", "resource", "rejection", "blocked"]),
@@ -98,6 +98,10 @@ export const TrackedEvent = z.discriminatedUnion("name", [
     last_error_sig: Sig.optional(),
     ms: Ms,
     had_code: z.boolean(),
+  }),
+  // 올리지 않고 나간 사람이 다시 왔을 때 "지난번엔 어디서 막혔나요?"(설계 7장). skip: 닫기
+  ev("make_exit_reason", {
+    reason: z.enum(["no_code", "copy_hard", "error_stuck", "browsing", "skip"]),
   }),
   // 템플릿·앱 사용
   ev("tpl_list_view", { category: Code }),
