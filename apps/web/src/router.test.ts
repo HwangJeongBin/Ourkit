@@ -5,6 +5,9 @@ describe("matchRoute", () => {
   it.each([
     ["/", { name: "home" }],
     ["/me", { name: "account" }],
+    ["/me/feedback", { name: "feedback", kind: null, spaceId: null }],
+    ["/me/feedback?type=template&space=s1", { name: "feedback", kind: "template", spaceId: "s1" }],
+    ["/me/feedback?type=nope", { name: "feedback", kind: null, spaceId: null }],
     ["/login?next=%2Fs%2F1&error=x", { name: "login", next: "/s/1", error: "x" }],
     ["/i/tok", { name: "invite", token: "tok" }],
     ["/s/sp", { name: "space", spaceId: "sp" }],

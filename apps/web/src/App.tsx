@@ -6,6 +6,7 @@ import { useScreenTracking } from "./lib/track";
 import { matchRoute, navigate, usePath } from "./router";
 import { AccountScreen } from "./screens/account";
 import { AppScreen } from "./screens/app";
+import { FeedbackScreen } from "./screens/feedback";
 import { HomeScreen } from "./screens/home";
 import { EditAppScreen } from "./screens/html-edit";
 import { HtmlMakeScreen } from "./screens/html-make";
@@ -104,6 +105,8 @@ function Routes() {
           }}
         />
       );
+    case "feedback":
+      return <FeedbackScreen key={path} kind={route.kind} spaceId={route.spaceId} />;
     case "space":
       return <SpaceScreen key={route.spaceId} spaceId={route.spaceId} me={me} />;
     case "templates":

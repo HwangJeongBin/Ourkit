@@ -16,6 +16,9 @@ import {
   type ErrorReportInput,
   type EventBatch,
   EventBatchResult,
+  FeedbackCreated,
+  type FeedbackInput,
+  FeedbackReplyList,
   FixedErrorReportList,
   HtmlSource,
   HtmlUploadResult,
@@ -518,6 +521,11 @@ export function createOurkitClient(options: OurkitClientOptions) {
       /** 고쳤다고 아직 알려 드리지 않은 것 */
       fixed: () => request("GET", "/me/error-reports/fixed", FixedErrorReportList),
       seen: (id: string) => request("POST", `/me/error-reports/${seg(id)}/seen`, Ok, {}),
+    },
+    feedback: {
+      send: (input: FeedbackInput) => request("POST", "/feedback", FeedbackCreated, input),
+      replies: () => request("GET", "/me/feedback/replies", FeedbackReplyList),
+      seen: (id: string) => request("POST", `/me/feedback/${seg(id)}/seen`, Ok, {}),
     },
     /** 사용 기록 보내기. 화면을 떠날 때는 keepalive 로 보내 끝까지 가게 합니다. */
     events: {

@@ -1,9 +1,10 @@
 import type { Me } from "@ourkit/schema";
-import { SignOut, UserMinus } from "@phosphor-icons/react";
+import { CaretRight, ChatCircleText, SignOut, UserMinus } from "@phosphor-icons/react";
 import { useState } from "react";
 import { api } from "../api";
 import { errorText } from "../lib/errors";
 import { setTrackingEnabled, trackingEnabled } from "../lib/track";
+import { Link } from "../router";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Confirm } from "../ui/confirm";
@@ -47,6 +48,17 @@ export function AccountScreen(props: { me: Me; onLogout: () => void; onDeleted: 
           <SignOut size={16} /> 로그아웃
         </Button>
       </Card>
+
+      <Link to="/me/feedback" className="mt-3 block">
+        <Card className="flex items-center gap-3 hover:bg-bg">
+          <ChatCircleText size={24} className="shrink-0 text-accent" />
+          <span className="min-w-0 flex-1">
+            <span className="block font-semibold">의견 보내기</span>
+            <span className="block text-sm text-muted">불편한 점, 바라는 기능, 원하는 템플릿</span>
+          </span>
+          <CaretRight size={18} className="text-muted" />
+        </Card>
+      </Link>
 
       <UsageLogSection />
 

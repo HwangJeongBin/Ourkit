@@ -8,23 +8,31 @@
  *   pnpm --filter @ourkit/api run mod -- errors [all]      아직 고치지 않은 것(all: 전부)
  *   pnpm --filter @ourkit/api run mod -- error <id>        자세히 보기, 코드는 error-<id 앞 8자>.html 로 저장
  *   pnpm --filter @ourkit/api run mod -- fixed <id> [한마디] 고쳤다고 표시(다음 방문 때 보낸 사람에게 알림)
+ * 의견·템플릿 요청:
+ *   pnpm --filter @ourkit/api run mod -- feedback [all]    아직 답하지 않은 것(all: 전부)
+ *   pnpm --filter @ourkit/api run mod -- reply <id> <답>    답하기(다음 방문 때 보낸 사람 홈에 보임)
  * 닫으면 새 참여·보기가 바로 막히고, 이미 열린 실시간 연결은 권한 재확인(최대 10분) 때 끊깁니다.
  */
 import { writeFileSync } from "node:fs";
 import { isUuid } from "../lib/tokens";
 import { getErrorReport, listErrorReports, markFixed } from "../services/error-reports";
+import { listFeedback, replyFeedback } from "../services/feedback";
 import { blockLink, listReports, unblockLink } from "../services/reports";
 import { createDb } from "./client";
 
 const USAGE =
-  "사용법: mod reports [appId] | mod block <appId> | mod unblock <appId> | mod errors [all] | mod error <id> | mod fixed <id> [한마디]";
+  "사용법: mod reports [appId] | mod block <appId> | mod unblock <appId> | mod errors [all] | mod error <id> | mod fixed <id> [한마디] | mod feedback [all] | mod reply <id> <답>";
 const url = process.env.DATABASE_URL;
 if (!url) {
   console.error("DATABASE_URL 이 없습니다.");
   process.exit(1);
 }
 const [cmd, arg, ...rest] = process.argv.slice(2).filter((a) => a !== "--");
-if (arg !== undefined && !(cmd === "errors" && arg === "all") && !isUuid(arg)) {
+if (
+  arg !== undefined &&
+  !((cmd === "errors" || cmd === "feedback") && arg === "all") &&
+  !isUuid(arg)
+) {
   console.error("id 는 UUID 여야 합니다.");
   process.exit(1);
 }
@@ -89,6 +97,26 @@ try {
     const ok = await markFixed(db, arg, rest.join(" ") || null, new Date());
     console.log(
       ok ? "고쳤다고 표시했습니다. 다음 방문 때 보낸 사람에게 알려 드립니다." : "찾을 수 없습니다.",
+    );
+  } else if (cmd === "feedback") {
+    const rows = await listFeedback(db, { all: arg === "all" });
+    if (rows.length === 0)
+      console.log(arg === "all" ? "받은 의견이 없습니다." : "답할 의견이 없습니다.");
+    for (const r of rows) {
+      const state = r.repliedAt ? `답함 ${t(r.repliedAt)}${r.seenAt ? " · 봄" : ""}` : "새것";
+      const where = [r.spaceKind, r.from, r.platform].filter(Boolean).join(" · ");
+      console.log(`${t(r.createdAt)}  ${r.id}  [${state}]  ${r.kind} · ${r.userName} · ${where}`);
+      console.log(`    ${r.text.replace(/\s+/g, " ")}`);
+      if (r.reply) console.log(`    → ${r.reply}`);
+    }
+  } else if (cmd === "reply" && arg) {
+    const ok = await replyFeedback(db, arg, rest.join(" "), new Date());
+    console.log(
+      ok
+        ? "답했습니다. 다음 방문 때 보낸 사람 홈에 보입니다."
+        : rest.length === 0
+          ? "답을 적어 주세요: mod reply <id> <답>"
+          : "찾을 수 없습니다.",
     );
   } else {
     console.error(USAGE);

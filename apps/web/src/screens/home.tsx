@@ -1,4 +1,6 @@
 import {
+  FEEDBACK_KIND_LABEL,
+  type FeedbackReply,
   type FixedErrorReport,
   type Me,
   SPACE_KIND_LABEL,
@@ -7,7 +9,7 @@ import {
   type SpaceKind,
   isGroupSpace,
 } from "@ourkit/schema";
-import { CaretRight, CheckCircle, Plus, UserCircle } from "@phosphor-icons/react";
+import { CaretRight, ChatCircleText, CheckCircle, Plus, UserCircle } from "@phosphor-icons/react";
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../api";
 import { errorText } from "../lib/errors";
@@ -48,6 +50,7 @@ export function HomeScreen(props: { me: Me }) {
         </Link>
       </header>
       <FixedReports />
+      <FeedbackReplies />
       <h1 className="mt-4 text-2xl">내 공간</h1>
       {err && <ErrorNote>{err}</ErrorNote>}
       {spaces === null ? (
@@ -119,6 +122,43 @@ function FixedReports() {
               {date}에 {WHERE_LABEL[x.where]}에서 보내 주신 오류예요. 다시 해 보시겠어요?
             </p>
             {x.note && <p className="mt-1 text-sm">{x.note}</p>}
+          </div>
+        </div>
+        <Button size="sm" variant="secondary" className="w-full" onClick={ok}>
+          확인
+          {items.length > 1 && <span className="text-muted">({items.length - 1}개 더)</span>}
+        </Button>
+      </Card>
+    </section>
+  );
+}
+
+/** 보내 주신 의견에 운영자가 답하면 다음 방문 때 한 번 보여 드립니다(4+1). 못 불러와도 홈은 그대로. */
+function FeedbackReplies() {
+  const [items, setItems] = useState<FeedbackReply[]>([]);
+  useEffect(() => {
+    api.feedback
+      .replies()
+      .then((r) => setItems(r.items))
+      .catch(() => {});
+  }, []);
+  const x = items[0];
+  if (!x) return null;
+  const ok = () => {
+    setItems((xs) => xs.slice(1));
+    void api.feedback.seen(x.id).catch(() => {});
+  };
+  return (
+    <section aria-label="보내 주신 의견에 답이 왔어요" className="mt-4">
+      <Card className="space-y-2">
+        <div className="flex items-start gap-2">
+          <ChatCircleText size={22} weight="fill" className="mt-0.5 shrink-0 text-accent" />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">보내 주신 의견에 답이 왔어요</p>
+            <p className="mt-0.5 text-sm text-muted">
+              {FEEDBACK_KIND_LABEL[x.kind]} · “{x.text}”
+            </p>
+            <p className="mt-1 whitespace-pre-wrap text-[15px]">{x.reply}</p>
           </div>
         </div>
         <Button size="sm" variant="secondary" className="w-full" onClick={ok}>

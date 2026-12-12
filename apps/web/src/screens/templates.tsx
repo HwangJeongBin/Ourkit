@@ -77,7 +77,21 @@ export function TemplatesScreen(props: { spaceId: string }) {
           </>
         )
       )}
-      <p className="mt-6 text-center text-sm text-muted">템플릿은 앞으로 더 늘어나요.</p>
+      {/* 템플릿은 계속 늘어나요: 원하는 것을 바로 요청(4+1) */}
+      <Link to={`/me/feedback?type=template&space=${props.spaceId}`} className="mt-6 block">
+        <Card className="flex items-center gap-3 border-dashed hover:bg-bg">
+          <span className="text-3xl" aria-hidden>
+            💌
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="font-semibold">원하는 템플릿이 없나요?</span>
+            <span className="mt-0.5 block text-sm text-muted">
+              알려 주시면 만들어 볼게요. 템플릿은 계속 늘어나요.
+            </span>
+          </span>
+          <CaretRight size={18} className="text-muted" />
+        </Card>
+      </Link>
     </Page>
   );
 }

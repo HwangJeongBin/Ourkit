@@ -1,3 +1,4 @@
+import { FeedbackKind } from "@ourkit/schema";
 import { type AnchorHTMLAttributes, createElement, useEffect, useState } from "react";
 
 /**
@@ -40,6 +41,7 @@ export function Link(props: AnchorHTMLAttributes<HTMLAnchorElement> & { to: stri
 export type Route =
   | { name: "home" }
   | { name: "account" }
+  | { name: "feedback"; kind: FeedbackKind | null; spaceId: string | null }
   | { name: "login"; next: string; error: string | null }
   | { name: "invite"; token: string }
   | { name: "space"; spaceId: string }
@@ -60,6 +62,14 @@ export function matchRoute(pathWithSearch: string): Route {
   const n = p.length;
   if (n === 0) return { name: "home" };
   if (a === "me" && n === 1) return { name: "account" };
+  if (a === "me" && b === "feedback" && n === 2) {
+    const kind = FeedbackKind.safeParse(url.searchParams.get("type"));
+    return {
+      name: "feedback",
+      kind: kind.success ? kind.data : null,
+      spaceId: url.searchParams.get("space") || null,
+    };
+  }
   if (a === "login" && n === 1) {
     return {
       name: "login",

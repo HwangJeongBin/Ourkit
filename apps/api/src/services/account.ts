@@ -6,6 +6,7 @@ import {
   appKv,
   authIdentities,
   errorReports,
+  feedback,
   pushDevices,
   pushMutes,
   pushSent,
@@ -53,6 +54,8 @@ export async function deleteAccount(db: Db, userId: string, now: Date) {
     await tx.delete(events).where(eq(events.userId, userId));
     // 보내 준 오류 알림(코드 포함)도 지움
     await tx.delete(errorReports).where(eq(errorReports.userId, userId));
+    // 보낸 의견·템플릿 요청도 지움
+    await tx.delete(feedback).where(eq(feedback.userId, userId));
   });
   return { left };
 }

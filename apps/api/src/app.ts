@@ -6,6 +6,7 @@ import { appRoutes } from "./routes/apps";
 import { authRoutes } from "./routes/auth";
 import { errorReportRoutes } from "./routes/error-reports";
 import { eventRoutes } from "./routes/events";
+import { feedbackRoutes } from "./routes/feedback";
 import { liveRoutes } from "./routes/live";
 import { publicRoutes } from "./routes/public";
 import { pushCryptoFor, pushRoutes } from "./routes/push";
@@ -68,6 +69,7 @@ export function createApp(deps: Deps) {
   v1.route("/", publicRoutes(deps));
   v1.route("/", eventRoutes(deps));
   v1.route("/", errorReportRoutes(deps));
+  v1.route("/", feedbackRoutes(deps));
   app.route("/v1", v1);
 
   return app;

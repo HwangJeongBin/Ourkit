@@ -1,4 +1,11 @@
-import type { EngineId, LinkLevel, LinkVisibility, NicknameMode, SpaceKind } from "@ourkit/schema";
+import type {
+  EngineId,
+  FeedbackKind,
+  LinkLevel,
+  LinkVisibility,
+  NicknameMode,
+  SpaceKind,
+} from "@ourkit/schema";
 import { sql } from "drizzle-orm";
 import {
   bigserial,
@@ -454,5 +461,30 @@ export const errorReports = pgTable(
   (t) => [
     index("error_reports_user_idx").on(t.userId, t.createdAt),
     index("error_reports_created_idx").on(t.createdAt),
+  ],
+);
+
+/** 의견 보내기·템플릿 요청(4+1). 1년 보관, 탈퇴하면 지움. 운영자가 답하면 다음 방문 때 한 번 보여 줌. */
+export const feedback = pgTable(
+  "feedback",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    kind: text("kind").$type<FeedbackKind>().notNull(),
+    text: text("text").notNull(),
+    spaceKind: text("space_kind").$type<SpaceKind>(),
+    from: text("from"),
+    platform: text("platform").$type<"web" | "android" | "ios">().notNull(),
+    appVer: text("app_ver").notNull(),
+    createdAt: createdAt(),
+    repliedAt: timestamp("replied_at", { withTimezone: true }),
+    reply: text("reply"),
+    seenAt: timestamp("seen_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("feedback_user_idx").on(t.userId, t.createdAt),
+    index("feedback_created_idx").on(t.createdAt),
   ],
 );
