@@ -281,28 +281,23 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
   return (
     <Page>
       <TopBar back={`/s/${props.spaceId}/new`} title="AI로 만들기" />
-      <p className="text-[15px] text-muted">
-        ChatGPT나 Claude 같은 AI에게 부탁해서 앱을 만들어요. 아래 순서대로 하나씩 하면 돼요. 중간에
-        AI 앱에 다녀와도 적은 내용은 남아 있어요.
-      </p>
       <ExitReasonAsk kind={props.kind} />
 
       <Step n={1} id="step-idea" title="어떤 앱을 만들지 적기" done={draft.copied}>
         <div>
-          <Label htmlFor="ai-idea">어떤 앱을 만들까요?</Label>
+          <Label htmlFor="ai-idea" className="sr-only">
+            어떤 앱을 만들까요?
+          </Label>
           <Textarea
             id="ai-idea"
             value={draft.idea}
             maxLength={AI_IDEA_MAX}
             onChange={(e) => set({ idea: e.target.value, copied: false })}
-            placeholder="예: 우리 가족 저녁 메뉴 투표 앱"
+            placeholder="예: 우리 가족 저녁 메뉴 투표 앱 (비워 두면 AI가 물어봐요)"
             rows={2}
             autoGrow
             className="min-h-0"
           />
-          <p className="mt-1.5 text-xs text-muted">
-            비워 두면 AI가 어떤 앱인지 물어봐요. 그때 대답해 주면 돼요.
-          </p>
         </div>
         <Button
           className="w-full"
@@ -320,9 +315,6 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
             </>
           )}
         </Button>
-        <p className="text-xs text-muted">
-          적은 내용과 앱을 만드는 규칙을 합친 글이 복사돼요. 다음 단계에서 AI에게 붙여 넣어요.
-        </p>
       </Step>
 
       <Step n={2} id="step-ai" title="AI를 열고 부탁하기" done={draft.opened}>
@@ -331,7 +323,6 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
             먼저 ①에서 부탁 글을 복사해 주세요.
           </p>
         )}
-        <AiLoginNote />
         <div className="grid grid-cols-2 gap-2">
           {AI_LINKS.map((l) => (
             <Button key={l.name} variant={draft.copied ? "default" : "secondary"} asChild>
@@ -346,24 +337,16 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
             </Button>
           ))}
         </div>
-        <div>
-          <p className="text-sm font-medium">AI가 열리면 이렇게 해요</p>
-          <ol className="mt-1 list-decimal space-y-1 pl-5 text-sm">
-            <li>아래쪽 입력창을 꾹 눌러 '붙여넣기'를 골라요.</li>
-            <li>
-              보내기 버튼(↑)을 눌러요. 로그인이 안 돼 있으면 먼저 로그인한 뒤 다시 붙여 넣어요.
-            </li>
-            <li>AI가 코드를 다 쓸 때까지 기다려요. 1~2분 걸릴 수 있어요.</li>
-            <li>코드 상자 오른쪽 위의 '복사'를 누르고, 이 화면(Ourkit)으로 돌아와요.</li>
-          </ol>
-        </div>
+        <ol className="list-decimal space-y-1 pl-5 text-sm" aria-label="AI가 열리면 이렇게 해요">
+          <li>입력창에 붙여 넣고 보내요.</li>
+          <li>코드가 다 나오면(1~2분) 코드 상자의 '복사'를 눌러요.</li>
+          <li>이 화면으로 돌아와요.</li>
+        </ol>
+        <AiLoginNote compact />
         <AiTroubles />
       </Step>
 
       <Step n={3} id="step-code" title="AI가 준 코드 넣기" done={!!check?.ok}>
-        {draft.opened && !draft.code && (
-          <p className="text-sm text-muted">AI 화면에서 복사한 코드를 여기에 붙여 넣어요.</p>
-        )}
         <HtmlSourceField
           id="ai-code"
           value={draft.code}
@@ -408,7 +391,6 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
           <Button variant="secondary" className="w-full" onClick={() => setPreview(true)}>
             <Eye size={18} /> 미리보기
           </Button>
-          <p className="text-xs text-muted">다 됐으면 아래 '공간에 올리기'를 눌러요.</p>
         </Step>
       )}
 
@@ -424,7 +406,8 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
         </div>
       )}
 
-      {!preview && (
+      {/* 코드를 넣기 전에는 올릴 것이 없어서 숨김(아래에 떠서 ①·② 내용을 가리지 않게) */}
+      {!preview && draft.code.trim() && (
         <BottomBar>
           <Button
             size="lg"

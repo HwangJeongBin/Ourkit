@@ -26,10 +26,28 @@ export const AI_LINKS = [
 export const AI_IDEA_MAX = 300;
 
 export function buildPrompt(idea: string): string {
-  return promptFor(
+  return `${promptFor(
     idea.trim().slice(0, AI_IDEA_MAX) || "내가 이어서 설명할게. 설명을 듣고 만들어 줘.",
-  );
+  )}
+
+${MAKE_GUIDE}`;
 }
+
+/**
+ * 새 앱을 만들 때만 붙이는 "잘 만드는 법"(5+3). 템플릿처럼 바로 써 보고, 만든 사람이 앱 안에서 내용을 바꿀 수 있게.
+ * 고치기·검사 고치기 글에는 넣지 않습니다(있던 기능을 그대로 두라고 했는데 편집 화면을 새로 만들지 않게).
+ */
+export const MAKE_GUIDE = `[잘 만드는 법]
+A. 처음 열자마자 써 볼 수 있게 예시 내용(질문·선택지·항목·메뉴 등)을 채워 둬.
+B. 앱의 내용은 코드에 박아 두지 말고 만든 사람이 앱 안에서 바꿀 수 있게 해.
+   - 오른쪽 위 ⚙️ 버튼(ready() 의 me.canEdit 가 true 일 때만 보임) → 내용 편집 화면(추가·고치기·지우기)
+   - ourkit.shared.set("settings", 값) 으로 저장하고, 저장한 게 없으면 예시 내용을 써.
+   - 예: 밸런스 게임은 질문과 두 선택지, 퀴즈는 문제와 보기, 룰렛은 후보를 바꿀 수 있게.
+   - 정답도 바꿀 수 있어야 하면 ourkit.secret.set({ answers: { 키: ["답"] } }) 로 저장(만든 사람만 됨).
+C. 멤버 누구나 보탤 수 있는 것(메뉴 추가, 질문 올리기, 투표 등)은 collection 에 저장하고 누가 했는지 이름을 보여 줘.
+D. 맨 위에 앱 이름과 한 줄 설명, 비어 있을 때 할 일 안내. 누르면 바로 화면이 바뀌게.
+E. 360px 폭에서 옆으로 넘치지 않게, 버튼은 높이 44px 이상, 밝은 카드 모양으로.
+F. alert·confirm·prompt 대신 화면 안에 짧은 안내를 띄워. ourkit 호출이 실패하면 화면에 알려 주고 앱은 계속 동작하게.`;
 
 function promptFor(what: string): string {
   return `너는 휴대폰에서 쓰는 작은 웹앱을 만드는 개발자야. 아래 규칙을 지켜서 만들어 줘.
@@ -42,7 +60,7 @@ function promptFor(what: string): string {
 3. 외부 라이브러리는 ${RUN_CDN.map((u) => u.replace("https://", "")).join(", ")} 에서만 불러와.
    fetch·XMLHttpRequest·localStorage·외부 API는 쓰지 마.
 4. 저장과 친구들과 함께 쓰는 기능은 window.ourkit 으로만 해. 모든 함수는 await 해야 해.
-   - await ourkit.ready() → { me: { name } }
+   - await ourkit.ready() → { me: { name, canEdit } }          : canEdit = 만든 사람·편집자
    - await ourkit.members() → [{ name, isMe }]                : 함께 쓰는 사람들
    - ourkit.me.get(key) / ourkit.me.set(key, 값)            : 나만 보는 저장
    - ourkit.shared.get(key) / ourkit.shared.set(key, 값)    : 모두가 보는 설정(바꾸기는 만든 사람만)

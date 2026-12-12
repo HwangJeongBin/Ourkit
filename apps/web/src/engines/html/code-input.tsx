@@ -27,7 +27,7 @@ import { type ReportError, ReportErrorButton } from "./report-error";
 
 /**
  * 코드 넣는 두 가지 방법: ① AI 답의 코드를 붙여 넣기(대부분) ② AI 가 파일로 줬을 때 .html 파일에서 불러오기.
- * 둘 중 하나만 하면 된다는 걸 "또는" 으로 나눠 보여 줍니다. 파일은 브라우저에서 읽기만 하고 바로 보내지 않습니다.
+ * 붙여 넣기가 대부분이라 파일 불러오기는 아래에 작은 버튼으로 둡니다. 파일은 브라우저에서 읽기만 하고 바로 보내지 않습니다.
  */
 export function HtmlSourceField(props: {
   id: string;
@@ -104,12 +104,6 @@ export function HtmlSourceField(props: {
         )}
       </div>
 
-      <div className="flex items-center gap-3 text-xs text-muted" aria-hidden>
-        <span className="h-px flex-1 bg-line" />
-        또는
-        <span className="h-px flex-1 bg-line" />
-      </div>
-
       <div>
         <input
           ref={file}
@@ -134,17 +128,14 @@ export function HtmlSourceField(props: {
             }
           }}
         />
-        <Button
+        {/* AI가 코드를 파일로 줬을 때만 쓰는 길이라 작게 */}
+        <button
           type="button"
-          variant="secondary"
-          className="w-full"
+          className="inline-flex min-h-11 items-center gap-1.5 text-sm text-muted underline-offset-2 hover:underline"
           onClick={() => file.current?.click()}
         >
-          <FileArrowUp size={18} /> .html 파일에서 불러오기
-        </Button>
-        <p className="mt-1.5 text-xs text-muted">
-          AI가 코드를 파일로 줬을 때만 쓰세요. 코드를 붙여 넣었다면 필요 없어요.
-        </p>
+          <FileArrowUp size={16} /> 파일로 받았나요? .html 파일에서 불러오기
+        </button>
       </div>
     </div>
   );

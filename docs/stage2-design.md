@@ -89,7 +89,7 @@ Worker가 HTML을 내보낼 때 `<head>` 맨 앞에 인라인 `<script>` 하나�
 모든 함수는 Promise를 돌려줍니다. 공간이나 앱을 고르는 인자는 없습니다. 어느 앱의 누구인지는 부모가 정하고, HTML은 바꿀 수 없습니다.
 
 ```js
-await ourkit.ready();                  // { me: { name }, app: { title } }
+await ourkit.ready();                  // { me: { name, canEdit }, app: { title } }
 await ourkit.members();                // [{ name, isMe }]  참여자 이름
 
 // ① 나만의 저장
@@ -174,7 +174,7 @@ await ourkit.photo.remove(id);                  // 올린 사람·앱 만든 사
 3. 외부 라이브러리는 cdn.tailwindcss.com, cdn.jsdelivr.net, unpkg.com, cdnjs.cloudflare.com 에서만 불러와.
    fetch·XMLHttpRequest·localStorage·외부 API는 쓰지 마.
 4. 저장과 친구들과 함께 쓰는 기능은 window.ourkit 으로만 해. 모든 함수는 await 해야 해.
-   - await ourkit.ready() → { me: { name } }
+   - await ourkit.ready() → { me: { name, canEdit } }
    - ourkit.me.get(key) / ourkit.me.set(key, 값)            : 나만 보는 저장
    - ourkit.collection(이름).add(데이터) / .list() / .update(id, 데이터) / .remove(id)
        list 결과: [{ id, data, author: { name, isMe } }]     : 함께 쓰는 기록

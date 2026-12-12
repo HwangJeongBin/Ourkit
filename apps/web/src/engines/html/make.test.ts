@@ -29,6 +29,18 @@ describe("buildPrompt", () => {
     expect(p).toContain("ourkit.room.send(데이터)");
     expect(p).toContain("room 이 아니라 collection");
   });
+  it("새 앱 부탁 글에는 예시 내용과 앱 안 편집(⚙️) 안내가 붙고, 고치기 글에는 붙지 않습니다", () => {
+    const p = buildPrompt("밸런스 게임");
+    expect(p).toContain("[잘 만드는 법]");
+    expect(p).toContain("me.canEdit");
+    expect(p).toContain('ourkit.shared.set("settings", 값)');
+    expect(p).toContain("{ me: { name, canEdit } }");
+    // 규칙 다음에 잘 만드는 법
+    expect(p.indexOf("[규칙]")).toBeLessThan(p.indexOf("[잘 만드는 법]"));
+    expect(buildEditPrompt("버튼 크게", "<p>a</p>")).not.toContain("[잘 만드는 법]");
+    const fix = buildCheckFixPrompt(checkHtml("<script>localStorage.x=1</script>"), "<p>a</p>");
+    expect(fix?.text).not.toContain("[잘 만드는 법]");
+  });
   it("설명이 없으면 이어서 설명한다고 적고, 긴 설명은 자릅니다", () => {
     expect(buildPrompt(" ")).toContain("내가 이어서 설명할게");
     expect(buildPrompt("가".repeat(500))).toContain(`${"가".repeat(300)}\n`);
