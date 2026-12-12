@@ -30,6 +30,17 @@
                 <data android:scheme="ourkit" android:host="auth" />
             </intent-filter>
 
+            <!-- 앱 링크(4-4): 본 주소의 초대·공유·앱 링크를 설치된 앱이 엽니다. 확인 파일은 https://ourkit.app/.well-known/assetlinks.json -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" android:host="ourkit.app" />
+                <data android:pathPrefix="/i/" />
+                <data android:pathPrefix="/l/" />
+                <data android:pathPrefix="/a/" />
+            </intent-filter>
+
         </activity>
 
         <provider

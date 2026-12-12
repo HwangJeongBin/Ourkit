@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "app.ourkit",
+      "sha256_cert_fingerprints": [
+        "8E:46:E2:9D:2E:3C:66:C0:FC:59:4D:82:87:7C:F7:0C:44:B1:83:44:6E:70:14:96:F4:2A:03:B1:BE:43:BE:05"
+      ]
+    }
+  }
+]

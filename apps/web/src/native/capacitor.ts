@@ -2,6 +2,8 @@ import { SecureStorage } from "@aparajita/capacitor-secure-storage";
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
 import { Share } from "@capacitor/share";
+import { WEB_ORIGIN } from "../api";
+import { parseAppLink } from "../lib/app-links";
 import { finishAppLogin, parseAuthReturn } from "../lib/app-login";
 import { installNative } from "../lib/native";
 import { SESSION_EVENT } from "../lib/session";
@@ -36,6 +38,12 @@ export async function startNative() {
 
   const seen = new Set<string>();
   async function onOpenUrl(url: string) {
+    // 본 주소의 초대·공유·앱 링크(앱 링크, 4-4): 같은 화면을 앱 안에서 엶
+    const path = parseAppLink(url, WEB_ORIGIN);
+    if (path) {
+      navigate(path);
+      return;
+    }
     const r = parseAuthReturn(url);
     if (!r || seen.has(url)) return;
     seen.add(url);
@@ -56,7 +64,7 @@ export async function startNative() {
     if (canGoBack) window.history.back();
     else void App.exitApp();
   });
-  // 앱이 꺼져 있다가 ourkit://auth 로 켜진 경우
+  // 앱이 꺼져 있다가 ourkit://auth 나 앱 링크로 켜진 경우
   const launch = await App.getLaunchUrl();
   if (launch?.url) await onOpenUrl(launch.url);
 }

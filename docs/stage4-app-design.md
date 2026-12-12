@@ -43,6 +43,7 @@
 
 - 초대(`/i/…`)·공유(`/l/…`)·앱(`/a/…`) 주소를 설치된 앱이 열려면 유니버설 링크·앱 링크가 필요하고, **자체 도메인**에 `/.well-known/apple-app-site-association`·`assetlinks.json`을 둬야 합니다. 앱이 없으면 지금처럼 웹으로 열립니다.
 - 결정(2026-12-04)대로 도메인은 네이티브 앱 전에 삽니다(.com 약 $11/년).
+- 4-4 Android(2026-12-13): `ourkit.app`(첫해 $4.99)의 `/.well-known/assetlinks.json` 에 지금 APK 서명(Android Studio 디버그 키) 지문을 둠. AndroidManifest 의 `autoVerify` intent-filter 가 `/i/`·`/l/`·`/a/` 를 받고, 앱은 `appUrlOpen` 에서 같은 경로로 이동(`parseAppLink`). Play 출시(4-6) 때 Play 앱 서명 키 지문을 더해야 함. iOS 의 apple-app-site-association 은 Apple 팀 ID가 필요해 4-5에서.
 
 ## 5. 구현 순서 (단계마다 보고, 커밋은 작게)
 
@@ -51,7 +52,7 @@
 | 4-1 준비 | 회원 탈퇴, 신고(승인 시), 앱용 허용 출처, 실시간 1회용 표 | 무료 | 탈퇴 뒤 모든 경로 401·데이터 처리, 표 재사용·만료·다른 앱 거부(cookie·bearer) |
 | 4-2 Android 껍데기 | `apps/mobile`(Capacitor), Bearer 저장, 카카오 로그인 복귀, 공유 시트 | 무료(에뮬레이터·휴대폰 USB) | 로그인 표 1회용·만료, 앱에서 전체 흐름 |
 | 4-3 알림 | FCM, 기기 등록, 새 기록·새 멤버, 설정 | 무료(Firebase) | 다른 공간 사람에게 안 감, 끈 사람에게 안 감, 내용 없음 |
-| 4-4 도메인·링크 | 도메인 연결, 유니버설 링크·앱 링크 | 도메인 약 $11/년 | 링크로 앱 열림·앱 없으면 웹 |
+| 4-4 도메인·링크 ✅ | 도메인 연결, 앱 링크(Android), 직접 만든 앱 공개 | 도메인 $4.99(첫해) | 링크로 앱 열림·앱 없으면 웹 |
 | 4-5 iOS | Apple 로그인, Codemagic 빌드 → TestFlight | Apple 개발자 $99/년 | 아이폰 실제 기기 |
 | 4-6 스토어 준비 | 아이콘·스크린샷·개인정보처리방침·심사 정보, Play 내부 테스트 | Google Play $25(1회) | 사용자 확인 |
 
