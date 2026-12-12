@@ -12,7 +12,7 @@ import { ErrorNote, Page, TopBar } from "../ui/page";
 import { Switch } from "../ui/switch";
 
 /** 탈퇴하면 어떻게 되는지(결정 2026-12-07: 기록은 남기고 이름만 지움). 서버 동작과 같게 유지합니다. */
-const WHAT_HAPPENS = [
+export const WHAT_HAPPENS = [
   "들어가 있는 공간에서 모두 나가요. 공간의 소유자였다면 가장 먼저 들어온 멤버가 이어받아요.",
   "다른 멤버와 함께 쓰던 공간에 남긴 기록과 사진은 그대로 남고, 이름은 '탈퇴한 사용자'로 보여요.",
   "혼자 쓰던 공간(내 공간 포함)은 안의 앱·기록·사진까지 모두 지워져요.",
@@ -61,6 +61,12 @@ export function AccountScreen(props: { me: Me; onLogout: () => void; onDeleted: 
       </Link>
 
       <UsageLogSection />
+
+      <p className="mt-10 text-sm text-muted">
+        <Link to="/privacy" className="underline">
+          개인정보처리방침
+        </Link>
+      </p>
 
       <section className="mt-10" aria-labelledby="delete-account">
         <h2 id="delete-account" className="text-lg font-semibold">

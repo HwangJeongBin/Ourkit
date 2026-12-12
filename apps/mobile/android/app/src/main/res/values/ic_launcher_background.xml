@@ -1,4 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="ic_launcher_background">#FFFFFF</color>
+    <!-- scripts/app-icons.ts 가 씀: 코랄(@ourkit/tokens) -->
+    <color name="ic_launcher_background">#E84C4C</color>
+    <color name="splash_background">#FFF9F2</color>
 </resources>

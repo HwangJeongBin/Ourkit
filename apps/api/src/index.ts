@@ -21,4 +21,5 @@ export {
   type RateRuleName,
   createMemoryRateLimiter,
 } from "./lib/rate-limit";
+export { purgeDeleted } from "./services/purge";
 export type { Database, DbSession, Deps } from "./types";

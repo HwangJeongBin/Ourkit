@@ -21,6 +21,9 @@
   "routes": [{ "pattern": "ourkit.app", "custom_domain": true }],
   "workers_dev": true,
 
+  // 예약 작업(무료 플랜 포함). 매일 03:17(한국 시각, UTC 18:17)에 지운 데이터를 정리합니다(index.ts 의 scheduled).
+  "triggers": { "crons": ["17 18 * * *"] },
+
   // Neon(싱가포르)에 Hyperdrive 로 연결. 세션·권한 데이터가 낡으면 안 되므로 쿼리 캐시는 끈 채로 만듭니다.
   //   npx wrangler hyperdrive create ourkit-db --connection-string="<Neon 직접 연결 URL>" --caching-disabled
   // (2026-12-04 생성: ourkit-db, 캐시 끔. id 는 비밀 값이 아님)

@@ -14,6 +14,7 @@ import { InviteScreen } from "./screens/invite";
 import { LinkScreen } from "./screens/link";
 import { LoginScreen } from "./screens/login";
 import { NewAppScreen } from "./screens/new-app";
+import { PrivacyScreen } from "./screens/privacy";
 import { PublicPageScreen } from "./screens/public-page";
 import { ShareScreen } from "./screens/share";
 import { SpaceScreen } from "./screens/space";
@@ -39,7 +40,7 @@ function useMe() {
 }
 
 /** 로그인 없이 보는 화면 */
-const OPEN_SCREENS = new Set(["link", "publicPage", "invite", "login", "notFound"]);
+const OPEN_SCREENS = new Set(["link", "publicPage", "privacy", "invite", "login", "notFound"]);
 
 /** 사용 기록에 남길 화면 이름. 로그인이 필요한 화면을 로그인 전에 열면 로그인 화면이 보이므로 login. */
 function shownScreen(route: string, me: Me | null | undefined): string | null {
@@ -68,6 +69,7 @@ function Routes() {
   }
   if (route.name === "publicPage")
     return <PublicPageScreen key={route.token} token={route.token} />;
+  if (route.name === "privacy") return <PrivacyScreen />;
   if (me === undefined) return <Loading />;
   if (route.name === "invite") return <InviteScreen token={route.token} me={me} onLogin={reload} />;
   if (route.name === "login") {

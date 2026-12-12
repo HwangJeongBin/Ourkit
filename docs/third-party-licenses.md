@@ -11,7 +11,7 @@ MIT·Apache-2.0·OFL은 저작권 고지를 함께 배포해야 하므로, 앱 �
 | Pretendard | 1.3.9 | SIL OFL 1.1, © 2021 Kil Hyung-jin | https://github.com/orioncactus/pretendard | 본문 글꼴(가변, 다이나믹 서브셋) |
 | Jua (@fontsource/jua) | 5.1.1 | SIL OFL 1.1, © The Jua Project Authors | https://github.com/google/fonts/tree/main/ofl/jua · https://fontsource.org/fonts/jua | 제목·템플릿 이름 글꼴 |
 | Phosphor Icons (@phosphor-icons/react) | 2.1.7 | MIT, © 2020 Phosphor Icons | https://github.com/phosphor-icons/react | 아이콘 |
-| Fluent Emoji Flat (@iconify-json/fluent-emoji-flat) | 1.2.6 | MIT, © Microsoft Corporation | https://github.com/microsoft/fluentui-emoji · https://github.com/iconify/icon-sets | 공유 미리보기(OG) 이미지의 이모지 그림(`apps/web/public/og/*.png`, 빌드 전에 미리 그림) |
+| Fluent Emoji Flat (@iconify-json/fluent-emoji-flat) | 1.2.6 | MIT, © Microsoft Corporation | https://github.com/microsoft/fluentui-emoji · https://github.com/iconify/icon-sets | 공유 미리보기(OG) 이미지의 이모지 그림(`apps/web/public/og/*.png`, 빌드 전에 미리 그림), 휴대폰 앱 아이콘·시작 화면·스토어 그림의 바구니 🧺(`scripts/app-icons.ts`) |
 
 | Kakao SDK for JavaScript | 2.8.5 | Apache-2.0, © 2017 Kakao Corp. | https://developers.kakao.com/docs/latest/ko/javascript/download · `https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js` | 카카오톡 공유 버튼. 번들에 넣지 않고 공유 화면에서 카카오 CDN으로 불러옴(SRI 해시 고정). 이용은 카카오 개발자 이용약관을 따름 |
 

@@ -18,5 +18,7 @@
 
     <style name="AppTheme.NoActionBarLaunch" parent="Theme.SplashScreen">
         <item name="android:background">@drawable/splash</item>
+        <!-- Android 12+ 시작 화면: 크림 배경 + 앱 아이콘(scripts/app-icons.ts) -->
+        <item name="windowSplashScreenBackground">@color/splash_background</item>
     </style>
 </resources>

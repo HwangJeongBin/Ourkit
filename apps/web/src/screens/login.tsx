@@ -6,7 +6,7 @@ import { errorText } from "../lib/errors";
 import { IS_APP } from "../lib/native";
 import { saveSessionToken } from "../lib/session";
 import { track } from "../lib/track";
-import { navigate } from "../router";
+import { Link, navigate } from "../router";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { ErrorNote, Page } from "../ui/page";
@@ -109,6 +109,13 @@ export function LoginScreen(props: { next: string; error: string | null; onLogin
           </form>
         )}
       </div>
+      <p className="mt-8 text-center text-xs text-muted">
+        로그인하면{" "}
+        <Link to="/privacy" className="underline">
+          개인정보처리방침
+        </Link>
+        에 동의하는 것으로 봐요.
+      </p>
     </Page>
   );
 }

@@ -54,9 +54,18 @@
 | 4-3 알림 | FCM, 기기 등록, 새 기록·새 멤버, 설정 | 무료(Firebase) | 다른 공간 사람에게 안 감, 끈 사람에게 안 감, 내용 없음 |
 | 4-4 도메인·링크 ✅ | 도메인 연결, 앱 링크(Android), 직접 만든 앱 공개 | 도메인 $4.99(첫해) | 링크로 앱 열림·앱 없으면 웹 |
 | 4-5 iOS | Apple 로그인, Codemagic 빌드 → TestFlight | Apple 개발자 $99/년 | 아이폰 실제 기기 |
-| 4-6 스토어 준비 | 아이콘·스크린샷·개인정보처리방침·심사 정보, Play 내부 테스트 | Google Play $25(1회) | 사용자 확인 |
+| 4-6 스토어 준비 (진행 중) | 아이콘·스크린샷·개인정보처리방침·심사 정보, Play 내부 테스트 | Google Play $25(1회, 이미 있음) | 사용자 확인 |
 
-돈이 드는 단계(4-4·4-5·4-6)는 시작 전에 다시 여쭙고, 결제·가입은 직접 하십니다.
+돈이 드는 단계(4-4·4-5·4-6)는 시작 전에 다시 여쭙고, 결제·가입은 직접 하십니다. 순서는 4-6(Android)을 4-5(iOS)보다 먼저 합니다(Play 계정이 이미 있음).
+
+### 4-6 진행(2026-12-13)
+
+- 업로드 키: `C:\Users\user\.ourkit-keys\`(저장소 밖)의 `ourkit-upload.jks` 와 `keystore.properties`. `build.gradle` 이 이 파일(또는 `OURKIT_KEYSTORE_PROPS`)이 있을 때만 release 에 서명. 지문 SHA-256 `70:26:…:FC:68` 을 assetlinks 에 더함.
+- 아이콘·시작 화면·스토어 그림: `pnpm --filter @ourkit/web run app:icons`(Fluent Emoji 바구니 🧺, 코랄 바탕). 스크린샷은 `STORE_SHOTS=1 npx playwright test store-shots`.
+- 개인정보처리방침 `/privacy`(로그인 없이), 계정 삭제 안내 `/privacy#delete`. 지운 것은 30일 뒤 매일 예약 작업이 실제로 지움.
+- AAB: `cd apps/mobile/android && ./gradlew bundleRelease` → `app/build/outputs/bundle/release/app-release.aab`.
+- 등록 문구·양식 답변: `apps/mobile/store/listing.md`.
+- 남은 일: Play 앱 서명 키 지문을 assetlinks 에 더하기, 심사용 로그인 방법, 공개 연락처 이메일(`OPERATOR_EMAIL`).
 
 ## 6. 정한 것 (2026-12-07)
 

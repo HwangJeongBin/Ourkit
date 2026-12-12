@@ -54,3 +54,9 @@ export const PHOTO_TYPES = ["image/jpeg", "image/png", "image/webp"] as const;
 export type PhotoType = (typeof PHOTO_TYPES)[number];
 /** 휴대폰에서 줄일 때 긴 변의 최대 픽셀 */
 export const PHOTO_MAX_SIDE = 1600;
+
+/**
+ * 지운 공간·앱·기록을 DB 에서 완전히 지우기까지의 기간(4-6, 개인정보처리방침과 같은 값).
+ * 지우면 바로 화면에서 사라지고, 이 기간 동안은 이어 받기(삭제 표시)용으로만 남습니다.
+ */
+export const DELETED_RETENTION_DAYS = 30;

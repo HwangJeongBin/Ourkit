@@ -1,5 +1,14 @@
 apply plugin: 'com.android.application'
 
+// Play 업로드 키(4-6). 키와 비밀번호는 저장소 밖에 둡니다.
+// 기본 위치는 ~/.ourkit-keys/keystore.properties, OURKIT_KEYSTORE_PROPS 로 바꿀 수 있습니다.
+// 파일이 없으면 release 는 서명 없이 만들어집니다(디버그 빌드는 상관없음).
+def keystorePropsFile = file(System.getenv("OURKIT_KEYSTORE_PROPS") ?: "${System.getProperty('user.home')}/.ourkit-keys/keystore.properties")
+def keystoreProps = new Properties()
+if (keystorePropsFile.exists()) {
+    keystorePropsFile.withInputStream { keystoreProps.load(it) }
+}
+
 android {
     namespace = "app.ourkit"
     compileSdk = rootProject.ext.compileSdkVersion
@@ -16,8 +25,21 @@ android {
             ignoreAssetsPattern = '!.svn:!.git:!.ds_store:!*.scc:.*:!CVS:!thumbs.db:!picasa.ini:!*~'
         }
     }
+    signingConfigs {
+        if (keystoreProps['storeFile']) {
+            upload {
+                storeFile file(keystoreProps['storeFile'])
+                storePassword keystoreProps['storePassword']
+                keyAlias keystoreProps['keyAlias']
+                keyPassword keystoreProps['keyPassword']
+            }
+        }
+    }
     buildTypes {
         release {
+            if (keystoreProps['storeFile']) {
+                signingConfig signingConfigs.upload
+            }
             minifyEnabled false
             proguardFiles getDefaultProguardFile('proguard-android.txt'), 'proguard-rules.pro'
         }

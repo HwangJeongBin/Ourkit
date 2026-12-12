@@ -53,6 +53,7 @@ export type Route =
   | { name: "share"; appId: string }
   | { name: "link"; token: string; standalone: boolean }
   | { name: "publicPage"; token: string }
+  | { name: "privacy" }
   | { name: "notFound" };
 
 export function matchRoute(pathWithSearch: string): Route {
@@ -70,6 +71,7 @@ export function matchRoute(pathWithSearch: string): Route {
       spaceId: url.searchParams.get("space") || null,
     };
   }
+  if (a === "privacy" && n === 1) return { name: "privacy" };
   if (a === "login" && n === 1) {
     return {
       name: "login",

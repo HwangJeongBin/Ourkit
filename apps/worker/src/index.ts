@@ -1,4 +1,11 @@
-import { createApp, createKakaoClient, discordWebhook, fcmSender, loadConfig } from "@ourkit/api";
+import {
+  createApp,
+  createKakaoClient,
+  discordWebhook,
+  fcmSender,
+  loadConfig,
+  purgeDeleted,
+} from "@ourkit/api";
 import { createWebCore } from "@ourkit/web/server/core";
 import {
   bindingRateLimiter,
@@ -100,5 +107,15 @@ export default {
       return web.fetch(req, env, ctx);
     }
     return env.ASSETS.fetch(req);
+  },
+
+  /** 하루 한 번(wrangler.jsonc 의 triggers): 지운 지 30일 지난 공간·앱·기록을 완전히 지움(4-6). */
+  async scheduled(_event, env, ctx) {
+    const { db, close } = hyperdriveDatabase(env).open();
+    ctx.waitUntil(
+      purgeDeleted(db, new Date())
+        .then((n) => console.log("purgeDeleted", JSON.stringify(n)))
+        .finally(close),
+    );
   },
 } satisfies ExportedHandler<Env>;
