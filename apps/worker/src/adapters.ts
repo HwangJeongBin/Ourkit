@@ -40,6 +40,7 @@ export function bindingRateLimiter(env: Env, now: () => Date): RateLimiter {
     secretTry: env.RL_SECRET_TRY,
     photoUpload: env.RL_PHOTO_UPLOAD,
     report: env.RL_REPORT,
+    events: env.RL_EVENTS,
   };
   return {
     async take(key, rule) {

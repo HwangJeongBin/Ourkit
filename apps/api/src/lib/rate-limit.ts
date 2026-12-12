@@ -24,6 +24,8 @@ export const RATE_RULES = {
   photoUpload: { capacity: 10, windowMs: 60_000 },
   /** 공개 링크 신고: 같은 링크·같은 IP 에서(신고 도배·자동 닫기 남용 방지) */
   report: { capacity: 3, windowMs: 60_000 },
+  /** 사용 기록 묶음: 같은 IP 에서, 그리고 방문 하나가(넘치면 조용히 버림). 화면은 10초마다 보냄 */
+  events: { capacity: 60, windowMs: 60_000 },
 } satisfies Record<string, RateRule>;
 
 export type RateRuleName = keyof typeof RATE_RULES;

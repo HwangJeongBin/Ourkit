@@ -2,6 +2,7 @@ import { DELETED_USER_NAME } from "@ourkit/schema";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import type { Db } from "../db/client";
 import {
+  events,
   appKv,
   authIdentities,
   pushDevices,
@@ -47,6 +48,8 @@ export async function deleteAccount(db: Db, userId: string, now: Date) {
     await tx.delete(pushSent).where(eq(pushSent.userId, userId));
     // 아직 안 쓴 로그인·실시간 표도 버립니다(탈퇴 직전에 받은 표로 다시 들어오지 못하게).
     await tx.delete(tickets).where(sql`${tickets.payload}->>'userId' = ${userId}`);
+    // 사용 기록(설계 usage-logging 3장: 탈퇴하면 바로 지움)
+    await tx.delete(events).where(eq(events.userId, userId));
   });
   return { left };
 }

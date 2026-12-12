@@ -1,6 +1,7 @@
 import type { EngineId, LinkLevel, LinkVisibility, NicknameMode, SpaceKind } from "@ourkit/schema";
 import { sql } from "drizzle-orm";
 import {
+  bigserial,
   boolean,
   check,
   customType,
@@ -395,4 +396,30 @@ export const pushSent = pgTable(
     sentAt: timestamp("sent_at", { withTimezone: true }).notNull(),
   },
   (t) => [primaryKey({ columns: [t.userId, t.appId] })],
+);
+
+/**
+ * 사용 기록(설계 docs/usage-logging-design.md 3장). 이름·속성은 @ourkit/schema 의 TrackedEvent 목록으로만 받습니다.
+ * 기록 내용·코드·이름·IP·User-Agent 는 남기지 않습니다. 90일 지난 것은 새 기록을 넣을 때 조금씩 지웁니다.
+ * 탈퇴하면 그 사람 기록을 지웁니다. 남기기만 하는 표라 users 에 외래 키를 걸지 않습니다.
+ */
+export const events = pgTable(
+  "events",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    at: timestamp("at", { withTimezone: true }).notNull(),
+    name: text("name").notNull(),
+    props: jsonb("props").$type<Record<string, unknown>>().notNull(),
+    userId: uuid("user_id"),
+    visitId: text("visit_id").notNull(),
+    platform: text("platform").$type<"web" | "android" | "ios">().notNull(),
+    appVer: text("app_ver").notNull(),
+    spaceKind: text("space_kind").$type<SpaceKind>(),
+    template: text("template"),
+  },
+  (t) => [
+    index("events_at_idx").on(t.at),
+    index("events_name_at_idx").on(t.name, t.at),
+    index("events_user_idx").on(t.userId),
+  ],
 );

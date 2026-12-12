@@ -50,6 +50,13 @@
       "when": 1796994660690,
       "tag": "0006_space_kinds",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1797077263543,
+      "tag": "0007_usage_events",
+      "breakpoints": true
     }
   ]
 }
