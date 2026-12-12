@@ -4,21 +4,28 @@
  *   pnpm --filter @ourkit/api run mod -- reports [appId]
  *   pnpm --filter @ourkit/api run mod -- block <appId>
  *   pnpm --filter @ourkit/api run mod -- unblock <appId>
+ * 오류 알리기(사용자가 보낸 오류와 코드):
+ *   pnpm --filter @ourkit/api run mod -- errors [all]      아직 고치지 않은 것(all: 전부)
+ *   pnpm --filter @ourkit/api run mod -- error <id>        자세히 보기, 코드는 error-<id 앞 8자>.html 로 저장
+ *   pnpm --filter @ourkit/api run mod -- fixed <id> [한마디] 고쳤다고 표시(다음 방문 때 보낸 사람에게 알림)
  * 닫으면 새 참여·보기가 바로 막히고, 이미 열린 실시간 연결은 권한 재확인(최대 10분) 때 끊깁니다.
  */
+import { writeFileSync } from "node:fs";
 import { isUuid } from "../lib/tokens";
+import { getErrorReport, listErrorReports, markFixed } from "../services/error-reports";
 import { blockLink, listReports, unblockLink } from "../services/reports";
 import { createDb } from "./client";
 
-const USAGE = "사용법: mod reports [appId] | mod block <appId> | mod unblock <appId>";
+const USAGE =
+  "사용법: mod reports [appId] | mod block <appId> | mod unblock <appId> | mod errors [all] | mod error <id> | mod fixed <id> [한마디]";
 const url = process.env.DATABASE_URL;
 if (!url) {
   console.error("DATABASE_URL 이 없습니다.");
   process.exit(1);
 }
-const [cmd, arg] = process.argv.slice(2).filter((a) => a !== "--");
-if (arg !== undefined && !isUuid(arg)) {
-  console.error("appId 는 UUID 여야 합니다.");
+const [cmd, arg, ...rest] = process.argv.slice(2).filter((a) => a !== "--");
+if (arg !== undefined && !(cmd === "errors" && arg === "all") && !isUuid(arg)) {
+  console.error("id 는 UUID 여야 합니다.");
   process.exit(1);
 }
 
@@ -43,6 +50,45 @@ try {
           ? "링크를 닫았습니다."
           : "링크를 다시 열었습니다(지금까지 신고는 확인한 것으로 봄)."
         : "이 앱은 링크를 만든 적이 없습니다.",
+    );
+  } else if (cmd === "errors") {
+    const rows = await listErrorReports(db, { all: arg === "all" });
+    if (rows.length === 0)
+      console.log(arg === "all" ? "오류 알림이 없습니다." : "고칠 오류 알림이 없습니다.");
+    for (const r of rows) {
+      const state = r.fixedAt ? `고침 ${t(r.fixedAt)}` : "새것";
+      const what = [
+        r.issues.length ? `검사 ${r.issues.join(",")}` : "",
+        r.uploadCode ? `올리기 ${r.uploadCode}` : "",
+        r.errors[0] ? `오류 ${r.errors[0].message.replace(/\s+/g, " ").slice(0, 80)}` : "",
+      ].filter(Boolean);
+      console.log(
+        `${t(r.createdAt)}  ${r.id}  [${state}]  ${r.where} · ${r.userName} · ${r.spaceName ?? "-"} · ${Math.round(r.htmlBytes / 1024)}KB`,
+      );
+      if (what.length) console.log(`    ${what.join(" · ")}`);
+    }
+  } else if (cmd === "error" && arg) {
+    const r = await getErrorReport(db, arg);
+    if (!r) {
+      console.log("찾을 수 없습니다.");
+    } else {
+      const file = `error-${r.id.slice(0, 8)}.html`;
+      writeFileSync(file, r.html, "utf8");
+      console.log(`받은 때 ${t(r.createdAt)} · 어디서 ${r.where} · ${r.platform} ${r.appVer}`);
+      console.log(`공간 ${r.spaceId ?? "-"} · 앱 ${r.appId ?? "-"}`);
+      console.log(
+        `고침 ${t(r.fixedAt)}${r.fixNote ? ` · ${r.fixNote}` : ""} · 알려 드림 ${t(r.seenAt)}`,
+      );
+      if (r.idea) console.log(`설명: ${r.idea}`);
+      if (r.issues.length) console.log(`검사 항목: ${r.issues.join(", ")}`);
+      if (r.uploadCode) console.log(`올리기 실패: ${r.uploadCode}`);
+      for (const e of r.errors) console.log(`  [${e.kind}] ${e.message}`);
+      console.log(`코드를 ${file} 로 저장했습니다.`);
+    }
+  } else if (cmd === "fixed" && arg) {
+    const ok = await markFixed(db, arg, rest.join(" ") || null, new Date());
+    console.log(
+      ok ? "고쳤다고 표시했습니다. 다음 방문 때 보낸 사람에게 알려 드립니다." : "찾을 수 없습니다.",
     );
   } else {
     console.error(USAGE);

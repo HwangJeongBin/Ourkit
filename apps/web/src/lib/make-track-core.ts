@@ -25,6 +25,8 @@ export const RESUME_MS = 30 * 60 * 1000;
 export const ASK_GAP_MS = 7 * 24 * 60 * 60 * 1000;
 /** 한 번에 남기는 미리보기 오류 수(같은 오류는 한 번) */
 export const PREVIEW_ERRORS_MAX = 5;
+/** 고쳐 달라는 글을 이만큼 복사하면 "코드를 보내 주시면 저희가 볼게요"를 묻습니다(설계 7장). */
+export const REPORT_ASK_ROUND = 3;
 
 export const PENDING_KEY = "ourkit.make.pending";
 export const ASK_KEY = "ourkit.make.ask";
@@ -32,6 +34,7 @@ export const ASKED_KEY = "ourkit.make.asked";
 
 export type ExitReason = Extract<TrackedEvent, { name: "make_exit_reason" }>["props"]["reason"];
 type PreviewKind = Extract<TrackedEvent, { name: "make_preview_error" }>["props"]["kind"];
+export type ReportWhere = Extract<TrackedEvent, { name: "error_report" }>["props"]["where"];
 
 export interface KeyValueStore {
   getItem(key: string): string | null;
@@ -62,6 +65,8 @@ interface Snapshot {
   errorSig?: string;
   rounds: number;
   hadCode: boolean;
+  /** 이번 만들기에서 코드를 보내 달라고 이미 물었는지 */
+  reportAsked?: boolean;
 }
 
 const cap = (ms: number) => Math.min(EVENT_MAX_AGO_MS, Math.max(0, Math.round(ms)));
@@ -211,10 +216,29 @@ export function createMakeSession(deps: MakeDeps, space: string, kind?: SpaceKin
       seenErrors.add(sig);
       t({ name: "make_preview_error", props: { kind: kind as PreviewKind, sig } });
     },
-    /** "고쳐 달라는 글" 복사(몇 번째인지 함께) */
-    fixCopy(issues: string[] = s.issues) {
+    /**
+     * "고쳐 달라는 글" 복사(몇 번째인지 함께). 세 번째부터 한 번만 true:
+     * 화면이 "잘 안 되나요? 코드를 보내 주시면 저희가 볼게요"를 묻습니다.
+     */
+    fixCopy(issues: string[] = s.issues): boolean {
       s.rounds += 1;
       t({ name: "make_fix_copy", props: { issues: issues.slice(0, 20), round: s.rounds } });
+      if (s.rounds < REPORT_ASK_ROUND || s.reportAsked) return false;
+      s.reportAsked = true;
+      t({ name: "error_report_ask", props: { action: "shown" } });
+      return true;
+    },
+    /** 코드를 보내 달라는 물음에 답함 */
+    reportAsk(action: "send" | "later") {
+      t({ name: "error_report_ask", props: { action } });
+    },
+    /** "Ourkit에 이 오류 알리기"를 보냄(성공 여부) */
+    reported(where: ReportWhere, ok: boolean) {
+      t({ name: "error_report", props: { where, ok } });
+    },
+    /** 지금까지 고쳐 달라는 글을 복사한 횟수 */
+    get rounds() {
+      return s.rounds;
     },
     upload(ok: boolean, code?: string) {
       const valid = code && /^[a-z][a-z0-9_-]{0,39}$/.test(code) ? code : undefined;

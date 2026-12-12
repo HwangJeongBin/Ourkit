@@ -4,6 +4,7 @@ import { copyText } from "../../lib/share";
 import { useToast } from "../../ui/toast";
 import { fixRequest } from "./make";
 import type { RunError } from "./messages";
+import { ReportErrorButton } from "./report-error";
 
 /** 화면에 모아 두는 오류 수 */
 export const MAX_ERRORS = 30;
@@ -12,7 +13,13 @@ export const MAX_ERRORS = 30;
  * 실행 중 오류 알림(설계 2장 ⑥). 화면 위에 "문제가 생겼어요"와
  * AI 에게 보낼 고치기 문장 복사 버튼을 띄웁니다. 만든 사람·편집자·미리보기에만 보여 줍니다.
  */
-export function ProblemBanner(props: { errors: RunError[]; onCopy?: () => void }) {
+export function ProblemBanner(props: {
+  errors: RunError[];
+  onCopy?: () => void;
+  /** 있으면 "Ourkit에 이 오류 알리기"를 보여 줌(지금까지 모인 오류를 넘김) */
+  onReport?: (errors: RunError[]) => Promise<void>;
+}) {
+  const report = props.onReport;
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [hidden, setHidden] = useState(0);
@@ -65,6 +72,11 @@ export function ProblemBanner(props: { errors: RunError[]; onCopy?: () => void }
         >
           <Copy size={16} /> AI에게 보낼 문장 복사
         </button>
+        {report && (
+          <div className="mt-2">
+            <ReportErrorButton dark onReport={() => report(props.errors)} />
+          </div>
+        )}
         {open && (
           <ul className="mt-2 max-h-48 overflow-auto text-xs opacity-90">
             {props.errors.map((x, i) => (

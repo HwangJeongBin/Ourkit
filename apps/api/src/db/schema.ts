@@ -423,3 +423,36 @@ export const events = pgTable(
     index("events_user_idx").on(t.userId),
   ],
 );
+
+/**
+ * Ourkit에 오류 알리기(설계 docs/usage-logging-design.md 12장). 사용자가 직접 보낼 때만 오류 내용과 그때의 코드를
+ * 받습니다. 운영자가 보고 고치면 fixed_at 을 채우고, 다음 방문 때 "보내 주신 오류를 고쳤어요"를 보여 준 뒤 seen_at 을
+ * 채웁니다. 90일 지난 것은 새로 받을 때 지우고, 탈퇴하면 그 사람 것을 지웁니다.
+ */
+export const errorReports = pgTable(
+  "error_reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    spaceId: uuid("space_id").references(() => spaces.id, { onDelete: "set null" }),
+    appId: uuid("app_id").references(() => apps.id, { onDelete: "set null" }),
+    where: text("where").$type<"check" | "preview" | "upload" | "repeat">().notNull(),
+    issues: jsonb("issues").$type<string[]>().notNull(),
+    errors: jsonb("errors").$type<{ kind: string; message: string }[]>().notNull(),
+    uploadCode: text("upload_code"),
+    idea: text("idea"),
+    html: text("html").notNull(),
+    platform: text("platform").$type<"web" | "android" | "ios">().notNull(),
+    appVer: text("app_ver").notNull(),
+    createdAt: createdAt(),
+    fixedAt: timestamp("fixed_at", { withTimezone: true }),
+    fixNote: text("fix_note"),
+    seenAt: timestamp("seen_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("error_reports_user_idx").on(t.userId, t.createdAt),
+    index("error_reports_created_idx").on(t.createdAt),
+  ],
+);

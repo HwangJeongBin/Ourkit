@@ -23,6 +23,7 @@ import {
   buildCheckFixPrompt,
   checkProblems,
 } from "./make";
+import { type ReportError, ReportErrorButton } from "./report-error";
 
 /**
  * 코드 넣는 두 가지 방법: ① AI 답의 코드를 붙여 넣기(대부분) ② AI 가 파일로 줬을 때 .html 파일에서 불러오기.
@@ -185,6 +186,8 @@ export function CheckList(props: {
   source: string;
   /** 사용 기록용: 고쳐 달라는 글(또는 AI에게 보낼 말)을 복사했을 때 */
   onFixCopy?: () => void;
+  /** 있으면 고칠 점이 있을 때 "Ourkit에 이 오류 알리기"를 보여 줌 */
+  onReport?: ReportError;
 }) {
   const fix = buildCheckFixPrompt(props.check, props.source);
   const problems = checkProblems(props.check);
@@ -209,7 +212,15 @@ export function CheckList(props: {
           );
         })}
       </ul>
-      {fix && <FixGuide key={fix.text} fix={fix} tone={tone} onCopy={props.onFixCopy} />}
+      {fix && (
+        <FixGuide
+          key={fix.text}
+          fix={fix}
+          tone={tone}
+          onCopy={props.onFixCopy}
+          onReport={tone === "info" ? undefined : props.onReport}
+        />
+      )}
     </div>
   );
 }
@@ -247,6 +258,7 @@ function FixGuide(props: {
   fix: { kind: "ask" | "fix"; text: string };
   tone: keyof typeof GUIDE_TONE;
   onCopy?: () => void;
+  onReport?: ReportError;
 }) {
   const blocked = props.tone === "error";
   const toast = useToast();
@@ -315,6 +327,7 @@ function FixGuide(props: {
       </div>
       <AiLoginNote compact />
       {!blocked && <p className="text-xs text-muted">이대로 올려도 앱은 열려요.</p>}
+      {props.onReport && <ReportErrorButton onReport={props.onReport} />}
     </section>
   );
 }

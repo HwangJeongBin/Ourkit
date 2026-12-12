@@ -80,6 +80,9 @@ describe("사용 기록 보기(stats)", () => {
         },
       },
       { name: "make_exit_reason", props: { reason: "error_stuck" }, d: 2 },
+      { name: "error_report_ask", props: { action: "shown" } },
+      { name: "error_report_ask", props: { action: "send" } },
+      { name: "error_report", props: { where: "repeat", ok: true } },
       { name: "app_open", props: { engine: "qna", via: "space", load_ms: 300 }, template: "user" },
       { name: "app_open", props: { engine: "html", via: "push", load_ms: 900 }, template: "user" },
       {
@@ -148,6 +151,14 @@ describe("사용 기록 보기(stats)", () => {
         .sort(),
     ).toEqual(["not_html", "too_big"]);
     expect(table(make, '"어디서')).toEqual([{ 이유: "error_stuck", 번: 1 }]);
+    expect(table(make, "Ourkit에 오류 알리기")).toEqual([
+      { 어디서: "repeat", 성공: "true", 번: 1, 사람: 1 },
+    ]);
+    expect(
+      table(make, '"코드를 보내')
+        .map((r) => r.고른_것)
+        .sort(),
+    ).toEqual(["send", "shown"]);
 
     const errs = out.errors ?? [];
     expect(table(errs, "앱 실행 오류")).toEqual([

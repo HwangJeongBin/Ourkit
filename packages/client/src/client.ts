@@ -12,8 +12,11 @@ import {
   DataMemberList,
   type DevLoginInput,
   type ErrorCode,
+  ErrorReportCreated,
+  type ErrorReportInput,
   type EventBatch,
   EventBatchResult,
+  FixedErrorReportList,
   HtmlSource,
   HtmlUploadResult,
   HtmlVersionList,
@@ -508,6 +511,14 @@ export function createOurkitClient(options: OurkitClientOptions) {
     /** 공개 공간 대표 페이지(/p/…). 로그인 없이. */
     publicPage: (token: string) =>
       request("GET", `/public/p/${seg(token)}`, PublicPage, undefined, { anonymous: true }),
+    /** Ourkit에 오류 알리기: 사용자가 눌렀을 때만 오류와 그때의 코드를 보냅니다. */
+    errorReports: {
+      send: (input: ErrorReportInput) =>
+        request("POST", "/error-reports", ErrorReportCreated, input),
+      /** 고쳤다고 아직 알려 드리지 않은 것 */
+      fixed: () => request("GET", "/me/error-reports/fixed", FixedErrorReportList),
+      seen: (id: string) => request("POST", `/me/error-reports/${seg(id)}/seen`, Ok, {}),
+    },
     /** 사용 기록 보내기. 화면을 떠날 때는 keepalive 로 보내 끝까지 가게 합니다. */
     events: {
       send: (batch: EventBatch, opts: { keepalive?: boolean } = {}) =>

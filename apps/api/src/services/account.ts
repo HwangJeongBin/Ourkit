@@ -5,6 +5,7 @@ import {
   events,
   appKv,
   authIdentities,
+  errorReports,
   pushDevices,
   pushMutes,
   pushSent,
@@ -50,6 +51,8 @@ export async function deleteAccount(db: Db, userId: string, now: Date) {
     await tx.delete(tickets).where(sql`${tickets.payload}->>'userId' = ${userId}`);
     // 사용 기록(설계 usage-logging 3장: 탈퇴하면 바로 지움)
     await tx.delete(events).where(eq(events.userId, userId));
+    // 보내 준 오류 알림(코드 포함)도 지움
+    await tx.delete(errorReports).where(eq(errorReports.userId, userId));
   });
   return { left };
 }

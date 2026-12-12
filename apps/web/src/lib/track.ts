@@ -51,13 +51,18 @@ function platform() {
   return /android/i.test(navigator.userAgent) ? ("android" as const) : ("ios" as const);
 }
 
+/** 어느 기기·어느 버전인지(사용 기록과 오류 알리기에 함께 씀) */
+export const CLIENT = {
+  platform: platform(),
+  appVer: String(import.meta.env.VITE_APP_VER ?? "dev").slice(0, 20),
+};
+
 const tracker = createTracker({
   send: (batch, keepalive) => api.events.send(batch, { keepalive }),
   now: () => performance.now(),
   enabled: trackingEnabled,
   visitId: newVisitId(),
-  platform: platform(),
-  appVer: String(import.meta.env.VITE_APP_VER ?? "dev").slice(0, 20),
+  ...CLIENT,
 });
 
 const screens = createScreenTracker(tracker, () => performance.now());

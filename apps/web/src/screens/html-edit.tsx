@@ -16,10 +16,19 @@ import {
   UploadWarnDialog,
   scrollToFixGuide,
 } from "../engines/html/code-input";
-import { buildEditPrompt, checkHtml, checkProblems, cleanPasted } from "../engines/html/make";
+import {
+  buildEditPrompt,
+  checkHtml,
+  checkProblems,
+  checkSummary,
+  cleanPasted,
+} from "../engines/html/make";
+import type { RunError } from "../engines/html/messages";
 import { PreviewSheet } from "../engines/html/preview";
+import { toReportErrors } from "../engines/html/report-error";
 import { errorText } from "../lib/errors";
 import { copyText } from "../lib/share";
+import { CLIENT, track } from "../lib/track";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Confirm } from "../ui/confirm";
@@ -160,6 +169,20 @@ function CodeSection(props: { app: AppDetail; me: Me; onSaved: (a: AppDetail) =>
   const source = useMemo(() => cleanPasted(code), [code]);
   const check = useMemo(() => (source ? checkHtml(source) : null), [source]);
 
+  /** Ourkit에 이 오류 알리기(이 앱의 id 와 함께) */
+  const report = async (where: "check" | "preview", errors: RunError[] = []) => {
+    await api.errorReports.send({
+      where,
+      spaceId: props.app.spaceId,
+      appId,
+      issues: check ? checkSummary(check).issues : [],
+      errors: toReportErrors(errors),
+      html: source,
+      ...CLIENT,
+    });
+    track({ name: "error_report", props: { where, ok: true } });
+  };
+
   const loadVersions = useCallback(
     () =>
       api.apps.html
@@ -227,7 +250,7 @@ function CodeSection(props: { app: AppDetail; me: Me; onSaved: (a: AppDetail) =>
 
       <Section title="새 코드로 바꾸기">
         <HtmlSourceField id="new-code" value={code} onChange={setCode} onError={r.setErr} />
-        {check && <CheckList check={check} source={source} />}
+        {check && <CheckList check={check} source={source} onReport={() => report("check")} />}
         {check?.ok && (
           <div className="flex gap-2">
             <Button variant="secondary" className="flex-1" onClick={() => setPreview(true)}>
@@ -305,6 +328,7 @@ function CodeSection(props: { app: AppDetail; me: Me; onSaved: (a: AppDetail) =>
           title={props.app.title}
           me={props.me.displayName}
           onClose={() => setPreview(false)}
+          onReport={(errors) => report("preview", errors)}
         >
           <Button size="lg" onClick={() => upload()} disabled={r.busy}>
             이 코드로 바꾸기

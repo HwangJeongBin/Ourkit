@@ -1,5 +1,11 @@
 import { OurkitApiError } from "@ourkit/client";
-import { APP_TITLE_MAX, type SpaceKind, isGroupSpace, sizeBucket } from "@ourkit/schema";
+import {
+  APP_TITLE_MAX,
+  type ErrorReportInput,
+  type SpaceKind,
+  isGroupSpace,
+  sizeBucket,
+} from "@ourkit/schema";
 import { ArrowSquareOut, Check, CheckCircle, Copy, Eye, X } from "@phosphor-icons/react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
@@ -23,12 +29,15 @@ import {
   cleanPasted,
   guessTitle,
 } from "../engines/html/make";
+import type { RunError } from "../engines/html/messages";
 import { PreviewSheet } from "../engines/html/preview";
+import { ReportErrorButton, toReportErrors } from "../engines/html/report-error";
 import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
 import { useExitReasonAsk, useMakeSession } from "../lib/make-track";
-import type { ExitReason } from "../lib/make-track-core";
+import type { ExitReason, ReportWhere } from "../lib/make-track-core";
 import { copyText } from "../lib/share";
+import { CLIENT } from "../lib/track";
 import { navigate } from "../router";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -125,6 +134,12 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
   const [err, setErr] = useState<string | null>(null);
   /** 고칠 점이 남은 채로 올리려 할 때 묻는 창에 보여 줄 문제 */
   const [warn, setWarn] = useState<string[] | null>(null);
+  /** 올리기에 실패한 이유(오류 알리기에 함께 보냄) */
+  const [failCode, setFailCode] = useState<string | null>(null);
+  /** 세 번째로 고쳐 달라는 글을 복사하면 코드를 보내 달라고 묻기 */
+  const [askReport, setAskReport] = useState(false);
+  /** 미리보기에서 마지막으로 본 실행 오류(묻기 카드로 보낼 때 함께) */
+  const runErrors = useRef<RunError[]>([]);
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
 
   useEffect(() => {
@@ -168,6 +183,30 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
     const { result, issues } = checkSummary(check);
     log.check(result, issues);
   }, [log, check]);
+
+  const fixCopied = (issues?: string[]) => {
+    if (log.fixCopy(issues)) setAskReport(true);
+  };
+
+  /** Ourkit에 이 오류 알리기: 지금 코드·검사 결과와 함께 보냄. 실패하면 던져서 버튼이 알려 줌 */
+  const report = async (where: ReportWhere, extra: Partial<ErrorReportInput> = {}) => {
+    try {
+      await api.errorReports.send({
+        where,
+        spaceId: props.spaceId,
+        issues: check ? checkSummary(check).issues : [],
+        errors: toReportErrors(runErrors.current),
+        ...(draft.idea.trim() && { idea: draft.idea.trim() }),
+        html: source || draft.code,
+        ...CLIENT,
+        ...extra,
+      });
+      log.reported(where, true);
+    } catch (e) {
+      log.reported(where, false);
+      throw e;
+    }
+  };
 
   const copyAsk = async () => {
     const ok = await copyText(ask);
@@ -219,6 +258,7 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
     }
     setBusy(true);
     setErr(null);
+    setFailCode(null);
     try {
       const app = await api.apps.create(props.spaceId, { engine: "html", title, html: source });
       log.upload(true);
@@ -229,7 +269,9 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
       toast("공간에 올렸어요");
       navigate(`/a/${app.id}`, { replace: true });
     } catch (e) {
-      log.upload(false, e instanceof OurkitApiError ? e.code : "unknown");
+      const code = e instanceof OurkitApiError ? e.code : "unknown";
+      log.upload(false, code);
+      setFailCode(code);
       setPreview(false);
       setErr(errorText(e));
       setBusy(false);
@@ -327,13 +369,28 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
           value={draft.code}
           onChange={(code) => {
             setErr(null);
+            setFailCode(null);
             set({ code });
           }}
           onError={setErr}
           pasteFirst={draft.opened}
           onPasted={(how, n) => log.paste(sizeBucket(n), how)}
         />
-        {check && <CheckList check={check} source={source} onFixCopy={() => log.fixCopy()} />}
+        {check && (
+          <CheckList
+            check={check}
+            source={source}
+            onFixCopy={() => fixCopied()}
+            onReport={() => report("check")}
+          />
+        )}
+        {askReport && source && (
+          <ReportAsk
+            onSend={() => report("repeat")}
+            onAnswer={(a) => log.reportAsk(a)}
+            onClose={() => setAskReport(false)}
+          />
+        )}
       </Step>
 
       {check?.ok && (
@@ -356,8 +413,14 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
       )}
 
       {err && (
-        <div className="mt-3">
+        <div className="mt-3 space-y-2">
           <ErrorNote>{err}</ErrorNote>
+          {failCode && (
+            <ReportErrorButton
+              key={failCode}
+              onReport={() => report("upload", { uploadCode: failCode })}
+            />
+          )}
         </div>
       )}
 
@@ -381,8 +444,12 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
           title={title || "미리보기"}
           me={props.myName}
           onClose={() => setPreview(false)}
-          onRunError={(e) => log.previewError(e.kind, e.message)}
-          onFixCopy={() => log.fixCopy(["run_error"])}
+          onRunError={(e) => {
+            log.previewError(e.kind, e.message);
+            runErrors.current = [...runErrors.current, e].slice(-10);
+          }}
+          onFixCopy={() => fixCopied(["run_error"])}
+          onReport={(errors) => report("preview", { errors: toReportErrors(errors) })}
         >
           <Button size="lg" onClick={() => upload()} disabled={!canUpload}>
             공간에 올리기
@@ -416,6 +483,75 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
         onClose={() => setDialog(null)}
       />
     </Page>
+  );
+}
+
+/**
+ * 고쳐 달라는 글을 세 번째 복사했을 때(설계 7장): AI와 몇 번을 주고받아도 안 고쳐지는 오류는 Ourkit 쪽 문제일 수
+ * 있어서, 코드를 보내 달라고 한 번만 묻습니다. 보내면 고친 뒤 홈에서 알려 드립니다.
+ */
+function ReportAsk(props: {
+  onSend: () => Promise<void>;
+  onAnswer: (a: "send" | "later") => void;
+  onClose: () => void;
+}) {
+  const toast = useToast();
+  const [state, setState] = useState<"ask" | "busy" | "sent">("ask");
+  const send = async () => {
+    if (state !== "ask") return;
+    props.onAnswer("send");
+    setState("busy");
+    try {
+      await props.onSend();
+      setState("sent");
+    } catch (e) {
+      setState("ask");
+      toast(errorText(e));
+    }
+  };
+  return (
+    <section aria-label="잘 안 되나요?" className="rounded-md border border-line bg-surface p-3">
+      {state === "sent" ? (
+        <output className="flex items-start gap-2">
+          <CheckCircle size={20} weight="fill" className="mt-0.5 shrink-0 text-emerald-600" />
+          <p className="flex-1 text-sm">
+            보내 주셔서 고마워요. 살펴보고 고치면 홈 화면에서 알려 드릴게요.
+          </p>
+          <button
+            type="button"
+            aria-label="닫기"
+            onClick={props.onClose}
+            className="rounded p-1 text-muted hover:bg-ink/5"
+          >
+            <X size={16} />
+          </button>
+        </output>
+      ) : (
+        <div className="space-y-3">
+          <div>
+            <p className="text-sm font-semibold">잘 안 되나요? 코드를 보내 주시면 저희가 볼게요</p>
+            <p className="mt-1 text-xs text-muted">
+              지금 코드와 검사·오류 내용이 Ourkit 운영자에게 가요. 고치면 알려 드릴게요.
+            </p>
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            <Button size="sm" onClick={send} disabled={state === "busy"}>
+              {state === "busy" ? "보내는 중…" : "코드 보내기"}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                props.onAnswer("later");
+                props.onClose();
+              }}
+            >
+              괜찮아요
+            </Button>
+          </div>
+        </div>
+      )}
+    </section>
   );
 }
 

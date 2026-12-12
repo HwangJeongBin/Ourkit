@@ -19,6 +19,8 @@ export function HtmlPreview(props: {
   /** 사용 기록용: 실행 오류가 날 때마다, 고쳐 달라는 글을 복사했을 때 */
   onRunError?: (e: RunError) => void;
   onFixCopy?: () => void;
+  /** 있으면 오류 배너에 "Ourkit에 이 오류 알리기" */
+  onReport?: (errors: RunError[]) => Promise<void>;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [errors, setErrors] = useState<RunError[]>([]);
@@ -73,7 +75,7 @@ export function HtmlPreview(props: {
         referrerPolicy="no-referrer"
         className="min-h-0 w-full flex-1 border-0 bg-white"
       />
-      <ProblemBanner key={run} errors={errors} onCopy={props.onFixCopy} />
+      <ProblemBanner key={run} errors={errors} onCopy={props.onFixCopy} onReport={props.onReport} />
     </div>
   );
 }
@@ -88,6 +90,8 @@ export function PreviewSheet(props: {
   children?: ReactNode;
   onRunError?: (e: RunError) => void;
   onFixCopy?: () => void;
+  /** 있으면 오류 배너에 "Ourkit에 이 오류 알리기" */
+  onReport?: (errors: RunError[]) => Promise<void>;
 }) {
   return (
     <section className="fixed inset-0 z-30 flex flex-col bg-bg" aria-label="미리보기">
@@ -112,6 +116,7 @@ export function PreviewSheet(props: {
         me={props.me}
         onRunError={props.onRunError}
         onFixCopy={props.onFixCopy}
+        onReport={props.onReport}
       />
       {props.children && (
         <div className="flex shrink-0 gap-2 px-4 pb-[max(12px,env(safe-area-inset-bottom))] pt-3">

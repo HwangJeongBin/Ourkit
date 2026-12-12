@@ -153,6 +153,19 @@ async function make(db: DbOrTx, r: StatsRange): Promise<Section[]> {
         from events where name = 'make_exit_reason' and ${inRange}
         group by 1 order by 2 desc`,
   );
+  const reports = await rows(
+    db,
+    sql`select props->>'where' as 어디서, props->>'ok' as 성공, count(*) as 번,
+          count(distinct ${who}) as 사람
+        from events where name = 'error_report' and ${inRange}
+        group by 1, 2 order by 3 desc`,
+  );
+  const reportAsks = await rows(
+    db,
+    sql`select props->>'action' as 고른_것, count(*) as 번
+        from events where name = 'error_report_ask' and ${inRange}
+        group by 1 order by 2 desc`,
+  );
   return [
     {
       title: "단계별 사람 수 (1 시작 → 2 설명 복사 → 3 AI를 열거나 코드를 넣음 → 4 검사 통과)",
@@ -164,6 +177,8 @@ async function make(db: DbOrTx, r: StatsRange): Promise<Section[]> {
     { title: "나갈 때 보던 미리보기 오류", rows: exitErrors },
     { title: "검사에 걸린 항목(전체)", rows: checks },
     { title: '"어디서 막혔나요?" 답', rows: reasons },
+    { title: "Ourkit에 오류 알리기 (어디서, 성공 여부)", rows: reports },
+    { title: '"코드를 보내 주시면 저희가 볼게요" 물음', rows: reportAsks },
   ];
 }
 

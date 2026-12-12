@@ -1,4 +1,5 @@
 import {
+  type FixedErrorReport,
   type Me,
   SPACE_KIND_LABEL,
   SPACE_NAME_MAX,
@@ -6,7 +7,7 @@ import {
   type SpaceKind,
   isGroupSpace,
 } from "@ourkit/schema";
-import { CaretRight, Plus, UserCircle } from "@phosphor-icons/react";
+import { CaretRight, CheckCircle, Plus, UserCircle } from "@phosphor-icons/react";
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../api";
 import { errorText } from "../lib/errors";
@@ -46,6 +47,7 @@ export function HomeScreen(props: { me: Me }) {
           <UserCircle size={22} />
         </Link>
       </header>
+      <FixedReports />
       <h1 className="mt-4 text-2xl">내 공간</h1>
       {err && <ErrorNote>{err}</ErrorNote>}
       {spaces === null ? (
@@ -74,6 +76,57 @@ export function HomeScreen(props: { me: Me }) {
       )}
       <NewSpace onError={setErr} />
     </Page>
+  );
+}
+
+const WHERE_LABEL: Record<FixedErrorReport["where"], string> = {
+  check: "올리기 전 검사",
+  preview: "미리보기",
+  upload: "올리기",
+  repeat: "AI로 만들기",
+};
+
+/**
+ * 보내 주신 오류를 고쳤으면 다음 방문 때 한 번 알려 드립니다(사용 기록 설계 7장). 확인을 누르면 다시 뜨지 않아요.
+ * 못 불러와도 홈은 그대로 씁니다.
+ */
+function FixedReports() {
+  const [items, setItems] = useState<FixedErrorReport[]>([]);
+  useEffect(() => {
+    api.errorReports
+      .fixed()
+      .then((r) => setItems(r.items))
+      .catch(() => {});
+  }, []);
+  const x = items[0];
+  if (!x) return null;
+  const date = new Date(x.createdAt).toLocaleDateString("ko-KR", {
+    month: "long",
+    day: "numeric",
+  });
+  const ok = () => {
+    setItems((xs) => xs.slice(1));
+    void api.errorReports.seen(x.id).catch(() => {});
+  };
+  return (
+    <section aria-label="보내 주신 오류를 고쳤어요" className="mt-4">
+      <Card className="space-y-2">
+        <div className="flex items-start gap-2">
+          <CheckCircle size={22} weight="fill" className="mt-0.5 shrink-0 text-emerald-600" />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">보내 주신 오류를 고쳤어요</p>
+            <p className="mt-0.5 text-sm text-muted">
+              {date}에 {WHERE_LABEL[x.where]}에서 보내 주신 오류예요. 다시 해 보시겠어요?
+            </p>
+            {x.note && <p className="mt-1 text-sm">{x.note}</p>}
+          </div>
+        </div>
+        <Button size="sm" variant="secondary" className="w-full" onClick={ok}>
+          확인
+          {items.length > 1 && <span className="text-muted">({items.length - 1}개 더)</span>}
+        </Button>
+      </Card>
+    </section>
   );
 }
 

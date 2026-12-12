@@ -103,6 +103,27 @@ describe("AI로 만들기 기록", () => {
     expect(h.sent[2]?.ev.props).toMatchObject({ ok: false, code: "rate_limited" });
   });
 
+  it("세 번째 고치기 복사에서 한 번만 코드를 보내 달라고 묻고, 답과 보낸 결과를 남김", () => {
+    const store = memStore();
+    const h = setup(store);
+    const s = createMakeSession(h.deps, "sp1");
+    expect(s.fixCopy()).toBe(false);
+    expect(s.fixCopy()).toBe(false);
+    expect(s.fixCopy()).toBe(true);
+    expect(s.rounds).toBe(3);
+    expect(h.last("error_report_ask")?.ev.props).toEqual({ action: "shown" });
+    s.reportAsk("send");
+    s.reported("repeat", true);
+    expect(h.last("error_report_ask")?.ev.props).toEqual({ action: "send" });
+    expect(h.last("error_report")?.ev.props).toEqual({ where: "repeat", ok: true });
+    // AI에 다녀오는 사이 새로 불러와져도 다시 묻지 않음
+    s.hidden();
+    const b = setup(store, 1_000_000 + 60_000);
+    const s2 = createMakeSession(b.deps, "sp1");
+    expect(s2.fixCopy()).toBe(false);
+    expect(b.names()).toEqual(["make_fix_copy"]);
+  });
+
   it("AI에 다녀오면 다녀온 시간, 숨긴 동안만 상태를 저장", () => {
     const h = setup();
     const s = createMakeSession(h.deps, "sp1");

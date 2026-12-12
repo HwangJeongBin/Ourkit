@@ -4,6 +4,7 @@ import { authenticate, csrfGuard } from "./auth/middleware";
 import { HttpError } from "./lib/http";
 import { appRoutes } from "./routes/apps";
 import { authRoutes } from "./routes/auth";
+import { errorReportRoutes } from "./routes/error-reports";
 import { eventRoutes } from "./routes/events";
 import { liveRoutes } from "./routes/live";
 import { publicRoutes } from "./routes/public";
@@ -66,6 +67,7 @@ export function createApp(deps: Deps) {
   v1.route("/", liveRoutes(deps));
   v1.route("/", publicRoutes(deps));
   v1.route("/", eventRoutes(deps));
+  v1.route("/", errorReportRoutes(deps));
   app.route("/v1", v1);
 
   return app;
