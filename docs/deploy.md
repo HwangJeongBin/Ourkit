@@ -1,7 +1,7 @@
 # 배포 안내 (Cloudflare Workers + Neon 싱가포르)
 
 화면과 API를 **Worker 하나**(`apps/worker`)로 같은 주소에서 내보내고, DB는 **Neon Postgres(AWS 싱가포르)** 에 **Hyperdrive**(쿼리 캐시 끔)로 연결합니다.
-도메인 없이 `https://ourkit.<계정 서브도메인>.workers.dev` 로 시작할 수 있고, 도메인을 사면 주소만 바꿉니다.
+본 주소는 `https://ourkit.app`(2026-12-13~), 직접 만든 앱 실행 칸은 `https://ourkit.ourkit-dev.workers.dev`(`RUN_ORIGIN`)입니다. 옛 workers.dev 주소의 화면·링크는 본 주소로 넘어갑니다.
 결정 이유는 `docs/decisions.md` 의 "운영 (2026-12-04 Workers 전환)" 을 봅니다.
 
 ## 비용 (2026-12-04 기준 가정, 가입할 때 다시 확인)
@@ -11,7 +11,7 @@
 | Hyperdrive | 무료 플랜에서 하루 10만 쿼리 | 그날은 DB 쿼리 실패. Workers Paid 로 올리면 제한 없음 |
 | Rate Limiting 바인딩 | 무료 | — |
 | Neon Free | 저장 0.5GB 안팎, 월 100 CU-시간, 5분 동안 쓰지 않으면 멈춤(다음 요청에 수백 ms 깨어나는 시간) | 청구 대신 한도에 걸리면 멈추거나 쓰기가 막힘. 유료(Launch)는 사용량 과금 |
-| 도메인 | — | 선택. .com 약 $11/년 |
+| 도메인 | `ourkit.app`(Sav) | 첫해 $4.99, 2년째 $14.76 |
 - **카드 등록 없이 시작합니다.** Cloudflare·Neon 모두 무료 플랜은 결제 수단이 필요 없고, 한도를 넘어도 자동 청구가 되지 않습니다.
 - 돈이 나가는 시점은 ① Workers Paid($5/월)로 올릴 때, ② Neon 유료로 올릴 때, ③ 도메인을 살 때뿐이며, 모두 직접 결제해야 일어납니다.
 - 하루 10만 쿼리: 페이지 하나가 API 2~3개, 쓰기 하나가 쿼리 7~8개이므로 하루 수천 명 규모까지는 여유가 있다고 봅니다(측정 뒤 갱신).

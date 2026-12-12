@@ -5,6 +5,8 @@ import { participantHeader, sessionToken } from "./lib/session";
 export const API_ORIGIN = import.meta.env.VITE_API_ORIGIN ?? "http://localhost:8787";
 /** HTML 앱 실행 칸(/run/h)을 내보내는 웹 주소. 웹은 지금 주소, 앱은 운영 웹 주소 */
 export const WEB_ORIGIN: string = import.meta.env.VITE_WEB_ORIGIN ?? "";
+/** 직접 만든 앱 실행 칸(/run/h)만 내보내는 별도 주소(4-4). 비우면 화면 주소(웹은 지금 주소, 앱은 WEB_ORIGIN) */
+export const RUN_ORIGIN: string = import.meta.env.VITE_RUN_ORIGIN ?? "";
 export const DEV_LOGIN = import.meta.env.VITE_DEV_LOGIN === "1";
 
 let failListener: ((info: ApiFailInfo) => void) | null = null;

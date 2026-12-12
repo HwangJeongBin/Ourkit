@@ -1,7 +1,7 @@
 import { OurkitApiError } from "@ourkit/client";
 import { HtmlSecrets, RUN_SANDBOX } from "@ourkit/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { WEB_ORIGIN, api, linkApi } from "../../api";
+import { RUN_ORIGIN, WEB_ORIGIN, api, linkApi } from "../../api";
 import type { AppRunLog } from "../../lib/app-track-core";
 import { errorText } from "../../lib/errors";
 import { type LiveChannel, useLiveChannel } from "../../lib/live";
@@ -65,6 +65,20 @@ function connect(
       ...(showErrors && { manage: manageSecrets(id) }),
     } satisfies BridgeApi,
   };
+}
+
+/** 실행 칸 iframe 주소. 별도 실행 주소가 있으면 그곳, 없으면 웹은 같은 주소·앱은 운영 웹 주소 */
+export function runFrameSrc(
+  ticket: string,
+  o: { runOrigin: string; webOrigin: string; isApp: boolean; here: string } = {
+    runOrigin: RUN_ORIGIN,
+    webOrigin: WEB_ORIGIN,
+    isApp: IS_APP,
+    here: window.location.origin,
+  },
+): string {
+  const base = o.runOrigin || (o.isApp ? o.webOrigin : "");
+  return base ? `${base}/run/h/${ticket}?parent=${encodeURIComponent(o.here)}` : `/run/h/${ticket}`;
 }
 
 /**
@@ -141,12 +155,9 @@ export function HtmlRunner(props: {
       const t = await conn.issue();
       if (mine !== latest.current) return;
       setErrors([]);
-      // 앱은 화면이 https://localhost 등이라 운영 웹 주소의 실행 칸을 열고, 부모 출처를 알려 줍니다.
-      setSrc(
-        IS_APP
-          ? `${WEB_ORIGIN}/run/h/${t.ticket}?parent=${encodeURIComponent(window.location.origin)}`
-          : `/run/h/${t.ticket}`,
-      );
+      // 운영은 실행 칸을 별도 주소(RUN_ORIGIN)에서 엽니다 — 직접 만든 코드가 본 주소에서 돌지 않게.
+      // 앱은 화면이 https://localhost 등이라 부모 출처를 알려 줍니다(웹은 서버가 본 주소로 정함).
+      setSrc(runFrameSrc(t.ticket));
     } catch (e) {
       if (mine !== latest.current) return;
       setFailure(errorText(e));

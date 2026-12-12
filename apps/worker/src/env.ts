@@ -18,6 +18,8 @@ export interface Env {
   NODE_ENV: string;
   API_ORIGIN: string;
   WEB_ORIGIN: string;
+  /** 직접 만든 앱 실행 칸만 내는 별도 주소(4-4). 비우면 실행 칸도 본 주소에서 냅니다. */
+  RUN_ORIGIN?: string;
   COOKIE_DOMAIN?: string;
   DEV_LOGIN?: string;
   KAKAO_REST_API_KEY?: string;

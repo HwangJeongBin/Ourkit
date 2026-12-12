@@ -12,9 +12,14 @@
     "directory": "../web/dist",
     "binding": "ASSETS",
     "not_found_handling": "single-page-application",
-    // 이 경로들은 정적 파일보다 Worker 를 먼저 거칩니다. 나머지는 Worker 호출 없이 정적 파일로 나갑니다.
-    "run_worker_first": ["/v1/*", "/health", "/healthz", "/l/*", "/i/*", "/p/*", "/run/*"]
+    // 해시가 붙은 /assets/* 만 Worker 없이 정적 파일로 나가고, 나머지는 Worker 를 먼저 거칩니다.
+    // 실행 주소(옛 workers.dev)로 온 화면 요청을 본 주소로 넘기려면 화면 경로도 Worker 가 봐야 해서입니다(4-4).
+    "run_worker_first": ["/*", "!/assets/*"]
   },
+
+  // 본 주소(4-4, Sav 에서 산 도메인, 네임서버는 Cloudflare). workers.dev 주소는 직접 만든 앱 실행 주소로 남깁니다.
+  "routes": [{ "pattern": "ourkit.app", "custom_domain": true }],
+  "workers_dev": true,
 
   // Neon(싱가포르)에 Hyperdrive 로 연결. 세션·권한 데이터가 낡으면 안 되므로 쿼리 캐시는 끈 채로 만듭니다.
   //   npx wrangler hyperdrive create ourkit-db --connection-string="<Neon 직접 연결 URL>" --caching-disabled
@@ -54,11 +59,13 @@
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AppLive"] }],
 
   // 화면과 API 가 같은 주소라 쿠키 도메인은 비워 둡니다(호스트 전용 쿠키).
-  // 주소는 첫 배포 뒤 https://ourkit.<계정 서브도메인>.workers.dev 로, 도메인을 사면 그 주소로 바꿉니다.
+  // RUN_ORIGIN: 직접 만든 앱 실행 칸(/run/h)만 내는 별도 주소 — 피싱 등으로 막혀도 본 주소는 안전(결정 2026-12-13).
+  // workers.dev 는 하위 주소마다 별개 사이트로 다뤄져(공개 접미사 목록) 별도 도메인과 같은 효과입니다.
   "vars": {
     "NODE_ENV": "production",
-    "API_ORIGIN": "https://ourkit.ourkit-dev.workers.dev",
-    "WEB_ORIGIN": "https://ourkit.ourkit-dev.workers.dev"
+    "API_ORIGIN": "https://ourkit.app",
+    "WEB_ORIGIN": "https://ourkit.app",
+    "RUN_ORIGIN": "https://ourkit.ourkit-dev.workers.dev"
   },
 
   "observability": { "enabled": true },

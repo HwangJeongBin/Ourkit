@@ -8,6 +8,7 @@ import {
   kvPhotoStore,
 } from "./adapters";
 import type { Env } from "./env";
+import { routeFor } from "./hosts";
 
 export { AppLive } from "./live";
 
@@ -15,7 +16,8 @@ export { AppLive } from "./live";
  * Cloudflare Workers 어댑터. 화면과 API 를 한 주소에서 함께 내보냅니다.
  * - /v1/*, /health → API 앱(apps/api 의 createApp)
  * - /l/*, /i/*, /p/*, /run/*, /healthz → 웹 core(OG 미리보기). API 는 HTTP 를 거치지 않고 같은 Worker 안에서 호출
- * - 그 밖의 경로 → 정적 파일(wrangler.jsonc 의 assets, SPA 대체 포함). 이 경로는 Worker 를 거치지 않습니다.
+ * - 그 밖의 경로 → 정적 파일(wrangler.jsonc 의 assets, SPA 대체 포함). /assets/* 는 Worker 를 거치지 않습니다.
+ * - 실행 주소(RUN_ORIGIN, 옛 workers.dev 주소) → routeForRunHost 참고
  * Cloudflare 전용 코드는 이 패키지에만 둡니다.
  */
 
@@ -69,15 +71,26 @@ function readIndex(env: Env, url: URL) {
   return indexHtml;
 }
 
-const isApi = (path: string) => path === "/health" || path.startsWith("/v1/");
-const isWeb = (path: string) => path === "/healthz" || /^\/(l|i|p|run)\//.test(path);
-
 export default {
   async fetch(req, env, ctx): Promise<Response> {
     const url = new URL(req.url);
     const { api, origin } = apiFor(env);
-    if (isApi(url.pathname)) return api.fetch(req, env, ctx);
-    if (isWeb(url.pathname)) {
+    const route = routeFor(url, req.method, env.WEB_ORIGIN, env.RUN_ORIGIN);
+    if (typeof route === "object") return Response.redirect(route.redirect, route.status);
+    if (route === "not_found") return new Response("Not found", { status: 404 });
+    if (route === "api") {
+      if (
+        env.RUN_ORIGIN &&
+        url.host === new URL(env.RUN_ORIGIN).host &&
+        req.headers.has("cookie")
+      ) {
+        const bare = new Request(req);
+        bare.headers.delete("cookie");
+        return api.fetch(bare, env, ctx);
+      }
+      return api.fetch(req, env, ctx);
+    }
+    if (route === "web") {
       const web = createWebCore({
         indexHtml: () => readIndex(env, url),
         requestApi: (path, init) =>
