@@ -137,7 +137,7 @@ function TemplateList(props: {
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5">
                   <span className="font-semibold">{t.name}</span>
-                  {props.showCategory && (
+                  {(props.showCategory || t.category === "all") && (
                     <span className="shrink-0 rounded-full bg-ink/5 px-2 py-0.5 text-xs text-muted">
                       {TEMPLATE_CATEGORY_LABEL[t.category]}
                     </span>

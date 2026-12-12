@@ -63,13 +63,13 @@ describe("템플릿", () => {
     }
   });
 
-  it("기획서의 6개(엔진 4개 모두 사용) + HTML 10개, id 가 겹치지 않음", () => {
+  it("기획서의 6개(엔진 4개 모두 사용) + HTML 11개, id 가 겹치지 않음", () => {
     const engineTemplates = TEMPLATES.filter((t) => t.engine !== "html");
     expect(engineTemplates).toHaveLength(6);
     expect(new Set(engineTemplates.map((t) => t.engine))).toEqual(
       new Set(["qna", "checklist", "quiz", "message"]),
     );
-    expect(htmlTemplates).toHaveLength(10);
+    expect(htmlTemplates).toHaveLength(11);
     expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(TEMPLATES.length);
     // 코드는 목록 상수에 넣지 않음(웹 번들 크기)
     for (const t of TEMPLATES) expect(t.html, t.id).toBeUndefined();
@@ -128,8 +128,13 @@ describe("공간 종류별 템플릿", () => {
     for (const kind of ["couple", "friends", "family"] as const) {
       const { fit, others } = templatesForSpace(TEMPLATES, kind);
       expect(fit.length, kind).toBeGreaterThan(0);
-      expect(fit.every((t) => t.category === kind)).toBe(true);
-      expect(others.every((t) => t.category !== kind)).toBe(true);
+      expect(fit.every((t) => t.category === kind || t.category === "all")).toBe(true);
+      // 그 종류 것이 먼저, 공통은 그 뒤
+      const firstAll = fit.findIndex((t) => t.category === "all");
+      expect(firstAll).toBeGreaterThan(0);
+      expect(fit.slice(firstAll).every((t) => t.category === "all")).toBe(true);
+      expect(fit.map((t) => t.id)).toContain("dinner-menu");
+      expect(others.every((t) => t.category !== kind && t.category !== "all")).toBe(true);
       expect(fit.length + others.length).toBe(TEMPLATES.length);
     }
   });
@@ -141,6 +146,7 @@ describe("공간 종류별 템플릿", () => {
     for (const id of HTML_MEMBER_ONLY_TEMPLATES) expect(ids).not.toContain(id);
     expect(ids).toContain("about-me");
     expect(ids).toContain("balance-game");
+    expect(ids).toContain("dinner-menu");
     // 링크 공유 판정(htmlLinkShareable)과 같은 결과
     for (const t of htmlTemplates) {
       expect(templateLinkShareable(t), t.id).toBe(htmlLinkShareable(`template:${t.id}`));

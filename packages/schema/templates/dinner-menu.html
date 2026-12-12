@@ -1,0 +1,257 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>오늘 저녁 뭐 먹지?</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #fff6ee; --accent: #f2600c; --soft: #ffe8d6; --line: #f6dcc6; }
+  .result { text-align: center; padding: 20px 16px; }
+  .result .label { font-size: 14px; color: var(--muted); font-weight: 600; }
+  .result .menu { font-size: 30px; font-weight: 900; margin: 6px 0 4px; min-height: 45px; }
+  .result .menu.spin { color: var(--accent); }
+  .result .how { font-size: 13px; color: var(--muted); }
+  .result .acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 14px; }
+  .menus { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .m {
+    border: 2px solid var(--line); background: #fff; border-radius: 14px; padding: 10px; min-height: 64px;
+    text-align: left; cursor: pointer; display: flex; flex-direction: column; justify-content: center; gap: 2px;
+  }
+  .m[aria-pressed="true"] { border-color: var(--accent); background: #fff1e6; }
+  .m .name { font-weight: 800; }
+  .m .who { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .m .n { color: var(--accent); }
+  .hint { font-size: 13px; color: var(--muted); margin: -2px 0 10px; }
+  .past .day { width: 108px; flex: none; font-size: 13px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 기본 메뉴(만든 사람이 설정에서 숨길 수 있음). 멤버가 더한 메뉴는 "menus": {name} 기록에 쌓입니다.
+// 오늘 당기는 메뉴 "likes": {day, menu} — 각자 자기 것만 넣고 지움(여러 개 가능).
+// 정한 결과 "picks": {day, menu, how} — 하루에 여러 번 정하면 마지막 것이 오늘 저녁. 메뉴는 이름으로 남겨
+// 나중에 메뉴를 지워도 지난 기록이 그대로 보입니다.
+const DEFAULTS = [
+  { id: "d1", name: "🍗 치킨" },
+  { id: "d2", name: "🍕 피자" },
+  { id: "d3", name: "🥓 삼겹살" },
+  { id: "d4", name: "🌶️ 떡볶이" },
+  { id: "d5", name: "🍜 짜장면" },
+  { id: "d6", name: "🍣 초밥" },
+  { id: "d7", name: "🍲 김치찌개" },
+  { id: "d8", name: "🍔 햄버거" },
+  { id: "d9", name: "🥘 마라탕" },
+  { id: "d10", name: "🍝 파스타" },
+  { id: "d11", name: "🥣 국밥" },
+  { id: "d12", name: "🥗 샐러드" }
+];
+const HOW = { vote: "가장 많이 고른 메뉴로", roulette: "룰렛으로" };
+const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+boot(async ({ canEdit, root }) => {
+  let settings = (await OK.shared.get("settings")) || { hideDefaults: false };
+  let menus = [];
+  let likes = [];
+  let picks = [];
+  let spinning = false;
+
+  const head = h("div", { class: "top" },
+    h("div", { class: "emoji" }, "🍽️"),
+    h("div", { class: "grow", style: { flex: 1, minWidth: 0 } }, h("h1", null, "오늘 저녁 뭐 먹지?"), h("p", { class: "sub" }, "당기는 걸 고르고, 못 정하면 룰렛으로!")),
+    canEdit && h("button", { class: "icon-btn", "aria-label": "설정", onclick: openSettings }, "⚙️"));
+  const result = h("div", { class: "card result", "aria-live": "polite" });
+  const board = h("div", { class: "card" });
+  const past = h("div");
+  root.append(head, result, board, addForm(), past);
+
+  const M = live("menus", (rows) => { menus = rows; draw(); });
+  const L = live("likes", (rows) => { likes = rows; draw(); });
+  const P = live("picks", (rows) => { picks = rows; draw(); });
+
+  function allMenus() {
+    const base = settings.hideDefaults ? [] : DEFAULTS.map((d) => ({ ...d, mine: false }));
+    const added = menus.map((r) => ({ id: r.id, name: r.data.name, mine: r.author.isMe }));
+    return [...base, ...added];
+  }
+  const todayLikes = () => likes.filter((r) => r.data.day === ymd());
+  const myLike = (id) => todayLikes().find((r) => r.author.isMe && r.data.menu === id);
+  const fans = (id) => todayLikes().filter((r) => r.data.menu === id).map((r) => r.author.name);
+  function todayPick() {
+    const mine = picks.filter((r) => r.data.day === ymd());
+    return mine.sort((a, b) => a.createdAt.localeCompare(b.createdAt))[mine.length - 1];
+  }
+
+  function draw() {
+    if (!spinning) drawResult();
+    drawBoard();
+    drawPast();
+  }
+
+  function drawResult() {
+    const p = todayPick();
+    const rouletteBtn = h("button", { class: "btn", onclick: (e) => act(roulette, e.currentTarget) }, "🎰 룰렛 돌리기");
+    const voteBtn = h("button", { class: "btn sub", onclick: (e) => act(byVote, e.currentTarget) }, "🙋 다수결로");
+    fill(result,
+      h("p", { class: "label" }, p ? "오늘 저녁은" : "아직 안 정했어요"),
+      h("p", { class: "menu" }, p ? p.data.menu : "🤔"),
+      h("p", { class: "how" }, p
+        ? `${p.author.name}님이 ${HOW[p.data.how] || ""} 정했어요`
+        : "아래에서 당기는 메뉴를 고른 뒤 정해 보세요."),
+      h("div", { class: "acts" }, voteBtn, rouletteBtn));
+  }
+
+  function drawBoard() {
+    const list = allMenus();
+    const n = new Set(todayLikes().map((r) => r.author.name)).size;
+    fill(board,
+      h("h2", null, "오늘 당기는 메뉴"),
+      h("p", { class: "hint" }, n ? `${n}명이 골랐어요 · 여러 개 골라도 돼요` : "여러 개 골라도 돼요"),
+      list.length
+        ? h("div", { class: "menus" }, list.map(menuBtn))
+        : h("p", { class: "empty" }, "메뉴가 없어요. 아래에서 메뉴를 더해 주세요."));
+  }
+
+  function menuBtn(m) {
+    const names = fans(m.id);
+    return h("button", {
+      class: "m", "aria-pressed": String(!!myLike(m.id)),
+      onclick: (e) => act(() => toggle(m.id), e.currentTarget)
+    },
+      h("span", { class: "name" }, m.name, names.length ? h("span", { class: "n" }, ` ${names.length}`) : null),
+      h("span", { class: "who" }, names.length ? names.join(", ") : m.mine ? "내가 더한 메뉴" : " "));
+  }
+
+  async function toggle(id) {
+    const mine = myLike(id);
+    if (mine) await L.col.remove(mine.id);
+    else await L.col.add({ day: ymd(), menu: id });
+    await L.reload();
+  }
+
+  function liked() {
+    const list = allMenus();
+    return list
+      .map((m) => ({ name: m.name, n: fans(m.id).length }))
+      .filter((m) => m.n > 0);
+  }
+
+  async function byVote() {
+    const top = liked();
+    if (!top.length) return toast("먼저 당기는 메뉴를 골라 주세요.");
+    const best = Math.max(...top.map((m) => m.n));
+    const tied = top.filter((m) => m.n === best).map((m) => m.name);
+    if (tied.length > 1) {
+      toast(`${tied.length}개가 같아서 그중에서 룰렛을 돌려요`);
+      return spin(tied, "roulette");
+    }
+    await save(tied[0], "vote");
+  }
+
+  async function roulette() {
+    // 고른 메뉴가 있으면 그중에서, 없으면 모든 메뉴에서
+    const pool = liked().map((m) => m.name);
+    const all = allMenus().map((m) => m.name);
+    const list = pool.length >= 2 ? pool : all;
+    if (!list.length) return toast("메뉴를 먼저 더해 주세요.");
+    await spin(list, "roulette");
+  }
+
+  async function spin(list, how) {
+    const win = list[Math.floor(Math.random() * list.length)];
+    if (!calm && list.length > 1) {
+      spinning = true;
+      const box = result.querySelector(".menu");
+      const label = result.querySelector(".label");
+      if (label) label.textContent = "두구두구…";
+      box.classList.add("spin");
+      let i = Math.floor(Math.random() * list.length);
+      for (let step = 0; step < 18; step++) {
+        box.textContent = list[i++ % list.length];
+        await new Promise((r) => setTimeout(r, 50 + step * step * 1.2));
+      }
+      box.textContent = win;
+      spinning = false;
+    }
+    await save(win, how);
+  }
+
+  async function save(menu, how) {
+    try {
+      await P.col.add({ day: ymd(), menu, how });
+      await P.reload();
+    } finally {
+      spinning = false;
+      drawResult();
+    }
+  }
+
+  function drawPast() {
+    // 지난 날마다 마지막으로 정한 메뉴(최근 7일치)
+    const byDay = {};
+    for (const r of picks) {
+      if (r.data.day === ymd()) continue;
+      const cur = byDay[r.data.day];
+      if (!cur || cur.createdAt < r.createdAt) byDay[r.data.day] = r;
+    }
+    const days = Object.keys(byDay).sort().reverse().slice(0, 7);
+    if (!days.length) return fill(past);
+    fill(past, h("div", { class: "card past" },
+      h("h2", null, "지난 저녁"),
+      h("ul", { class: "list" }, days.map((d) => h("li", null,
+        h("span", { class: "day" }, prettyDay(d)),
+        h("span", { class: "grow" }, byDay[d].data.menu))))));
+  }
+
+  function addForm() {
+    const name = h("input", { placeholder: "예: 🍛 카레", maxlength: 30, "aria-label": "메뉴 이름" });
+    const submit = (e) => act(async () => {
+      const v = name.value.trim();
+      if (!v) return toast("메뉴 이름을 적어 주세요.");
+      if (allMenus().some((m) => m.name.replace(/\s+/g, "") === v.replace(/\s+/g, ""))) return toast("이미 있는 메뉴예요.");
+      await M.col.add({ name: v });
+      name.value = "";
+      await M.reload();
+      toast("메뉴를 더했어요!");
+    }, e.currentTarget);
+    name.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.isComposing) submit({ currentTarget: null }); });
+    const mine = () => menus.filter((r) => r.author.isMe);
+    return h("div", { class: "card" },
+      h("h2", null, "✏️ 메뉴 더하기"),
+      h("div", { class: "row" }, h("div", { class: "grow" }, name), h("button", { class: "btn", onclick: submit }, "더하기")),
+      h("button", { class: "btn ghost sm", style: { marginTop: "6px" }, onclick: () => manageMine(mine()) }, "내가 더한 메뉴 지우기"));
+  }
+
+  function manageMine(rows) {
+    if (!rows.length) return toast("내가 더한 메뉴가 없어요.");
+    const ul = h("ul", { class: "list" });
+    const paint = (list) => fill(ul, list.map((r) => h("li", null,
+      h("span", { class: "grow" }, r.data.name),
+      h("button", { class: "btn ghost sm", onclick: (e) => act(async () => {
+        await M.col.remove(r.id);
+        await M.reload();
+        paint(menus.filter((x) => x.author.isMe));
+      }, e.currentTarget) }, "지우기"))));
+    paint(rows);
+    sheet("내가 더한 메뉴", ul);
+  }
+
+  function openSettings() {
+    const hide = h("input", { type: "checkbox", style: { width: "24px", minHeight: "24px" } });
+    hide.checked = !!settings.hideDefaults;
+    sheet("설정", h("div", { class: "stack" },
+      h("label", { class: "row card" }, hide, h("span", { class: "grow" }, "기본 메뉴 숨기기", h("br"), h("span", { class: "muted small" }, "우리가 더한 메뉴만 보여요")))),
+      { onSave: async () => {
+        settings = { hideDefaults: hide.checked };
+        await OK.shared.set("settings", settings);
+        draw();
+        toast("저장했어요");
+      } });
+  }
+});
+</script>
+</body>
+</html>

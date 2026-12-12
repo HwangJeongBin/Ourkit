@@ -2,7 +2,7 @@ import { type FrameLocator, type Page, expect, test } from "@playwright/test";
 import { devLogin, shot } from "./helpers";
 
 /**
- * 기본 HTML 템플릿 10개(2-7, 기념일은 2단계 ⑤, 같이 보며 하트는 ⑫ 3-3): 소개 → 미리보기 → 공간에 올리기 → 실행 → 간단한 조작.
+ * 기본 HTML 템플릿 11개(2-7, 기념일은 2단계 ⑤, 같이 보며 하트는 ⑫ 3-3, 저녁 메뉴는 6+1): 소개 → 미리보기 → 공간에 올리기 → 실행 → 간단한 조작.
  * 휴대폰 폭(360px)에서 앱 화면이 옆으로 넘치지 않는지도 봅니다.
  */
 interface Case {
@@ -14,6 +14,27 @@ interface Case {
 }
 
 const CASES: Case[] = [
+  {
+    id: "dinner-menu",
+    name: "저녁 메뉴 정하기",
+    title: "오늘 저녁 뭐 먹지?",
+    heading: "오늘 저녁 뭐 먹지?",
+    act: async (run) => {
+      await run.getByRole("button", { name: /치킨/ }).click();
+      await expect(run.getByRole("button", { name: /치킨/ })).toHaveAttribute(
+        "aria-pressed",
+        "true",
+      );
+      await run.getByRole("button", { name: /다수결로/ }).click();
+      await expect(run.getByText("오늘 저녁은")).toBeVisible();
+      await expect(run.locator(".result .menu")).toHaveText("🍗 치킨");
+      await run.getByLabel("메뉴 이름").fill("🍛 카레");
+      await run.getByRole("button", { name: "더하기", exact: true }).click();
+      await expect(run.getByRole("button", { name: /카레/ })).toBeVisible();
+      await run.getByRole("button", { name: /룰렛 돌리기/ }).click();
+      await expect(run.getByText(/룰렛으로 정했어요/)).toBeVisible();
+    },
+  },
   {
     id: "balance-game",
     name: "밸런스 게임",

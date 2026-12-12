@@ -31,6 +31,11 @@ test("공간 종류를 골라 만들고, 종류에 맞는 템플릿을 먼저 �
   const grocery = names.findIndex((t) => t.includes("장보기 리스트"));
   expect(couple).toBeGreaterThanOrEqual(0);
   expect(couple).toBeLessThan(grocery);
+  // 공통 템플릿(저녁 메뉴 정하기)은 커플 템플릿 묶음 끝에 '공통' 표시와 함께
+  const dinner = names.findIndex((t) => t.includes("저녁 메뉴 정하기"));
+  expect(dinner).toBeGreaterThan(couple);
+  expect(dinner).toBeLessThan(grocery);
+  expect(names[dinner]).toContain("공통");
   await expect(page.getByRole("link", { name: /AI로 만들기/ })).toBeVisible();
   await shot(page, "space-kinds-couple-templates");
 
@@ -55,6 +60,7 @@ test("공간 종류를 골라 만들고, 종류에 맞는 템플릿을 먼저 �
   await expect(page.getByText("링크로 누구나 참여할 수 있는 템플릿이에요.")).toBeVisible();
   await expect(page.getByRole("link", { name: /나에 대해 답해줘/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /밸런스 게임/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /저녁 메뉴 정하기/ })).toBeVisible();
   for (const memberOnly of [/마니또/, /같이 보며 하트/, /기념일 D-day/]) {
     await expect(page.getByRole("link", { name: memberOnly })).toHaveCount(0);
   }

@@ -15,7 +15,8 @@ import {
  * 기획서의 MVP 템플릿 6개(엔진 4개).
  */
 
-export const TemplateCategory = z.enum(["couple", "friends", "family"]);
+/** all: 커플·친구·가족 어느 공간에도 맞는 공통 템플릿(저녁 메뉴 정하기처럼). */
+export const TemplateCategory = z.enum(["couple", "friends", "family", "all"]);
 export type TemplateCategory = z.infer<typeof TemplateCategory>;
 
 /** 공간 종류(SpaceKind)의 함께 쓰는 공간 이름과 같게 둡니다. */
@@ -23,6 +24,7 @@ export const TEMPLATE_CATEGORY_LABEL: Record<TemplateCategory, string> = {
   couple: "커플",
   friends: "친구·모임",
   family: "가족",
+  all: "공통",
 };
 
 export const TemplateSummary = z.object({
@@ -192,6 +194,14 @@ export const TEMPLATES: readonly Template[] = [
     seed: items("우유", "계란", "두부"),
   },
   htmlTemplate({
+    id: "dinner-menu",
+    category: "all",
+    name: "저녁 메뉴 정하기",
+    description: "당기는 메뉴를 같이 고르고, 못 정하면 룰렛으로 정해요.",
+    title: "오늘 저녁 뭐 먹지?",
+    theme: { preset: "peach", accent: "orange", emoji: "🍽️" },
+  }),
+  htmlTemplate({
     id: "balance-game",
     category: "friends",
     name: "밸런스 게임",
@@ -334,7 +344,7 @@ export function templateLinkShareable(t: Pick<TemplateSummary, "id" | "engine">)
 
 /**
  * 공간 종류에 맞춰 템플릿을 나눕니다(설계: docs/space-kinds-design.md 3장).
- * 함께 쓰는 공간은 그 종류 템플릿을 먼저(`fit`), 나머지는 아래(`others`).
+ * 함께 쓰는 공간은 그 종류 템플릿과 공통(all) 템플릿을 먼저(`fit`, 종류 것이 앞), 나머지는 아래(`others`).
  * 공개 공간은 링크로 공유할 수 있는 템플릿만 `fit` 에 두고 멤버 전용은 뺍니다.
  */
 export function templatesForSpace<T extends Pick<TemplateSummary, "id" | "engine" | "category">>(
@@ -343,7 +353,7 @@ export function templatesForSpace<T extends Pick<TemplateSummary, "id" | "engine
 ): { fit: T[]; others: T[] } {
   if (kind === "public") return { fit: list.filter(templateLinkShareable), others: [] };
   return {
-    fit: list.filter((t) => t.category === kind),
-    others: list.filter((t) => t.category !== kind),
+    fit: [...list.filter((t) => t.category === kind), ...list.filter((t) => t.category === "all")],
+    others: list.filter((t) => t.category !== kind && t.category !== "all"),
   };
 }
