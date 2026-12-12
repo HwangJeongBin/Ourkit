@@ -5,6 +5,7 @@ import { shouldTryAutoLogin } from "../lib/auto-login";
 import { errorText } from "../lib/errors";
 import { IS_APP } from "../lib/native";
 import { saveSessionToken } from "../lib/session";
+import { track } from "../lib/track";
 import { navigate } from "../router";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -18,6 +19,13 @@ const QUIET_ERRORS = new Set(["auto_login_failed", "account_deleted"]);
 export function LoginScreen(props: { next: string; error: string | null; onLogin: () => void }) {
   const [name, setName] = useState("");
   const [err, setErr] = useState<string | null>(null);
+
+  // 로그인이 실패해 돌아왔으면 그 이유를 남깁니다(안내만 하는 값 포함).
+  useEffect(() => {
+    if (props.error && /^[a-z][a-z0-9_-]{0,39}$/.test(props.error)) {
+      track({ name: "login_fail", props: { provider: "kakao", reason: props.error } });
+    }
+  }, [props.error]);
 
   // 카카오톡 인앱 브라우저면 자동 로그인을 한 번 시도합니다.
   useEffect(() => {
@@ -65,13 +73,21 @@ export function LoginScreen(props: { next: string; error: string | null; onLogin
           <Button
             size="lg"
             className={KAKAO_BUTTON}
-            onClick={() => void startAppLogin(props.next).catch((e) => setErr(errorText(e)))}
+            onClick={() => {
+              track({ name: "login_start", props: { provider: "kakao" } });
+              void startAppLogin(props.next).catch((e) => setErr(errorText(e)));
+            }}
           >
             카카오로 시작하기
           </Button>
         ) : (
           <Button asChild size="lg" className={KAKAO_BUTTON}>
-            <a href={api.auth.kakaoStartUrl({ next: props.next })}>카카오로 시작하기</a>
+            <a
+              href={api.auth.kakaoStartUrl({ next: props.next })}
+              onClick={() => track({ name: "login_start", props: { provider: "kakao" } })}
+            >
+              카카오로 시작하기
+            </a>
           </Button>
         )}
         {!DEV_LOGIN && err && <ErrorNote>{err}</ErrorNote>}

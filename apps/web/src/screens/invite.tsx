@@ -2,6 +2,7 @@ import type { InvitePreview, Me } from "@ourkit/schema";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { errorText } from "../lib/errors";
+import { track } from "../lib/track";
 import { navigate } from "../router";
 import { Button } from "../ui/button";
 import { ErrorNote, Loading, Page } from "../ui/page";
@@ -10,6 +11,11 @@ import { LoginScreen } from "./login";
 export function InviteScreen(props: { token: string; me: Me | null; onLogin: () => void }) {
   const [preview, setPreview] = useState<InvitePreview | null>(null);
   const [err, setErr] = useState<string | null>(null);
+
+  // biome-ignore lint/correctness/useExhaustiveDependencies: 초대 화면을 연 처음 한 번의 로그인 상태만 남깁니다.
+  useEffect(() => {
+    track({ name: "invite_open", props: { logged_in: props.me !== null } });
+  }, [props.token]);
 
   useEffect(() => {
     api.invites

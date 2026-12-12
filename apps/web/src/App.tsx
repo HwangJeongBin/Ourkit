@@ -2,6 +2,7 @@ import type { Me } from "@ourkit/schema";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
 import { SESSION_EVENT, saveSessionToken } from "./lib/session";
+import { useScreenTracking } from "./lib/track";
 import { matchRoute, navigate, usePath } from "./router";
 import { AccountScreen } from "./screens/account";
 import { AppScreen } from "./screens/app";
@@ -36,6 +37,16 @@ function useMe() {
   return { me, reload };
 }
 
+/** 로그인 없이 보는 화면 */
+const OPEN_SCREENS = new Set(["link", "publicPage", "invite", "login", "notFound"]);
+
+/** 사용 기록에 남길 화면 이름. 로그인이 필요한 화면을 로그인 전에 열면 로그인 화면이 보이므로 login. */
+function shownScreen(route: string, me: Me | null | undefined): string | null {
+  if (OPEN_SCREENS.has(route)) return route;
+  if (me === undefined) return null;
+  return me ? route : "login";
+}
+
 export function App() {
   return (
     <ToastProvider>
@@ -48,6 +59,7 @@ function Routes() {
   const path = usePath();
   const route = matchRoute(path);
   const { me, reload } = useMe();
+  useScreenTracking(shownScreen(route.name, me));
 
   // 링크 참여는 로그인과 상관없으니 /me 를 기다리지 않습니다.
   if (route.name === "link") {

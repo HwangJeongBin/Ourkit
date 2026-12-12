@@ -1,3 +1,4 @@
+import { execSync } from "node:child_process";
 import react from "@vitejs/plugin-react";
 import { type Plugin, loadEnv } from "vite";
 import { configDefaults, defineConfig } from "vitest/config";
@@ -40,8 +41,21 @@ function runFramePlugin(): Plugin {
   };
 }
 
+/** 사용 기록의 app_ver: 빌드한 커밋(짧은 해시). git 이 없으면 dev */
+function appVersion(): string {
+  if (process.env.VITE_APP_VER) return process.env.VITE_APP_VER;
+  try {
+    return execSync("git rev-parse --short HEAD", { stdio: ["ignore", "pipe", "ignore"] })
+      .toString()
+      .trim();
+  } catch {
+    return "dev";
+  }
+}
+
 export default defineConfig({
   plugins: [react(), runFramePlugin()],
+  define: { "import.meta.env.VITE_APP_VER": JSON.stringify(appVersion()) },
   server: { port: 5173, strictPort: true },
   test: { exclude: [...configDefaults.exclude, "e2e/**"] },
 });

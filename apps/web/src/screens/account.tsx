@@ -3,10 +3,12 @@ import { SignOut, UserMinus } from "@phosphor-icons/react";
 import { useState } from "react";
 import { api } from "../api";
 import { errorText } from "../lib/errors";
+import { setTrackingEnabled, trackingEnabled } from "../lib/track";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { Confirm } from "../ui/confirm";
 import { ErrorNote, Page, TopBar } from "../ui/page";
+import { Switch } from "../ui/switch";
 
 /** 탈퇴하면 어떻게 되는지(결정 2026-12-07: 기록은 남기고 이름만 지움). 서버 동작과 같게 유지합니다. */
 const WHAT_HAPPENS = [
@@ -46,6 +48,8 @@ export function AccountScreen(props: { me: Me; onLogout: () => void; onDeleted: 
         </Button>
       </Card>
 
+      <UsageLogSection />
+
       <section className="mt-10" aria-labelledby="delete-account">
         <h2 id="delete-account" className="text-lg font-semibold">
           회원 탈퇴
@@ -75,5 +79,35 @@ export function AccountScreen(props: { me: Me; onLogout: () => void; onDeleted: 
         />
       </section>
     </Page>
+  );
+}
+
+/** 사용 기록 보내지 않기(결정 2026-12-11). 이 기기에만 적용됩니다. */
+function UsageLogSection() {
+  const [off, setOff] = useState(() => !trackingEnabled());
+  return (
+    <section className="mt-10" aria-labelledby="usage-log">
+      <h2 id="usage-log" className="text-lg font-semibold">
+        사용 기록
+      </h2>
+      <p className="mt-2 text-[15px] text-muted">
+        어느 화면에서 막히는지, 어떤 오류가 나는지 알아서 Ourkit 을 고치는 데 써요. 남긴 글·사진·앱
+        코드·이름은 보내지 않고, 90일이 지나면 지워요.
+      </p>
+      <Card className="mt-3 flex items-center gap-3">
+        <label htmlFor="usage-log-off" className="min-w-0 flex-1 font-medium">
+          사용 기록 보내지 않기
+          <span className="block text-sm font-normal text-muted">이 기기에서만 적용돼요.</span>
+        </label>
+        <Switch
+          id="usage-log-off"
+          checked={off}
+          onCheckedChange={(v) => {
+            setOff(v);
+            setTrackingEnabled(!v);
+          }}
+        />
+      </Card>
+    </section>
   );
 }

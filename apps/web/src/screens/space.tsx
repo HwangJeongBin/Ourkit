@@ -27,6 +27,7 @@ import { errorText } from "../lib/errors";
 import { canNativeShare, copyText, shareOrCopy } from "../lib/share";
 import { SPACE_KIND_HINT } from "../lib/space-kind";
 import { surpriseWaitText } from "../lib/surprise";
+import { track } from "../lib/track";
 import { Link, navigate } from "../router";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -187,11 +188,16 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
                 {inviteUrl}
               </p>
               <p className="mt-0.5 text-xs text-muted">7일 동안 쓸 수 있어요.</p>
-              <KakaoShareButton url={inviteUrl} className="mt-3" />
+              <KakaoShareButton
+                url={inviteUrl}
+                className="mt-3"
+                onShare={() => track({ name: "invite_share", props: { via: "kakao" } })}
+              />
               <div className={cn("mt-2 grid gap-2", canNativeShare() && "grid-cols-2")}>
                 <Button
                   variant="secondary"
                   onClick={async () => {
+                    track({ name: "invite_copy", props: { via: "copy" } });
                     if (await copyText(inviteUrl)) toast("초대 링크를 복사했어요");
                   }}
                 >
@@ -200,6 +206,7 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
                 {canNativeShare() && (
                   <Button
                     onClick={async () => {
+                      track({ name: "invite_share", props: { via: "share" } });
                       const note = await shareOrCopy(inviteUrl, `${space.name}에 초대할게요`);
                       if (note) toast(note);
                     }}

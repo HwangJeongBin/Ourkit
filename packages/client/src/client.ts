@@ -12,6 +12,8 @@ import {
   DataMemberList,
   type DevLoginInput,
   type ErrorCode,
+  type EventBatch,
+  EventBatchResult,
   HtmlSource,
   HtmlUploadResult,
   HtmlVersionList,
@@ -79,6 +81,17 @@ export interface OurkitClientOptions {
   baseUrl: string;
   auth: AuthAdapter;
   fetch?: FetchLike;
+  /** 요청이 실패할 때마다 불립니다(사용 기록 api_fail). 경로에는 실제 id 가 들어 있으니 그대로 남기지 마세요. */
+  onFail?: (info: ApiFailInfo) => void;
+}
+
+export interface ApiFailInfo {
+  method: string;
+  /** /v1 뒤 경로(쿼리 포함) */
+  path: string;
+  /** 연결 실패면 0 */
+  status: number;
+  code: string;
 }
 
 export class OurkitApiError extends Error {
@@ -161,17 +174,30 @@ export function createOurkitClient(options: OurkitClientOptions) {
         ...(opts.keepalive && { keepalive: true }),
       });
     } catch (e) {
+      notifyFail(method, path, 0, "network");
       throw new OurkitApiError(0, "network", e instanceof Error ? e.message : String(e));
     }
     return res;
   }
 
-  async function fail(res: Awaited<ReturnType<FetchLike>>): Promise<never> {
+  function notifyFail(method: string, path: string, status: number, code: string) {
+    try {
+      options.onFail?.({ method, path, status, code });
+    } catch {}
+  }
+
+  async function fail(res: Awaited<ReturnType<FetchLike>>, path: string): Promise<never> {
     let json: unknown;
     try {
       json = JSON.parse(await res.text());
     } catch {}
     const parsed = ApiErrorBody.safeParse(json);
+    notifyFail(
+      "GET",
+      path,
+      res.status,
+      parsed.success ? parsed.data.error.code : "invalid_response",
+    );
     if (parsed.success) {
       throw new OurkitApiError(res.status, parsed.data.error.code, parsed.data.error.message);
     }
@@ -196,6 +222,12 @@ export function createOurkitClient(options: OurkitClientOptions) {
 
     if (!res.ok) {
       const parsed = ApiErrorBody.safeParse(json);
+      notifyFail(
+        method,
+        path,
+        res.status,
+        parsed.success ? parsed.data.error.code : "invalid_response",
+      );
       if (parsed.success) {
         throw new OurkitApiError(res.status, parsed.data.error.code, parsed.data.error.message);
       }
@@ -212,7 +244,7 @@ export function createOurkitClient(options: OurkitClientOptions) {
   /** 바이트로 받는 GET(사진). */
   async function requestBytes(path: string, opts: RequestOpts = {}) {
     const res = await send("GET", path, undefined, opts);
-    if (!res.ok) return fail(res);
+    if (!res.ok) return fail(res, path);
     if (!res.arrayBuffer) {
       throw new OurkitApiError(
         res.status,
@@ -476,6 +508,11 @@ export function createOurkitClient(options: OurkitClientOptions) {
     /** 공개 공간 대표 페이지(/p/…). 로그인 없이. */
     publicPage: (token: string) =>
       request("GET", `/public/p/${seg(token)}`, PublicPage, undefined, { anonymous: true }),
+    /** 사용 기록 보내기. 화면을 떠날 때는 keepalive 로 보내 끝까지 가게 합니다. */
+    events: {
+      send: (batch: EventBatch, opts: { keepalive?: boolean } = {}) =>
+        request("POST", "/events", EventBatchResult, batch, opts),
+    },
   };
 }
 

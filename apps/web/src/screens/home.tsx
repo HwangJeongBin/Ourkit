@@ -11,6 +11,7 @@ import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../api";
 import { errorText } from "../lib/errors";
 import { SPACE_KIND_OPTIONS, SPACE_NAME_EXAMPLE, SpaceKindIcon } from "../lib/space-kind";
+import { track } from "../lib/track";
 import { Link, navigate } from "../router";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -111,7 +112,14 @@ function NewSpace(props: { onError: (m: string) => void }) {
 
   if (!open) {
     return (
-      <Button variant="secondary" className="mt-6 w-full" onClick={() => setOpen(true)}>
+      <Button
+        variant="secondary"
+        className="mt-6 w-full"
+        onClick={() => {
+          track({ name: "space_create_start", props: {} });
+          setOpen(true);
+        }}
+      >
         <Plus size={18} weight="bold" /> 새 공간 만들기
       </Button>
     );

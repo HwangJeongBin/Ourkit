@@ -6,9 +6,11 @@ import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { IS_APP } from "./lib/native";
 import { applyBaseTheme } from "./lib/theme";
+import { startTracking } from "./lib/track";
 
 async function boot() {
   applyBaseTheme();
+  startTracking();
   // 앱 빌드에서만: 기기 저장소·공유 시트·로그인 복귀 연결(웹 번들에서는 빠짐)
   if (IS_APP) {
     const { startNative } = await import("./native/capacitor");
