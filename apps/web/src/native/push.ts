@@ -1,6 +1,7 @@
 import { Capacitor } from "@capacitor/core";
 import { PushNotifications } from "@capacitor/push-notifications";
 import { api } from "../api";
+import { notePushOpen } from "../lib/app-track";
 import type { PushBridge, PushPermission } from "../lib/native";
 import { SESSION_EVENT, sessionToken } from "../lib/session";
 import { navigate } from "../router";
@@ -31,8 +32,12 @@ export async function startPush(): Promise<PushBridge | null> {
     console.warn("[push] 기기 등록 실패", e.error);
   });
   await PushNotifications.addListener("pushNotificationActionPerformed", ({ notification }) => {
-    const path = (notification.data as { path?: unknown } | undefined)?.path;
-    if (typeof path === "string" && SAFE_PATH.test(path)) navigate(path);
+    const data = notification.data as { path?: unknown; kind?: unknown } | undefined;
+    const path = data?.path;
+    if (typeof path === "string" && SAFE_PATH.test(path)) {
+      notePushOpen(path, data?.kind);
+      navigate(path);
+    }
   });
 
   const permission = async () => toPermission((await PushNotifications.checkPermissions()).receive);

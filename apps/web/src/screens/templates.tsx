@@ -7,9 +7,10 @@ import {
   templatesForSpace,
 } from "@ourkit/schema";
 import { CaretRight } from "@phosphor-icons/react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { errorText } from "../lib/errors";
+import { track } from "../lib/track";
 import { Link } from "../router";
 import { Card } from "../ui/card";
 import { ErrorNote, Loading, Page, TopBar } from "../ui/page";
@@ -18,11 +19,17 @@ export function TemplatesScreen(props: { spaceId: string }) {
   const [list, setList] = useState<TemplateSummary[] | null>(null);
   const [kind, setKind] = useState<SpaceKind | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // 목록을 본 일은 공간마다 한 번만(StrictMode 두 번 실행에도)
+  const viewed = useRef<string | null>(null);
   useEffect(() => {
     Promise.all([api.templates.list(), api.spaces.get(props.spaceId)])
       .then(([t, s]) => {
         setList(t.templates);
         setKind(s.kind);
+        if (viewed.current !== props.spaceId) {
+          viewed.current = props.spaceId;
+          track({ name: "tpl_list_view", props: { category: s.kind } }, { spaceKind: s.kind });
+        }
       })
       .catch((e) => setErr(errorText(e)));
   }, [props.spaceId]);
@@ -60,11 +67,11 @@ export function TemplatesScreen(props: { spaceId: string }) {
                 {SPACE_KIND_LABEL[kind]} 템플릿
               </h2>
             )}
-            <TemplateList spaceId={props.spaceId} list={fit} showCategory={false} />
+            <TemplateList spaceId={props.spaceId} kind={kind} list={fit} showCategory={false} />
             {others.length > 0 && (
               <>
                 <h2 className="mt-6 text-sm font-semibold text-muted">다른 템플릿</h2>
-                <TemplateList spaceId={props.spaceId} list={others} showCategory />
+                <TemplateList spaceId={props.spaceId} kind={kind} list={others} showCategory />
               </>
             )}
           </>
@@ -103,12 +110,26 @@ function AiCard(props: { hint: string; locked?: boolean }) {
   );
 }
 
-function TemplateList(props: { spaceId: string; list: TemplateSummary[]; showCategory: boolean }) {
+function TemplateList(props: {
+  spaceId: string;
+  kind: SpaceKind | null;
+  list: TemplateSummary[];
+  showCategory: boolean;
+}) {
   return (
     <ul className="mt-2 space-y-2">
       {props.list.map((t) => (
         <li key={t.id}>
-          <Link to={`/s/${props.spaceId}/new/${t.id}`} className="block">
+          <Link
+            to={`/s/${props.spaceId}/new/${t.id}`}
+            className="block"
+            onClick={() =>
+              track(
+                { name: "tpl_open", props: {} },
+                { template: t.id, ...(props.kind && { spaceKind: props.kind }) },
+              )
+            }
+          >
             <Card className="flex items-center gap-3 hover:bg-bg">
               <span className="text-4xl" aria-hidden>
                 {t.emoji}

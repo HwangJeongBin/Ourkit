@@ -64,6 +64,7 @@ describe.each(["cookie", "bearer"] as AuthMode[])("알림 (%s)", (mode) => {
       title: "우리 셋",
       body: "하니님이 'qna 앱'에 새 기록을 남겼어요",
       path: `/a/${appId}`,
+      kind: "added",
     });
   });
 
@@ -228,6 +229,7 @@ describe.each(["cookie", "bearer"] as AuthMode[])("알림 (%s)", (mode) => {
       title: "우리 셋",
       body: "하니님이 'qna 앱'을 업데이트했어요",
       path: `/a/${appId}`,
+      kind: "updated",
     });
     expect(JSON.stringify(push.sent)).not.toContain(SECRET_TEXT);
   });
@@ -317,6 +319,7 @@ describe.each(["cookie", "bearer"] as AuthMode[])("알림 (%s)", (mode) => {
       title: "우리 셋",
       body: "혜인님이 들어왔어요",
       path: `/s/${spaceId}`,
+      kind: "member",
     });
     for (const who of [newbie, third, outsider]) expect(got()).not.toContain(tokenOf(who));
 

@@ -9,6 +9,8 @@ export interface PushMessage {
   body: string;
   /** 알림을 누르면 열 앱 안 경로(/a/…, /s/…) */
   path: string;
+  /** 사용 기록(push_open)용 알림 종류: added·updated·member */
+  kind?: string;
 }
 
 /** ok: 보냄, gone: 더는 없는 기기(지움), error: 잠깐의 실패(그대로 둠) */
@@ -103,7 +105,7 @@ export function fcmSender(
               message: {
                 token,
                 notification: { title: msg.title, body: msg.body },
-                data: { path: msg.path },
+                data: { path: msg.path, ...(msg.kind && { kind: msg.kind }) },
                 android: { priority: "HIGH" },
                 apns: { payload: { aps: { sound: "default" } } },
               },

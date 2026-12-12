@@ -1,11 +1,14 @@
 import { type LinkAppInfo, NICKNAME_MAX } from "@ourkit/schema";
-import { type FormEvent, useCallback, useEffect, useMemo, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { api, linkApi } from "../api";
 import { ENGINE_UI, themeOf } from "../engines";
 import { HtmlRunner } from "../engines/html/runner";
+import { useAppRunLog } from "../lib/app-track";
 import { errorText, isLinkBlocked, isNotFound } from "../lib/errors";
 import { LiveContext, useLive } from "../lib/live";
 import { useAppTheme } from "../lib/theme";
+import { track } from "../lib/track";
+import type { TrackContext } from "../lib/track-core";
 import { Link } from "../router";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -17,6 +20,9 @@ const HTML_PRIVACY = {
   group: "내가 남긴 것은 이 앱을 만든 그룹과 나만 볼 수 있어요.",
   public: "내가 남긴 것은 이 링크로 들어온 모두가 볼 수 있어요.",
 } as const;
+
+const linkCtx = (info: LinkAppInfo | null): TrackContext =>
+  info ? { template: info.templateId ?? "user" } : {};
 
 /** 공유 링크로 들어온 비회원 화면. 로그인 없이 닉네임만(설정에 따라) 받고 참여합니다. */
 export function LinkScreen(props: { token: string; standalone: boolean }) {
@@ -38,6 +44,21 @@ export function LinkScreen(props: { token: string; standalone: boolean }) {
   // 참여한 뒤에만 실시간 연결(참여자 쿠키로 확인)
   const live = useLive(info?.me ? `/v1/l/${encodeURIComponent(props.token)}/live` : null);
 
+  // 사용 기록: 링크를 연 것(처음 정보를 받은 때 한 번), 참여한 뒤 앱이 열린 것
+  const opened = useRef<string | null>(null);
+  useEffect(() => {
+    if (!info || opened.current === props.token) return;
+    opened.current = props.token;
+    track({ name: "link_open", props: { nickname_mode: info.nicknameMode } }, linkCtx(info));
+  }, [info, props.token]);
+  const runLog = useAppRunLog(props.token);
+  const log = info?.me
+    ? runLog.start({ engine: info.engine, templateId: info.templateId, via: "link" })
+    : undefined;
+  useEffect(() => {
+    if (info?.me && info.engine !== "html") log?.opened();
+  }, [info, log]);
+
   if (!info) {
     if (!err) return <Loading />;
     const blocked = isLinkBlocked(err);
@@ -56,7 +77,7 @@ export function LinkScreen(props: { token: string; standalone: boolean }) {
               ? "링크가 꺼졌거나 새 링크로 바뀌었을 수 있어요. 보내 준 사람에게 다시 물어봐 주세요."
               : errorText(err)}
         </p>
-        {!props.standalone && <MakeYourOwn />}
+        {!props.standalone && <MakeYourOwn ctx={linkCtx(info)} />}
       </Page>
     );
   }
@@ -71,7 +92,11 @@ export function LinkScreen(props: { token: string; standalone: boolean }) {
             <span className="flex shrink-0 items-center gap-3">
               <ReportButton onReport={client.report} />
               {!props.standalone && (
-                <Link to="/" className="font-semibold underline-offset-4 hover:underline">
+                <Link
+                  to="/"
+                  className="font-semibold underline-offset-4 hover:underline"
+                  onClick={() => track({ name: "link_signup_click", props: {} }, linkCtx(info))}
+                >
                   Ourkit으로 나도 만들기 →
                 </Link>
               )}
@@ -81,6 +106,7 @@ export function LinkScreen(props: { token: string; standalone: boolean }) {
             as={{ kind: "link", token: props.token }}
             title={info.title}
             showErrors={false}
+            log={log}
           />
         </div>
       </LiveContext.Provider>
@@ -92,7 +118,17 @@ export function LinkScreen(props: { token: string; standalone: boolean }) {
     <LiveContext.Provider value={live}>
       <Page>
         {info.me === null ? (
-          <JoinForm info={info} onJoin={(nickname) => client.join({ nickname }).then(load)} />
+          <JoinForm
+            info={info}
+            onJoin={async (nickname) => {
+              await client.join({ nickname });
+              track(
+                { name: "link_join", props: { nickname_mode: info.nicknameMode } },
+                linkCtx(info),
+              );
+              load();
+            }}
+          />
         ) : (
           <>
             <p className="py-2 text-right text-xs text-muted">{info.me.name}(으)로 참여 중</p>
@@ -113,7 +149,7 @@ export function LinkScreen(props: { token: string; standalone: boolean }) {
             )}
           </>
         )}
-        {!props.standalone && <MakeYourOwn />}
+        {!props.standalone && <MakeYourOwn ctx={linkCtx(info)} />}
         <p className="mt-4 pb-6 text-center">
           <ReportButton onReport={client.report} />
         </p>
@@ -179,10 +215,15 @@ function JoinForm(props: {
   );
 }
 
-export function MakeYourOwn() {
+/** 비회원이 "나도 만들기"로 가입하러 감(link_signup_click). 공개 공간 대표 페이지에서도 씀 */
+export function MakeYourOwn(props: { ctx?: TrackContext }) {
   return (
     <p className="mt-12 text-center">
-      <Link to="/" className="text-sm font-semibold text-muted underline-offset-4 hover:underline">
+      <Link
+        to="/"
+        className="text-sm font-semibold text-muted underline-offset-4 hover:underline"
+        onClick={() => track({ name: "link_signup_click", props: {} }, props.ctx)}
+      >
         Ourkit으로 나도 만들기 →
       </Link>
     </p>

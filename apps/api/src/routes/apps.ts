@@ -453,6 +453,7 @@ export function appRoutes(deps: Deps, pushCrypto: PushCrypto) {
     return c.json({
       title: app.title,
       engine: app.engine,
+      templateId: app.templateId,
       config: app.config,
       visibility: link.visibility,
       nicknameMode: link.nicknameMode,

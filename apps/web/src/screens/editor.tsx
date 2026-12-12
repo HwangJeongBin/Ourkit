@@ -8,6 +8,7 @@ import type { DraftSource, EngineDraft } from "../engines/types";
 import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
 import { useAppTheme } from "../lib/theme";
+import { track } from "../lib/track";
 import { navigate } from "../router";
 import { Button } from "../ui/button";
 import { BottomBar, ErrorNote, Loading, Page, TopBar } from "../ui/page";
@@ -135,6 +136,7 @@ export function EditorScreen(props: { target: Target }) {
           templateId: t.templateId,
           ...body,
         });
+        track({ name: "tpl_create", props: {} }, { template: t.templateId });
         toast("앱을 만들었어요");
         navigate(`/a/${app.id}`, { replace: true });
       } else {

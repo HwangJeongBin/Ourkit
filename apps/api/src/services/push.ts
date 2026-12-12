@@ -254,6 +254,7 @@ export async function notifyAppActivity(
         ? `${name}님이 '${title}'에 새 기록을 남겼어요`
         : `${name}님이 '${title}'${objectParticle(title)} 업데이트했어요`,
     path: `/a/${a.appId}`,
+    kind,
   });
 }
 
@@ -278,5 +279,6 @@ export async function notifyNewMember(
     title: row.space,
     body: `${row.name}님이 들어왔어요`,
     path: `/s/${spaceId}`,
+    kind: "member",
   });
 }

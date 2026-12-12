@@ -139,6 +139,8 @@ export type ReportInput = z.infer<typeof ReportInput>;
 export const LinkAppInfo = z.object({
   title: z.string(),
   engine: EngineId,
+  /** 템플릿으로 만든 앱이면 그 id(공개 정보, 사용 기록용). 템플릿은 누구나 볼 수 있습니다. */
+  templateId: z.string().nullable(),
   config: jsonObject,
   visibility: LinkVisibility,
   nicknameMode: NicknameMode,

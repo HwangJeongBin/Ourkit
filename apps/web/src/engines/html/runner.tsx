@@ -2,6 +2,7 @@ import { OurkitApiError } from "@ourkit/client";
 import { HtmlSecrets, RUN_SANDBOX } from "@ourkit/schema";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { WEB_ORIGIN, api, linkApi } from "../../api";
+import type { AppRunLog } from "../../lib/app-track-core";
 import { errorText } from "../../lib/errors";
 import { type LiveChannel, useLiveChannel } from "../../lib/live";
 import { IS_APP } from "../../lib/native";
@@ -75,7 +76,13 @@ function connect(
  * - 실시간 연결(화면이 맡음)의 "바뀜"과 연결 상태를 실행 칸에 전합니다. 실행 칸의 watch 가 다시 읽습니다.
  * - 방(ourkit.room): 지금 있는 사람·받은 신호를 실행 칸에 전하고, 보내기는 연결 다리 room.send 로 받습니다.
  */
-export function HtmlRunner(props: { as: RunAs; title: string; showErrors: boolean }) {
+export function HtmlRunner(props: {
+  as: RunAs;
+  title: string;
+  showErrors: boolean;
+  /** 사용 기록(앱 열림·실행 오류·연결 다리 실패) */
+  log?: AppRunLog;
+}) {
   const frame = useRef<HTMLIFrameElement>(null);
   const renewals = useRef(0);
   const [src, setSrc] = useState<string | null>(null);
@@ -85,6 +92,8 @@ export function HtmlRunner(props: { as: RunAs; title: string; showErrors: boolea
   const kind = props.as.kind;
   const id = props.as.kind === "member" ? props.as.appId : props.as.token;
   const live = useLiveChannel();
+  const logRef = useRef(props.log);
+  logRef.current = props.log;
   // 연결은 화면이 맡고 늦게 생길 수 있어, 방 신호는 보낼 때의 연결을 씁니다.
   const liveRef = useRef(live);
   liveRef.current = live;
@@ -171,6 +180,7 @@ export function HtmlRunner(props: { as: RunAs; title: string; showErrors: boolea
         renewals.current = 0;
         setState("ready");
         liveState();
+        logRef.current?.opened();
       } else if (m.type === "expired") {
         if (renewals.current < MAX_RENEW) {
           renewals.current++;
@@ -190,10 +200,12 @@ export function HtmlRunner(props: { as: RunAs; title: string; showErrors: boolea
         // 결과는 물어본 그 창에만 돌려줍니다(출처 없는 칸이라 targetOrigin 은 "*" 만 가능).
         const win = e.source as Window;
         void bridge(m.method, m.args).then((r) => {
+          if (!r.ok) logRef.current?.sdkFail(m.method, r.error.code);
           win.postMessage({ __ourkit: 1, type: "result", id: m.id, ...r }, "*");
         });
       } else {
         const { kind, message, where } = m;
+        logRef.current?.runError(kind, message);
         setErrors((xs) => (xs.length >= MAX_ERRORS ? xs : [...xs, { kind, message, where }]));
       }
     };

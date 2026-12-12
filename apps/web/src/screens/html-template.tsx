@@ -4,6 +4,7 @@ import { useState } from "react";
 import { api } from "../api";
 import { PreviewSheet } from "../engines/html/preview";
 import { errorText } from "../lib/errors";
+import { track } from "../lib/track";
 import { navigate } from "../router";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
@@ -37,6 +38,7 @@ export function HtmlTemplateScreen(props: { spaceId: string; template: Template;
         title: name,
         config: { theme: tpl.theme },
       });
+      track({ name: "tpl_create", props: {} }, { template: tpl.id });
       toast("공간에 올렸어요");
       navigate(`/a/${app.id}`, { replace: true });
     } catch (e) {

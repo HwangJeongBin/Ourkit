@@ -195,6 +195,7 @@ describe.each(["cookie", "bearer"] as AuthMode[])("앱 데이터 (%s)", (mode) =
     expect(info.body).toMatchObject({
       title: "qna 앱",
       engine: "qna",
+      templateId: null,
       visibility: "group",
       nicknameMode: "optional",
       level: null,

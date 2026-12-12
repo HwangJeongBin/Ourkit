@@ -1,11 +1,13 @@
 import { type Page, expect, test } from "@playwright/test";
-import { devLogin } from "./helpers";
+import { devLogin, turnOnLink } from "./helpers";
 
 test.use({ viewport: { width: 360, height: 740 } });
 
 interface SentEvent {
   name: string;
   props: Record<string, unknown>;
+  template?: string;
+  spaceKind?: string;
 }
 
 /** 이 페이지가 보낸 사용 기록을 모읍니다. */
@@ -164,5 +166,77 @@ test("AI로 만들기: 나간 단계를 남기고, 돌아오면 이유를 물음
   expect(sent.dropped()).toBe(0);
   // 다음에 와도 다시 묻지 않음(올렸고, 이미 답함)
   await page.goto(page.url().replace(/\/a\/.*/, "/"));
+  await ctx.close();
+});
+
+/** 사용 기록(2-4): 템플릿 목록 → 열기 → 만들기 → 앱 열림, 링크 참여자의 열기 → 참여 → 앱 열림 */
+test("템플릿·앱·링크 기록", async ({ page, browser }) => {
+  test.setTimeout(90_000);
+  const sent = collectEvents(page);
+  await devLogin(page, "기록템플릿");
+  await page
+    .getByRole("link", { name: /내 공간/ })
+    .first()
+    .click();
+  await page.getByRole("link", { name: /새 앱 만들기/ }).click();
+  await page.getByRole("link", { name: /가족 여행 일정표/ }).click();
+  await page.getByRole("button", { name: "공간에 올리기" }).click();
+  await expect(page).toHaveURL(/\/a\/[0-9a-f-]{36}$/);
+  const run = page.frameLocator('iframe[title="가족 여행 일정표"]');
+  await expect(run.getByRole("heading", { name: "가족 여행 일정표" })).toBeVisible();
+  const url = await turnOnLink(page);
+
+  await expect
+    .poll(() => sent.events.some((e) => e.name === "app_open"), { timeout: 15_000 })
+    .toBe(true);
+  const tpl = "family-trip";
+  expect(sent.events).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ name: "tpl_list_view", spaceKind: expect.any(String) }),
+      expect.objectContaining({ name: "tpl_open", template: tpl }),
+      expect.objectContaining({ name: "tpl_create", template: tpl }),
+      expect.objectContaining({
+        name: "app_open",
+        template: tpl,
+        props: expect.objectContaining({ engine: "html", via: "space" }),
+      }),
+    ]),
+  );
+  expect(sent.events.filter((e) => e.name === "app_open")).toHaveLength(1);
+  expect(sent.dropped()).toBe(0);
+
+  // 링크 참여자(로그인 안 함)
+  const ctx = await browser.newContext();
+  const guest = await ctx.newPage();
+  const gsent = collectEvents(guest);
+  await guest.goto(url);
+  await guest.getByLabel("닉네임").fill("이모");
+  await guest.getByRole("button", { name: "참여하기" }).click();
+  await expect(guest.getByText("이모(으)로 참여 중")).toBeVisible();
+  await expect(
+    guest
+      .frameLocator('iframe[title="가족 여행 일정표"]')
+      .getByRole("heading", { name: "가족 여행 일정표" }),
+  ).toBeVisible();
+  await expect
+    .poll(() => gsent.events.some((e) => e.name === "app_open"), { timeout: 15_000 })
+    .toBe(true);
+  expect(gsent.events).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({ name: "link_open", template: tpl }),
+      expect.objectContaining({ name: "link_join", template: tpl }),
+      expect.objectContaining({
+        name: "app_open",
+        template: tpl,
+        props: expect.objectContaining({ via: "link" }),
+      }),
+    ]),
+  );
+  // 가입하러 가기
+  await guest.getByRole("link", { name: /나도 만들기/ }).click();
+  await expect
+    .poll(() => gsent.events.some((e) => e.name === "link_signup_click"), { timeout: 15_000 })
+    .toBe(true);
+  expect(gsent.dropped()).toBe(0);
   await ctx.close();
 });

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { api } from "../api";
 import { ENGINE_UI, themeOf } from "../engines";
 import { HtmlRunner } from "../engines/html/runner";
+import { openedFromPush, useAppRunLog } from "../lib/app-track";
 import { errorText } from "../lib/errors";
 import { LiveContext, useLive } from "../lib/live";
 import { useAppTheme } from "../lib/theme";
@@ -19,6 +20,18 @@ export function AppScreen(props: { appId: string; standalone: boolean }) {
   const data = useMemo(() => api.apps.data(props.appId), [props.appId]);
   // 앱을 열 수 있을 때만 실시간 연결(바뀌면 바로 다시 불러옴)
   const live = useLive(app ? `/v1/apps/${app.id}/live` : null);
+  const runLog = useAppRunLog(props.appId);
+  const log = app
+    ? runLog.start({
+        engine: app.engine,
+        templateId: app.templateId,
+        via: openedFromPush(`/a/${props.appId}`) ? "push" : "space",
+      })
+    : undefined;
+  // HTML 앱은 실행 칸이 다 떴을 때, 나머지는 앱 정보를 받아 그릴 수 있을 때 열린 것으로
+  useEffect(() => {
+    if (app && app.engine !== "html") log?.opened();
+  }, [app, log]);
 
   useEffect(() => {
     setApp(null);
@@ -80,6 +93,7 @@ export function AppScreen(props: { appId: string; standalone: boolean }) {
             as={{ kind: "member", appId: app.id }}
             title={app.title}
             showErrors={canManage}
+            log={log}
           />
         </div>
       </LiveContext.Provider>

@@ -2,6 +2,7 @@ import { Bell, BellSlash, X } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { native } from "../lib/native";
+import { track } from "../lib/track";
 import { Button } from "./button";
 import { useToast } from "./toast";
 
@@ -39,6 +40,7 @@ export function PushBanner() {
   if (!push || !show) return null;
   const later = () => {
     setShow(false);
+    track({ name: "push_prompt", props: { action: "later" } });
     try {
       localStorage.setItem(LATER_KEY, "later");
     } catch {
@@ -48,6 +50,7 @@ export function PushBanner() {
   const enable = async () => {
     setShow(false);
     const p = await push.enable().catch(() => "denied" as const);
+    track({ name: "push_prompt", props: { action: p === "granted" ? "on" : "deny" } });
     toast(p === "granted" ? "알림을 켰어요" : "휴대폰 설정에서 Ourkit 알림을 허용해 주세요");
   };
   return (
