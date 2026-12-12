@@ -181,17 +181,10 @@ export async function listApps(db: Db, spaceId: string, userId: string, config: 
 
 /**
  * 공개 공간에서 만들 수 있는 앱인지(설계: docs/space-kinds-design.md 3장).
- * 링크로 누구나 쓰는 곳이라 멤버 전용 템플릿은 안 되고, 직접 만든 HTML 은 4-4(별도 실행 주소)까지 잠급니다.
+ * 링크로 누구나 쓰는 곳이라 멤버 전용 템플릿은 안 됩니다. 직접 만든 HTML 은 별도 실행 주소(4-4)에서 돌아서 됩니다.
  */
 function assertPublicSpaceApp(engine: EngineId, templateId: string | undefined) {
-  if (engine !== "html") return;
-  if (templateId === undefined) {
-    throw new HttpError(
-      403,
-      "public_space",
-      "직접 만든 앱을 누구나 쓰게 하는 기능은 곧 열려요. 지금은 함께 쓰는 공간에 올려 주세요.",
-    );
-  }
+  if (engine !== "html" || templateId === undefined) return;
   if (HTML_MEMBER_ONLY_TEMPLATES.includes(templateId)) {
     throw new HttpError(403, "public_space", "이 템플릿은 함께 쓰는 공간에서만 쓸 수 있어요.");
   }
@@ -511,14 +504,10 @@ export async function updateLinkSettings(
   const a = await resolveMemberAccess(db, appId, userId, now);
   onlyCreator(a, "링크 설정");
   const manifest = ENGINES[a.engine];
-  // 사용자가 올린 HTML 은 별도 실행 주소(도메인)를 마련하기 전까지 링크로 공개하지 않습니다.
-  // 기본 템플릿 중 멤버끼리만 쓰는 것(마니또)도 링크로 공개하지 않습니다.
+  // 기본 템플릿 중 멤버끼리만 쓰는 것(마니또·기념일·같이 보며 하트)은 링크로 공개하지 않습니다.
+  // 직접 만든 HTML 은 별도 실행 주소(4-4)에서 돌아서 링크로 공개할 수 있습니다.
   if (input.enabled && a.engine === "html" && !htmlLinkShareable(a.app.config.source)) {
-    throw errors.forbidden(
-      a.app.config.source === "user"
-        ? "직접 올린 HTML 앱은 아직 링크로 공개할 수 없어요. 공간 멤버끼리만 쓸 수 있어요."
-        : "이 템플릿은 공간 멤버끼리만 쓸 수 있어요.",
-    );
+    throw errors.forbidden("이 템플릿은 공간 멤버끼리만 쓸 수 있어요.");
   }
   if (input.level !== undefined && !manifest.linkLevels?.includes(input.level)) {
     throw errors.badRequest("이 앱은 링크 참여자 권한 단계를 고를 수 없습니다.");

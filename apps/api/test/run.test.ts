@@ -216,25 +216,23 @@ describe.each(["cookie", "bearer"] as AuthMode[])("링크 참여자 실행 표 (
     expect((await issueLink(t, first, "A".repeat(22))).status).toBe(404);
   });
 
-  it("직접 올린 HTML 앱은 링크로 열 수 없고, 템플릿을 고쳐 올리면 링크와 표가 함께 꺼짐", async () => {
+  it("직접 올린 HTML 앱도 링크로 열 수 있고, 템플릿을 고쳐 올려도 링크는 그대로(4-4)", async () => {
     const { t, owner, spaceId, app, token, guest } = await setup();
     const user = await newHtmlApp(t, owner, spaceId);
     expect(
       (await call(t, owner, "PUT", `/v1/apps/${user.id}/link`, { enabled: true })).status,
-    ).toBe(403);
+    ).toBe(200);
 
-    const ticket = (await issueLink(t, guest, token)).body.ticket as string;
     const up = await call(t, owner, "PUT", `/v1/apps/${app.id}/html`, {
       version: app.version,
       html: page("고친 판"),
     });
     expect(up.status).toBe(200);
-    expect((await open(t, ticket)).status).toBe(404);
-    expect((await issueLink(t, guest, token)).status).toBe(404);
-    // 직접 켜려 해도 거부
-    expect((await call(t, owner, "PUT", `/v1/apps/${app.id}/link`, { enabled: true })).status).toBe(
-      403,
-    );
+    const after = await issueLink(t, guest, token);
+    expect(after.status).toBe(200);
+    const opened = await open(t, after.body.ticket as string);
+    expect(opened.status).toBe(200);
+    expect(opened.body.html).toContain("고친 판");
   });
 
   it("링크를 끄거나 재발급하거나 신고로 닫히면 이미 받은 표도 못 씀", async () => {

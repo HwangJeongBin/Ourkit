@@ -17,6 +17,7 @@ import {
   HTML_MEMBER_ONLY_TEMPLATES,
   TEMPLATES,
   htmlLinkShareable,
+  isUserMadeHtml,
   templateLinkShareable,
   templatesForSpace,
 } from "./templates";
@@ -112,14 +113,21 @@ describe("HTML 템플릿 코드", () => {
 });
 
 describe("HTML 앱 링크 공유", () => {
-  it("고치지 않은 기본 템플릿만, 멤버끼리만 쓰는 템플릿은 빼고", () => {
+  it("멤버끼리만 쓰는 템플릿만 빼고, 직접 만든 앱도 됨(4-4)", () => {
     for (const id of HTML_MEMBER_ONLY_TEMPLATES) expect(HTML_TEMPLATES[id], id).toBeDefined();
     expect(htmlLinkShareable("template:family-trip")).toBe(true);
     expect(htmlLinkShareable("template:manitto")).toBe(false);
     expect(htmlLinkShareable("template:anniversary")).toBe(false);
     expect(htmlLinkShareable("template:heart-together")).toBe(false);
-    expect(htmlLinkShareable("user")).toBe(false);
+    expect(htmlLinkShareable("user")).toBe(true);
     expect(htmlLinkShareable(undefined)).toBe(false);
+  });
+
+  it("사용자가 만든 앱 표시: 직접 만들거나 코드를 고친 HTML 앱만", () => {
+    expect(isUserMadeHtml("html", { source: "user" })).toBe(true);
+    expect(isUserMadeHtml("html", {})).toBe(true);
+    expect(isUserMadeHtml("html", { source: "template:balance-game" })).toBe(false);
+    expect(isUserMadeHtml("checklist", {})).toBe(false);
   });
 });
 

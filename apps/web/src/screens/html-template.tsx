@@ -1,4 +1,9 @@
-import { APP_TITLE_MAX, TEMPLATE_CATEGORY_LABEL, type Template } from "@ourkit/schema";
+import {
+  APP_TITLE_MAX,
+  TEMPLATE_CATEGORY_LABEL,
+  type Template,
+  templateLinkShareable,
+} from "@ourkit/schema";
 import { Eye } from "@phosphor-icons/react";
 import { useState } from "react";
 import { api } from "../api";
@@ -71,7 +76,11 @@ export function HtmlTemplateScreen(props: { spaceId: string; template: Template;
         <ul className="list-disc space-y-1 pl-5 text-muted">
           <li>공간에 올리면 멤버 모두 바로 같이 쓸 수 있어요.</li>
           <li>날짜·주인공 같은 설정은 올린 뒤 앱 오른쪽 위 ⚙️에서 정해요.</li>
-          <li>기록은 이 공간 멤버끼리만 보여요. 링크로 초대하는 기능은 곧 열려요.</li>
+          <li>
+            {templateLinkShareable(tpl)
+              ? "링크로 다른 사람도 부르려면 올린 뒤 공유 화면에서 켜요. 공개 공간은 처음부터 켜져 있어요."
+              : "기록은 이 공간 멤버끼리만 보여요. 링크로는 공유하지 않아요."}
+          </li>
         </ul>
       </Card>
 

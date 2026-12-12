@@ -65,10 +65,13 @@ test("템플릿 요청 → 의견 보내기 → 답이 오면 홈에서 한 번"
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "내 공간" })).toBeVisible();
   await expect(reply).toHaveCount(0);
-  execSync(`pnpm --filter @ourkit/api run mod -- reply ${id} 다음 주에 여행 경비 템플릿을 넣을게요`, {
-    env: { ...process.env, DATABASE_URL: E2E_DB },
-    stdio: "pipe",
-  });
+  execSync(
+    `pnpm --filter @ourkit/api run mod -- reply ${id} 다음 주에 여행 경비 템플릿을 넣을게요`,
+    {
+      env: { ...process.env, DATABASE_URL: E2E_DB },
+      stdio: "pipe",
+    },
+  );
   await page.reload();
   await expect(reply).toContainText("원하는 템플릿 · “친구들과 여행 경비 나누기”");
   await expect(reply).toContainText("다음 주에 여행 경비 템플릿을 넣을게요");

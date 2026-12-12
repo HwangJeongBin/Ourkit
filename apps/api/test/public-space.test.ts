@@ -70,7 +70,7 @@ describe.each(["cookie", "bearer"] as AuthMode[])("공개 공간 (%s)", (mode) =
     expect(r.status, JSON.stringify(r.body)).toBe(200);
   });
 
-  it("멤버 전용 템플릿·직접 만든 HTML 은 만들 수 없고, 링크 공유되는 HTML 템플릿은 됨", async () => {
+  it("멤버 전용 템플릿은 만들 수 없고, 링크 공유되는 HTML 템플릿과 직접 만든 HTML 은 됨(4-4)", async () => {
     const { t, owner, spaceId } = await setup();
     const base = `/v1/spaces/${spaceId}/apps`;
     for (const templateId of ["manitto", "anniversary", "heart-together"]) {
@@ -79,8 +79,8 @@ describe.each(["cookie", "bearer"] as AuthMode[])("공개 공간 (%s)", (mode) =
       expect(r.body.error.code).toBe("public_space");
     }
     const own = await call(t, owner, "POST", base, { engine: "html", title: "내 앱", html: HTML });
-    expect(own.status).toBe(403);
-    expect(own.body.error.code).toBe("public_space");
+    expect(own.status, JSON.stringify(own.body)).toBe(201);
+    expect(own.body.linkEnabled).toBe(true);
 
     const ok = await call(t, owner, "POST", base, {
       engine: "html",
@@ -90,13 +90,12 @@ describe.each(["cookie", "bearer"] as AuthMode[])("공개 공간 (%s)", (mode) =
     expect(ok.status, JSON.stringify(ok.body)).toBe(201);
     expect(ok.body.linkEnabled).toBe(true);
 
-    // 코드를 바꿔 직접 만든 앱이 되는 것도 막음(4-4까지)
+    // 코드를 고쳐도 되고, 링크는 켜진 채 그대로
     const up = await call(t, owner, "PUT", `/v1/apps/${ok.body.id}/html`, {
       version: ok.body.version,
       html: HTML,
     });
-    expect(up.status).toBe(403);
-    expect(up.body.error.code).toBe("public_space");
+    expect(up.status, JSON.stringify(up.body)).toBe(200);
     expect((await call(t, owner, "GET", `/v1/apps/${ok.body.id}/link`)).body.enabled).toBe(true);
   });
 

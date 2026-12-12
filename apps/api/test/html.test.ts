@@ -293,19 +293,21 @@ describe.each(["cookie", "bearer"] as AuthMode[])("HTML 앱 저장 (%s)", (mode)
     expect((await upload(t, owner, app.id, app.version, page("다시"))).status).toBe(200);
   });
 
-  it("직접 올린 HTML 앱은 링크를 켤 수 없음(다른 엔진은 그대로)", async () => {
+  it("직접 올린 HTML 앱도 링크를 켤 수 있음(4-4), 멤버 전용 템플릿은 안 됨", async () => {
     const { t, owner, spaceId } = await setup();
     const app = await newHtmlApp(t, owner, spaceId);
     const r = await call(t, owner, "PUT", `/v1/apps/${app.id}/link`, { enabled: true });
-    expect(r.status).toBe(403);
+    expect(r.status).toBe(200);
+    expect((await call(t, owner, "GET", `/v1/apps/${app.id}/link`)).body.enabled).toBe(true);
+    const manitto = await call(t, owner, "POST", `/v1/spaces/${spaceId}/apps`, {
+      engine: "html",
+      templateId: "manitto",
+      title: "마니또",
+    });
+    expect(manitto.status).toBe(201);
     expect(
-      (await call(t, owner, "PUT", `/v1/apps/${app.id}/link`, { visibility: "public" })).status,
-    ).toBe(200);
-    expect((await call(t, owner, "GET", `/v1/apps/${app.id}/link`)).body.enabled).toBe(false);
-    const qna = await newApp(t, owner, spaceId);
-    expect((await call(t, owner, "PUT", `/v1/apps/${qna}/link`, { enabled: true })).status).toBe(
-      200,
-    );
+      (await call(t, owner, "PUT", `/v1/apps/${manitto.body.id}/link`, { enabled: true })).status,
+    ).toBe(403);
   });
 
   it("기본 HTML 템플릿: 서버에 있는 코드로 만들고, 클라이언트가 보낸 코드는 받지 않음", async () => {

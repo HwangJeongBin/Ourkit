@@ -111,10 +111,9 @@ export function ShareScreen(props: { appId: string }) {
     if (note) toast(note);
   };
   const nativeShare = canNativeShare();
-  // 직접 만든 HTML 앱은 별도 주소(격리 도메인)가 준비될 때까지, 멤버끼리만 쓰는 템플릿(마니또·기념일)은 늘
-  // 링크를 켜지 못합니다(서버도 403). 이미 켜져 있으면 끄기만 가능.
+  // 멤버끼리만 쓰는 템플릿(마니또·기념일·같이 보며 하트)은 링크를 켜지 못합니다(서버도 403). 이미 켜져 있으면 끄기만 가능.
+  // 직접 만든 HTML 앱은 별도 실행 주소(4-4)에서 돌아서 링크로 공개할 수 있습니다.
   const html = app.engine === "html";
-  const userHtml = html && app.config.source === "user";
   const lockedHtml = html && !htmlLinkShareable(app.config.source);
   // 신고가 쌓여 닫힌 링크는 운영자가 확인할 때까지 켤 수 없음(끄기만 가능, 서버도 403)
   const disabled = !canEdit || busy || ((lockedHtml || link.blocked) && !link.enabled);
@@ -151,13 +150,11 @@ export function ShareScreen(props: { appId: string }) {
       )}
       {lockedHtml && (
         <p className="mb-3 rounded-md bg-surface px-3 py-2.5 text-sm text-muted">
-          {userHtml
-            ? "직접 만든 앱은 아직 링크로 공개할 수 없어요. 별도 주소를 준비하고 있어요."
-            : app.config.source === "template:anniversary"
-              ? "이 템플릿은 사진을 공간 멤버끼리만 보도록 링크로 공유하지 않아요."
-              : app.config.source === "template:heart-together"
-                ? "이 템플릿은 지금 함께 보는 공간 멤버끼리만 반응을 주고받아서 링크로 공유하지 않아요."
-                : "이 템플릿은 공간 멤버끼리 짝을 뽑아서 링크로 공유하지 않아요."}{" "}
+          {app.config.source === "template:anniversary"
+            ? "이 템플릿은 사진을 공간 멤버끼리만 보도록 링크로 공유하지 않아요."
+            : app.config.source === "template:heart-together"
+              ? "이 템플릿은 지금 함께 보는 공간 멤버끼리만 반응을 주고받아서 링크로 공유하지 않아요."
+              : "이 템플릿은 공간 멤버끼리 짝을 뽑아서 링크로 공유하지 않아요."}{" "}
           공간 멤버와는 지금처럼 함께 쓸 수 있어요.
         </p>
       )}

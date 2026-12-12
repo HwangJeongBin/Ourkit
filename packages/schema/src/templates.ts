@@ -329,12 +329,20 @@ export const HTML_MEMBER_ONLY_TEMPLATES: readonly string[] = [
 ];
 
 /**
- * HTML 앱을 링크로 공유할 수 있는지(설계 6장). 고치지 않은 기본 템플릿만 되고,
- * 직접 올린 HTML 은 별도 실행 주소(도메인)를 마련할 때까지 안 됩니다.
+ * HTML 앱을 링크로 공유할 수 있는지(설계 6장). 멤버끼리만 쓰는 템플릿(마니또·기념일·같이 보며 하트)만 빠집니다.
+ * 직접 만든 HTML 은 별도 실행 주소(4-4, RUN_ORIGIN)에서 돌기 때문에 열었습니다.
  */
 export function htmlLinkShareable(source: unknown): boolean {
-  if (typeof source !== "string" || !source.startsWith("template:")) return false;
+  if (typeof source !== "string") return false;
+  if (!source.startsWith("template:")) return true;
   return !HTML_MEMBER_ONLY_TEMPLATES.includes(source.slice("template:".length));
+}
+
+/** 직접 만든(또는 코드를 고친) HTML 앱인지. 링크 화면에 "사용자가 만든 앱"으로 표시합니다. */
+export function isUserMadeHtml(engine: string, config: unknown): boolean {
+  if (engine !== "html") return false;
+  const source = (config as { source?: unknown } | null)?.source;
+  return typeof source !== "string" || !source.startsWith("template:");
 }
 
 /** 템플릿으로 만든 앱을 링크로 공유할 수 있는지. 기본 엔진 앱은 모두 되고 HTML 은 멤버 전용만 빠짐. */

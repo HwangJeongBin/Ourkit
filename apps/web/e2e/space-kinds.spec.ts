@@ -64,9 +64,8 @@ test("공간 종류를 골라 만들고, 종류에 맞는 템플릿을 먼저 �
   for (const memberOnly of [/마니또/, /같이 보며 하트/, /기념일 D-day/]) {
     await expect(page.getByRole("link", { name: memberOnly })).toHaveCount(0);
   }
-  // 직접 만든 앱 공개는 4-4에서
-  await expect(page.getByRole("link", { name: /AI로 만들기/ })).toHaveCount(0);
-  await expect(page.getByText("곧 열려요")).toBeVisible();
+  // 직접 만든 앱도 공개 공간에서 만들 수 있음(4-4)
+  await expect(page.getByRole("link", { name: /AI로 만들기/ })).toBeVisible();
   await shot(page, "space-kinds-public-templates");
 
   // 홈: 두 묶음에 나뉘어 보임
@@ -91,10 +90,6 @@ test("공개 공간 앱은 바로 링크로 참여할 수 있음", async ({ page
   await page.getByRole("button", { name: "만들기", exact: true }).click();
   await expect(page).toHaveURL(/\/s\/[0-9a-f-]{36}$/);
   const spaceUrl = page.url();
-
-  // 직접 만든 앱(AI로 만들기)은 주소로 열어도 잠겨 있음
-  await page.goto(`${spaceUrl}/ai`);
-  await expect(page.getByText("공개 공간에서는 아직 쓸 수 없어요")).toBeVisible();
 
   await page.goto(spaceUrl);
   await page.getByRole("link", { name: /새 앱 만들기/ }).click();
@@ -139,4 +134,45 @@ test("공개 공간 앱은 바로 링크로 참여할 수 있음", async ({ page
   await visitor.goto(pageUrl);
   await expect(visitor.getByText("이 페이지는 열 수 없어요")).toBeVisible();
   await visitorCtx.close();
+});
+
+/** 4-4: 공개 공간에서 직접 만든 앱 → 링크가 켜진 채 올라가고, 손님에게 "사용자가 만든 앱"으로 보임 */
+test("공개 공간의 직접 만든 앱은 링크로 쓰고 사용자가 만든 앱으로 표시됨", async ({
+  page,
+  browser,
+}) => {
+  await devLogin(page, "공개지민");
+  await page.getByRole("button", { name: "새 공간 만들기" }).click();
+  await page.getByText("누구나", { exact: true }).click();
+  await page.getByLabel("새 공간 이름").fill("내 실험실");
+  await page.getByRole("button", { name: "만들기", exact: true }).click();
+  await expect(page).toHaveURL(/\/s\/[0-9a-f-]{36}$/);
+  await page.getByRole("link", { name: /새 앱 만들기/ }).click();
+  await page.getByRole("link", { name: /AI로 만들기/ }).click();
+  await page
+    .getByLabel("코드 붙여 넣기")
+    .fill(
+      "<!doctype html><html><head><title>내 방명록</title></head><body><h1>방명록이에요</h1></body></html>",
+    );
+  await expect(page.getByRole("list", { name: "올리기 전 검사" })).toContainText("올릴 수 있어요");
+  await page.getByRole("button", { name: "공간에 올리기" }).click();
+  await expect(page).toHaveURL(/\/a\/[0-9a-f-]{36}$/);
+
+  // 공개 공간이라 링크가 이미 켜져 있음
+  await page.getByRole("link", { name: "공유" }).click();
+  const url = (await page.getByTestId("share-url").textContent())?.trim() ?? "";
+  expect(url).toMatch(/\/l\/[A-Za-z0-9_-]{22}$/);
+
+  const guest = await browser.newContext();
+  const g = await guest.newPage();
+  await g.goto(url);
+  await expect(g.getByTestId("user-made-badge")).toBeVisible();
+  await g.getByLabel("닉네임").fill("손님");
+  await g.getByRole("button", { name: "참여하기" }).click();
+  await expect(g.getByText("손님(으)로 참여 중")).toBeVisible();
+  await expect(g.getByTestId("user-made-badge")).toBeVisible();
+  const run = g.frameLocator('iframe[title="내 방명록"]');
+  await expect(run.getByRole("heading", { name: "방명록이에요" })).toBeVisible();
+  await shot(g, "space-kinds-public-user-app");
+  await guest.close();
 });

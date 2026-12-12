@@ -84,10 +84,7 @@ const scrollToStep = (id: string) =>
  * ① 무엇을 만들지 적고 부탁 글 복사(복사됐다는 창) → ② AI 열기와 그곳에서 할 일 → ③ 받은 코드 넣기·검사
  * → ④ 이름 정하고 올리기. 올리기 전에는 서버에 아무것도 보내지 않습니다.
  */
-/**
- * 공개 공간에서는 직접 만든 앱을 올릴 수 없어(4-4 별도 실행 주소 전까지) 안내만 보여 줍니다.
- * 주소를 직접 열었을 때를 위한 것으로, 템플릿 화면은 이미 이 카드를 잠가 둡니다.
- */
+/** 공간 종류는 사용 기록에만 씁니다. 공개 공간에서 올린 앱은 링크가 켜진 채 만들어집니다(4-4). */
 export function HtmlMakeScreen(props: { spaceId: string; myName: string }) {
   const [kind, setKind] = useState<SpaceKind | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -106,20 +103,6 @@ export function HtmlMakeScreen(props: { spaceId: string; myName: string }) {
     );
   }
   if (!kind) return <Loading />;
-  if (!isGroupSpace(kind)) {
-    return (
-      <Page>
-        <TopBar back={`/s/${props.spaceId}/new`} title="AI로 만들기" />
-        <Card className="text-center">
-          <p className="font-semibold">공개 공간에서는 아직 쓸 수 없어요</p>
-          <p className="mt-1 text-sm text-muted">
-            직접 만든 앱을 누구나 쓰게 하는 기능을 준비하고 있어요. 지금은 함께 쓰는 공간에서 만들어
-            주세요.
-          </p>
-        </Card>
-      </Page>
-    );
-  }
   return <HtmlMakeForm {...props} kind={kind} />;
 }
 

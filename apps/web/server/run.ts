@@ -23,7 +23,8 @@ export function runCsp(): string {
     `script-src 'unsafe-inline' 'unsafe-eval' ${cdn}`,
     `style-src 'unsafe-inline' ${cdn} https://fonts.googleapis.com`,
     `font-src data: ${cdn} https://fonts.gstatic.com`,
-    // 외부 이미지는 그룹 공간 전용인 첫 버전에서 허용합니다(결정 2026-12-05). 링크 공개 때 다시 판단.
+    // 외부 이미지는 허용합니다(결정 2026-12-05, 링크 공개 때 다시 봄: 2026-12-13). 실행 칸은 별도 주소라
+    // 쿠키·토큰이 없고, 앱이 받는 기록은 보는 사람이 원래 볼 수 있는 것뿐이라 이미지 주소로 새어도 더 드러나는 게 없습니다.
     "img-src data: blob: https:",
     "media-src data: blob:",
     "connect-src 'none'",
