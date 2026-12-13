@@ -19,6 +19,8 @@ const Env = z.object({
   REPORT_WEBHOOK_URL: z.string().optional(),
   /** 휴대폰 알림(4-3) Firebase 서비스 계정 키 JSON(비밀 값). 비우면 알림을 보내지 않습니다. */
   FCM_SERVICE_ACCOUNT: z.string().optional(),
+  /** 스토어 심사용 로그인 코드(비밀 값, 24자 이상). 비우면 심사용 로그인은 없습니다(404). */
+  REVIEW_LOGIN_CODE: z.string().optional(),
 });
 
 export interface Config {
@@ -42,6 +44,8 @@ export interface Config {
   reportWebhookUrl: string | null;
   /** FCM 서비스 계정 키 JSON. 없으면 null(알림 안 보냄) */
   fcmServiceAccount: string | null;
+  /** 심사용 로그인 코드. 없으면 null */
+  reviewLoginCode: string | null;
 }
 
 export { APP_ORIGINS };
@@ -67,6 +71,11 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
     throw new Error("운영 환경에서는 RUN_TICKET_SECRET(32자 이상)이 필요합니다.");
   }
 
+  const reviewLoginCode = emptyToUndef(env.REVIEW_LOGIN_CODE) ?? null;
+  if (reviewLoginCode && reviewLoginCode.length < 24) {
+    throw new Error("REVIEW_LOGIN_CODE 는 24자 이상이어야 합니다.");
+  }
+
   const kakaoKey = emptyToUndef(env.KAKAO_REST_API_KEY);
   return {
     env: env.NODE_ENV,
@@ -90,5 +99,6 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
     runTicketSecret: runTicketSecret ?? DEV_RUN_TICKET_SECRET,
     reportWebhookUrl: emptyToUndef(env.REPORT_WEBHOOK_URL) ?? null,
     fcmServiceAccount: emptyToUndef(env.FCM_SERVICE_ACCOUNT) ?? null,
+    reviewLoginCode,
   };
 }

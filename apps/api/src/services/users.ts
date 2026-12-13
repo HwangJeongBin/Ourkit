@@ -3,7 +3,7 @@ import { and, eq } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { authIdentities, spaceMembers, spaces, users } from "../db/schema";
 
-export type Provider = "kakao" | "dev";
+export type Provider = "kakao" | "dev" | "review";
 
 export function toMe(u: typeof users.$inferSelect) {
   return { id: u.id, displayName: u.displayName, avatarUrl: u.avatarUrl };

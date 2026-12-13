@@ -60,3 +60,6 @@ export const PHOTO_MAX_SIDE = 1600;
  * 지우면 바로 화면에서 사라지고, 이 기간 동안은 이어 받기(삭제 표시)용으로만 남습니다.
  */
 export const DELETED_RETENTION_DAYS = 30;
+
+/** 스토어 심사용 계정의 표시 이름 */
+export const REVIEW_DISPLAY_NAME = "스토어 심사";

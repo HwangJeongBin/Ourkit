@@ -103,7 +103,7 @@ describe("지운 데이터 완전히 지우기", () => {
       })
       .returning({ id: sessions.id });
     await purgeDeleted(db, now);
-    expect(await db.select().from(sessions).where(eq(sessions.id, expired.id))).toHaveLength(0);
+    expect(await db.select().from(sessions).where(eq(sessions.id, expired?.id ?? ""))).toHaveLength(0);
 
     // 남은 앱은 그대로 씀(로그인도 그대로)
     const list = await call(t, owner, "GET", col(liveApp));

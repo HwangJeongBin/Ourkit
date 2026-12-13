@@ -6,6 +6,8 @@ import {
   DevLoginInput,
   LOGIN_TICKET_TTL_MS,
   PKCE_CHALLENGE_PATTERN,
+  REVIEW_DISPLAY_NAME,
+  ReviewLoginInput,
   UpdateMeInput,
 } from "@ourkit/schema";
 import { eq, inArray } from "drizzle-orm";
@@ -43,6 +45,13 @@ export function safeNext(next: string | undefined | null): string {
 /** 앱으로 돌아가는 주소(ourkit://auth?…) */
 function appAuthUrl(params: Record<string, string>) {
   return `${APP_AUTH_URL}?${new URLSearchParams(params).toString()}`;
+}
+
+/** 두 문자열이 같은지 시간 차 없이 비교(해시해서 길이를 맞춤) */
+function sameSecret(a: string, b: string) {
+  const ha = createHash("sha256").update(a).digest();
+  const hb = createHash("sha256").update(b).digest();
+  return timingSafeEqual(ha, hb);
 }
 
 /** PKCE S256: base64url(SHA-256(verifier)) 이 start 때 받은 challenge 와 같은지 */
@@ -203,6 +212,38 @@ export function authRoutes(deps: Deps) {
       return c.json({ user: toMe(user) });
     });
   }
+
+  // ── 스토어 심사용 로그인 (REVIEW_LOGIN_CODE 가 있을 때만) ──
+  // 카카오 계정이 없는 심사자를 위한 것. 코드가 맞으면 정해 둔 심사 계정 하나로 들어갑니다.
+  r.post("/auth/review-login", async (c) => {
+    const code = config.reviewLoginCode;
+    if (!code) throw errors.notFound();
+    if (!(await deps.rateLimiter.take(`review-login:${deps.clientIp(c)}`, "secretTry"))) {
+      throw errors.rateLimited();
+    }
+    const input = await parseJson(c, ReviewLoginInput);
+    if (!sameSecret(input.code, code)) {
+      throw new HttpError(401, "review_code_invalid", "코드가 맞지 않아요.");
+    }
+    const now = deps.now();
+    const { user } = await findOrCreateUser(
+      c.var.db,
+      {
+        provider: "review",
+        providerUserId: "store-review",
+        displayName: REVIEW_DISPLAY_NAME,
+        avatarUrl: null,
+      },
+      now,
+    );
+    if (input.mode === "token") {
+      const token = await createSession(c.var.db, user.id, "app", now);
+      return c.json({ user: toMe(user), sessionToken: token });
+    }
+    const token = await createSession(c.var.db, user.id, "web", now);
+    setSessionCookie(c, config, token);
+    return c.json({ user: toMe(user) });
+  });
 
   // ── 내 정보 ─────────────────────────────────────────────
   r.get("/me", async (c) => {

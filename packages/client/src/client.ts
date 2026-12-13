@@ -51,6 +51,7 @@ import {
   type RegisterPushDeviceInput,
   type ReportInput,
   type RestoreHtmlInput,
+  type ReviewLoginInput,
   RunTicket,
   ScoreBoard,
   ScoreSubmitResult,
@@ -372,6 +373,9 @@ export function createOurkitClient(options: OurkitClientOptions) {
         return `${base}/auth/kakao/start${q.length ? `?${q.join("&")}` : ""}`;
       },
       devLogin: (input: DevLoginInput) => request("POST", "/auth/dev-login", LoginResult, input),
+      /** 스토어 심사용 로그인(운영에 코드가 있을 때만) */
+      reviewLogin: (input: ReviewLoginInput) =>
+        request("POST", "/auth/review-login", LoginResult, input),
       /** 앱: ourkit://auth?ticket= 로 받은 로그인 표 + verifier → sessionToken */
       appLogin: (input: AppLoginInput) => request("POST", "/auth/app-login", LoginResult, input),
       logout: () => request("POST", "/auth/logout", Ok, {}),

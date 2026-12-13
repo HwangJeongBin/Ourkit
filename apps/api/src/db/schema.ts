@@ -42,7 +42,7 @@ export const authIdentities = pgTable(
     userId: uuid("user_id")
       .notNull()
       .references(() => users.id, { onDelete: "cascade" }),
-    provider: text("provider").$type<"kakao" | "dev">().notNull(),
+    provider: text("provider").$type<"kakao" | "dev" | "review">().notNull(),
     providerUserId: text("provider_user_id").notNull(),
     createdAt: createdAt(),
   },

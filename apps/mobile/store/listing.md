@@ -17,7 +17,7 @@ Play Console에 그대로 옮겨 적는 자료입니다. 그림은 이 폴더에
 - 앱/게임: 앱, 무료
 - 카테고리: 라이프스타일
 - 태그: 커뮤니케이션, 생산성(고를 수 있는 것 중 가까운 것)
-- 연락처 이메일: (새 Gmail, 받으면 적음)
+- 연락처 이메일: `ourkit.app@gmail.com`
 - 웹사이트: `https://ourkit.app`
 - 개인정보처리방침: `https://ourkit.app/privacy`
 
@@ -65,7 +65,19 @@ Ourkit은 우리끼리만 쓰는 작은 앱을 만드는 곳이에요.
 `https://ourkit.app/privacy`
 
 ### 앱 액세스
-로그인이 있어야 대부분의 기능을 씁니다. 심사자가 쓸 방법을 적어야 합니다(아래 "남은 일" 참고).
+"일부 기능 또는 모든 기능이 제한됨"을 고르고 안내를 하나 더합니다.
+- 이름: `심사용 로그인`
+- 사용자 이름: 비움(필요하면 `review`)
+- 비밀번호: `C:\Users\user\.ourkit-keys\review-login.txt` 의 코드
+- 기타 정보(영어로 씀):
+
+```
+This app only offers Kakao login. For review, use the hidden review login:
+1. On the login screen, tap the basket emoji (🧺) above "Ourkit" 5 times.
+2. A "스토어 심사용 로그인" box appears. Enter the code given as the password and tap "로그인".
+You are signed in to a review account. Tap "내 공간" > "새 앱 만들기" to make an app from a template,
+and "공유" to make a link others can join without logging in.
+```
 
 ### 광고
 광고 없음.
@@ -85,7 +97,7 @@ Ourkit은 우리끼리만 쓰는 작은 앱을 만드는 곳이에요.
 모두 아니요.
 
 ### 계정 삭제
-- 앱 안에서: 내 정보 > 계정 삭제
+- 앱 안에서: 내 정보 > 회원 탈퇴
 - 웹 링크: `https://ourkit.app/privacy#delete`
 - 일부 데이터만 지우기: 예(앱·기록·공간을 하나씩 지울 수 있음)
 
@@ -112,5 +124,4 @@ Ourkit은 우리끼리만 쓰는 작은 앱을 만드는 곳이에요.
 ## 남은 일
 
 1. Play 앱 서명 키 SHA-256(Play Console > 앱 무결성)을 `apps/web/public/.well-known/assetlinks.json` 에 더하고 배포.
-2. 앱 액세스: 심사자가 로그인할 방법. 카카오 테스트 계정을 하나 만들어 적거나, 심사용 로그인을 따로 만듦.
-3. 2023년 11월 13일 뒤에 만든 개인 개발자 계정이면 프로덕션 전에 비공개 테스트(테스터 12명 이상, 14일 연속)가 필요함.
+2. 2023년 11월 13일 뒤에 만든 개인 개발자 계정이면 프로덕션 전에 비공개 테스트(테스터 12명 이상, 14일 연속)가 필요함.

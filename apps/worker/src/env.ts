@@ -1,4 +1,4 @@
-/** wrangler.jsonc 의 바인딩·변수와 맞춥니다. 비밀 값(KAKAO_*, RUN_TICKET_SECRET, REPORT_WEBHOOK_URL, FCM_SERVICE_ACCOUNT)은 `wrangler secret put` 으로 넣습니다. */
+/** wrangler.jsonc 의 바인딩·변수와 맞춥니다. 비밀 값(KAKAO_*, RUN_TICKET_SECRET, REPORT_WEBHOOK_URL, FCM_SERVICE_ACCOUNT, REVIEW_LOGIN_CODE)은 `wrangler secret put` 으로 넣습니다. */
 export interface Env {
   ASSETS: Fetcher;
   HYPERDRIVE: Hyperdrive;
@@ -30,4 +30,6 @@ export interface Env {
   REPORT_WEBHOOK_URL?: string;
   /** 휴대폰 알림 Firebase 서비스 계정 키 JSON(비밀 값, 없으면 알림 안 보냄) */
   FCM_SERVICE_ACCOUNT?: string;
+  /** 스토어 심사용 로그인 코드(비밀 값, 24자 이상, 없으면 심사용 로그인 없음) */
+  REVIEW_LOGIN_CODE?: string;
 }

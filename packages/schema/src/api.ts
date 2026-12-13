@@ -12,6 +12,7 @@ export const ErrorCode = z.enum([
   "invite_invalid",
   "public_space",
   "ticket_invalid",
+  "review_code_invalid",
   "conflict",
   "payload_too_large",
   "quota_exceeded",
@@ -58,6 +59,15 @@ export const DevLoginInput = z
   })
   .strict();
 export type DevLoginInput = z.input<typeof DevLoginInput>;
+
+/** 스토어 심사용 로그인(운영 비밀 값 REVIEW_LOGIN_CODE 가 있을 때만). 정해 둔 심사 계정 하나로 들어갑니다. */
+export const ReviewLoginInput = z
+  .object({
+    code: z.string().trim().min(1).max(200),
+    mode: z.enum(["cookie", "token"]).default("cookie"),
+  })
+  .strict();
+export type ReviewLoginInput = z.input<typeof ReviewLoginInput>;
 
 export const LoginResult = z.object({
   user: Me,

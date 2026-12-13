@@ -65,7 +65,9 @@
 - 개인정보처리방침 `/privacy`(로그인 없이), 계정 삭제 안내 `/privacy#delete`. 지운 것은 30일 뒤 매일 예약 작업이 실제로 지움.
 - AAB: `cd apps/mobile/android && ./gradlew bundleRelease` → `app/build/outputs/bundle/release/app-release.aab`.
 - 등록 문구·양식 답변: `apps/mobile/store/listing.md`.
-- 남은 일: Play 앱 서명 키 지문을 assetlinks 에 더하기, 심사용 로그인 방법, 공개 연락처 이메일(`OPERATOR_EMAIL`).
+- 공개 연락처 `ourkit.app@gmail.com`(`OPERATOR_EMAIL`).
+- 심사용 로그인: 로그인 화면의 🧺 를 5번 누르면 코드 칸. 코드는 비밀 값 `REVIEW_LOGIN_CODE`(사본은 `~/.ourkit-keys/review-login.txt`), 계정은 '스토어 심사' 하나.
+- 남은 일: Play 앱 서명 키 지문을 assetlinks 에 더하기.
 
 ## 6. 정한 것 (2026-12-07)
 

@@ -19,6 +19,10 @@ const QUIET_ERRORS = new Set(["auto_login_failed", "account_deleted"]);
 export function LoginScreen(props: { next: string; error: string | null; onLogin: () => void }) {
   const [name, setName] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  // 스토어 심사용 로그인: 바구니를 5번 누르면 코드 칸이 나옵니다(심사 안내에 적음).
+  const [taps, setTaps] = useState(0);
+  const [reviewCode, setReviewCode] = useState("");
+  const [reviewErr, setReviewErr] = useState<string | null>(null);
 
   // 로그인이 실패해 돌아왔으면 그 이유를 남깁니다(안내만 하는 값 포함).
   useEffect(() => {
@@ -46,10 +50,28 @@ export function LoginScreen(props: { next: string; error: string | null; onLogin
     }
   };
 
+  const reviewLogin = async (e: FormEvent) => {
+    e.preventDefault();
+    setReviewErr(null);
+    try {
+      const r = await api.auth.reviewLogin({ code: reviewCode, mode: IS_APP ? "token" : "cookie" });
+      if (r.sessionToken) await saveSessionToken(r.sessionToken);
+      props.onLogin();
+      navigate(props.next, { replace: true });
+    } catch (e) {
+      setReviewErr(errorText(e));
+    }
+  };
+
   return (
     <Page className="flex min-h-dvh flex-col justify-center">
       <div className="text-center">
-        <div className="text-6xl" aria-hidden>
+        <div
+          className="select-none text-6xl"
+          aria-hidden
+          data-testid="login-logo"
+          onClick={() => setTaps((n) => n + 1)}
+        >
           🧺
         </div>
         <h1 className="mt-3 text-4xl">Ourkit</h1>
@@ -109,6 +131,29 @@ export function LoginScreen(props: { next: string; error: string | null; onLogin
           </form>
         )}
       </div>
+      {taps >= 5 && (
+        <form
+          onSubmit={reviewLogin}
+          className="mt-6 rounded-lg border border-dashed border-line p-3"
+        >
+          <p className="mb-2 text-xs text-muted">스토어 심사용 로그인</p>
+          <div className="flex gap-2">
+            <Input
+              aria-label="심사용 코드"
+              value={reviewCode}
+              onChange={(e) => setReviewCode(e.target.value)}
+              placeholder="코드"
+              autoComplete="off"
+              autoCapitalize="off"
+              spellCheck={false}
+            />
+            <Button type="submit" variant="secondary">
+              로그인
+            </Button>
+          </div>
+          {reviewErr && <ErrorNote>{reviewErr}</ErrorNote>}
+        </form>
+      )}
       <p className="mt-8 text-center text-xs text-muted">
         로그인하면{" "}
         <Link to="/privacy" className="underline">
