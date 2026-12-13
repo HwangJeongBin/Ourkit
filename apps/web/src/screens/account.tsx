@@ -1,28 +1,55 @@
 import type { Me } from "@ourkit/schema";
-import { CaretRight, ChatCircleText, SignOut, UserMinus } from "@phosphor-icons/react";
-import { useState } from "react";
+import {
+  CaretRight,
+  ChartBar,
+  ChatCircleText,
+  DoorOpen,
+  type Icon,
+  LinkBreak,
+  LockKey,
+  ShieldCheck,
+  SignOut,
+  Trash,
+  UserMinus,
+  UsersThree,
+  WarningCircle,
+} from "@phosphor-icons/react";
+import { type ReactNode, useId, useState } from "react";
 import { api } from "../api";
+import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
 import { setTrackingEnabled, trackingEnabled } from "../lib/track";
 import { Link } from "../router";
-import { Button } from "../ui/button";
-import { Card } from "../ui/card";
 import { Confirm } from "../ui/confirm";
 import { ErrorNote, Page, TopBar } from "../ui/page";
 import { Switch } from "../ui/switch";
 
 /** 탈퇴하면 어떻게 되는지(결정 2026-12-07: 기록은 남기고 이름만 지움). 서버 동작과 같게 유지합니다. */
-export const WHAT_HAPPENS = [
-  "들어가 있는 공간에서 모두 나가요. 공간의 소유자였다면 가장 먼저 들어온 멤버가 이어받아요.",
-  "다른 멤버와 함께 쓰던 공간에 남긴 기록과 사진은 그대로 남고, 이름은 '탈퇴한 사용자'로 보여요.",
-  "혼자 쓰던 공간(내 공간 포함)은 안의 앱·기록·사진까지 모두 지워져요.",
-  "나만 보는 저장 값은 지워져요.",
-  "카카오 연결이 끊겨요. 다시 로그인하면 새 계정으로 시작해요.",
+const DELETE_STEPS: readonly { icon: Icon; text: string }[] = [
+  {
+    icon: DoorOpen,
+    text: "들어가 있는 공간에서 모두 나가요. 공간의 소유자였다면 가장 먼저 들어온 멤버가 이어받아요.",
+  },
+  {
+    icon: UsersThree,
+    text: "다른 멤버와 함께 쓰던 공간에 남긴 기록과 사진은 그대로 남고, 이름은 '탈퇴한 사용자'로 보여요.",
+  },
+  { icon: Trash, text: "혼자 쓰던 공간(내 공간 포함)은 안의 앱·기록·사진까지 모두 지워져요." },
+  { icon: LockKey, text: "나만 보는 저장 값은 지워져요." },
+  { icon: LinkBreak, text: "카카오 연결이 끊겨요. 다시 로그인하면 새 계정으로 시작해요." },
 ];
+
+/** 개인정보처리방침도 같은 문장을 씁니다. */
+export const WHAT_HAPPENS = DELETE_STEPS.map((s) => s.text);
+
+const META = "text-[13px] text-[#5F5752]";
+const ROW =
+  "flex w-full items-center gap-3 px-4 py-3.5 text-left transition hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/40";
 
 export function AccountScreen(props: { me: Me; onLogout: () => void; onDeleted: () => void }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const name = props.me.displayName.trim() || "나";
 
   const remove = async () => {
     setBusy(true);
@@ -39,55 +66,93 @@ export function AccountScreen(props: { me: Me; onLogout: () => void; onDeleted: 
   return (
     <Page>
       <TopBar back="/" title="내 정보" />
-      <Card className="flex items-center gap-3">
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm text-muted">이름</span>
-          <span className="block truncate font-semibold">{props.me.displayName}</span>
-        </span>
-        <Button variant="secondary" size="sm" onClick={props.onLogout}>
-          <SignOut size={16} /> 로그아웃
-        </Button>
-      </Card>
 
-      <Link to="/me/feedback" className="mt-3 block">
-        <Card className="flex items-center gap-3 hover:bg-bg">
-          <ChatCircleText size={24} className="shrink-0 text-accent" />
-          <span className="min-w-0 flex-1">
-            <span className="block font-semibold">의견 보내기</span>
-            <span className="block text-sm text-muted">불편한 점, 바라는 기능, 원하는 템플릿</span>
+      <section className="flex items-center gap-4 rounded-[22px] bg-[#FFF0DC] p-5">
+        <span
+          aria-hidden
+          className="flex size-14 shrink-0 items-center justify-center rounded-full bg-white font-display text-[26px] text-[#D9480F]"
+        >
+          {Array.from(name)[0]}
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className={cn("block", META)}>이름</span>
+          <span className="block truncate font-display text-[24px] leading-tight">
+            {props.me.displayName}
           </span>
-          <CaretRight size={18} className="text-muted" />
-        </Card>
-      </Link>
+        </span>
+        <button
+          type="button"
+          onClick={props.onLogout}
+          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-white px-4 text-[14px] font-semibold transition hover:bg-white/70 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+        >
+          <SignOut size={16} /> 로그아웃
+        </button>
+      </section>
+
+      <Group title="도움과 의견">
+        <Link to="/me/feedback" className={ROW}>
+          <RowIcon icon={ChatCircleText} tint="bg-[#FDE8EE] text-[#D6336C]" />
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] font-semibold">의견 보내기</span>
+            <span className={cn("block", META)}>불편한 점, 바라는 기능, 원하는 템플릿</span>
+          </span>
+          <CaretRight size={18} className="shrink-0 text-muted" />
+        </Link>
+      </Group>
 
       <UsageLogSection />
 
-      <p className="mt-10 text-sm text-muted">
-        <Link to="/privacy" className="underline">
-          개인정보처리방침
+      <Group title="약관과 정책">
+        <Link to="/privacy" className={ROW}>
+          <RowIcon icon={ShieldCheck} tint="bg-[#E6F4EA] text-[#2B8A3E]" />
+          <span className="min-w-0 flex-1 text-[15px] font-semibold">개인정보처리방침</span>
+          <CaretRight size={18} className="shrink-0 text-muted" />
         </Link>
-      </p>
+      </Group>
 
-      <section className="mt-10" aria-labelledby="delete-account">
-        <h2 id="delete-account" className="text-lg font-semibold">
-          회원 탈퇴
-        </h2>
-        <ul className="mt-2 list-disc space-y-1 pl-5 text-[15px] text-muted">
-          {WHAT_HAPPENS.map((t) => (
-            <li key={t}>{t}</li>
+      <section
+        className="mt-10 rounded-[22px] border border-red-100 bg-red-50/60 p-5"
+        aria-labelledby="delete-account"
+      >
+        <div className="flex items-center gap-3">
+          <RowIcon icon={UserMinus} tint="bg-white text-red-600" />
+          <span className="min-w-0 flex-1">
+            <h2 id="delete-account" className="text-[19px] leading-tight">
+              회원 탈퇴
+            </h2>
+            <span className={cn("block", META)}>탈퇴하면 이렇게 돼요</span>
+          </span>
+        </div>
+
+        <ul className="mt-4 space-y-3 rounded-[18px] bg-white p-4">
+          {DELETE_STEPS.map(({ icon: StepIcon, text }) => (
+            <li key={text} className="flex gap-3 text-[15px] leading-relaxed text-ink/85">
+              <StepIcon size={20} className="mt-0.5 shrink-0 text-[#5F5752]" />
+              <span>{text}</span>
+            </li>
           ))}
         </ul>
-        <p className="mt-2 text-[15px] text-muted">탈퇴는 되돌릴 수 없어요.</p>
+
+        <p className="mt-4 flex items-center gap-1.5 text-[14px] font-semibold text-red-700">
+          <WarningCircle size={18} weight="fill" className="shrink-0" />
+          탈퇴는 되돌릴 수 없어요.
+        </p>
+
         {err && (
           <div className="mt-3">
             <ErrorNote>{err}</ErrorNote>
           </div>
         )}
+
         <Confirm
           trigger={
-            <Button variant="ghost" className="mt-4 text-red-600" disabled={busy}>
+            <button
+              type="button"
+              disabled={busy}
+              className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-red-200 bg-white text-[15px] font-semibold text-red-600 transition hover:bg-red-50 active:scale-[0.99] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
+            >
               <UserMinus size={18} /> 회원 탈퇴
-            </Button>
+            </button>
           }
           title="정말 탈퇴할까요?"
           description="함께 쓰던 공간의 기록은 '탈퇴한 사용자'로 남고, 혼자 쓰던 공간은 모두 지워져요. 되돌릴 수 없어요."
@@ -100,22 +165,49 @@ export function AccountScreen(props: { me: Me; onLogout: () => void; onDeleted: 
   );
 }
 
+/** 작은 제목 + 흰 둥근 카드 하나로 묶은 줄들 */
+function Group(props: { title: string; children: ReactNode; note?: ReactNode }) {
+  const id = useId();
+  return (
+    <section className="mt-8" aria-labelledby={id}>
+      <h2
+        id={id}
+        className="mb-2 px-1 font-sans text-[13px] font-bold tracking-wide text-[#5F5752]"
+      >
+        {props.title}
+      </h2>
+      <div className="overflow-hidden rounded-[22px] border border-line bg-surface">
+        {props.children}
+      </div>
+      {props.note && <p className={cn("mt-2 px-1 leading-relaxed", META)}>{props.note}</p>}
+    </section>
+  );
+}
+
+function RowIcon(props: { icon: Icon; tint: string }) {
+  const I = props.icon;
+  return (
+    <span
+      className={cn("flex size-10 shrink-0 items-center justify-center rounded-full", props.tint)}
+    >
+      <I size={20} />
+    </span>
+  );
+}
+
 /** 사용 기록 보내지 않기(결정 2026-12-11). 이 기기에만 적용됩니다. */
 function UsageLogSection() {
   const [off, setOff] = useState(() => !trackingEnabled());
   return (
-    <section className="mt-10" aria-labelledby="usage-log">
-      <h2 id="usage-log" className="text-lg font-semibold">
-        사용 기록
-      </h2>
-      <p className="mt-2 text-[15px] text-muted">
-        어느 화면에서 막히는지, 어떤 오류가 나는지 알아서 Ourkit 을 고치는 데 써요. 남긴 글·사진·앱
-        코드·이름은 보내지 않고, 90일이 지나면 지워요.
-      </p>
-      <Card className="mt-3 flex items-center gap-3">
-        <label htmlFor="usage-log-off" className="min-w-0 flex-1 font-medium">
+    <Group
+      title="사용 기록"
+      note="어느 화면에서 막히는지, 어떤 오류가 나는지 알아서 Ourkit 을 고치는 데 써요. 남긴 글·사진·앱 코드·이름은 보내지 않고, 90일이 지나면 지워요."
+    >
+      <div className="flex items-center gap-3 px-4 py-3.5">
+        <RowIcon icon={ChartBar} tint="bg-[#E7F0FF] text-[#1D5FD1]" />
+        <label htmlFor="usage-log-off" className="min-w-0 flex-1 text-[15px] font-semibold">
           사용 기록 보내지 않기
-          <span className="block text-sm font-normal text-muted">이 기기에서만 적용돼요.</span>
+          <span className={cn("block font-normal", META)}>이 기기에서만 적용돼요.</span>
         </label>
         <Switch
           id="usage-log-off"
@@ -125,7 +217,7 @@ function UsageLogSection() {
             setTrackingEnabled(!v);
           }}
         />
-      </Card>
-    </section>
+      </div>
+    </Group>
   );
 }
