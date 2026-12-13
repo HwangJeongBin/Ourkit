@@ -42,6 +42,17 @@ describe.each(["cookie", "bearer"] as AuthMode[])("앱 권한 (%s)", (mode) => {
     expect(await appCount()).toBe(1);
   });
 
+  it("공간 앱 목록에 테마(대표 이모지·색)가 보이고, 안 고르면 기본 테마", async () => {
+    const { t, owner, friend, spaceId } = await setup();
+    const theme = { preset: "sky", accent: "blue", emoji: "🎈" };
+    const themed = await newApp(t, owner, spaceId, "checklist", { config: { theme } });
+    const plain = await newApp(t, owner, spaceId, "checklist");
+    const list = await call(t, friend, "GET", `/v1/spaces/${spaceId}/apps`);
+    const byId = (id: string) => list.body.apps.find((a: { id: string }) => a.id === id);
+    expect(byId(themed).theme).toEqual(theme);
+    expect(byId(plain).theme).toEqual({ preset: "cream", accent: "coral", emoji: "✨" });
+  });
+
   it("수정은 만든 사람·편집자만, 삭제는 만든 사람만", async () => {
     const { t, owner, friend, third, spaceId } = await setup();
     const appId = await newApp(t, owner, spaceId);

@@ -20,7 +20,7 @@ test("공간 종류를 골라 만들고, 종류에 맞는 템플릿을 먼저 �
   await shot(page, "space-kinds-new");
   await page.getByRole("button", { name: "만들기", exact: true }).click();
   await expect(page).toHaveURL(/\/s\/[0-9a-f-]{36}$/);
-  await expect(page.getByRole("heading", { name: /공간 종류\s*커플/ })).toBeVisible();
+  await expect(page.getByTestId("space-kind")).toHaveText("커플 공간");
 
   await page.getByRole("link", { name: /새 앱 만들기/ }).click();
   await expect(page.getByRole("heading", { name: "커플 템플릿" })).toBeVisible();
@@ -40,11 +40,16 @@ test("공간 종류를 골라 만들고, 종류에 맞는 템플릿을 먼저 �
   await shot(page, "space-kinds-couple-templates");
 
   // 소유자는 함께 쓰는 공간끼리 종류를 바꿈
+  // 종류 바꾸기는 ⚙ 공간 설정 안에
   await page.goBack();
+  await page.getByRole("button", { name: "공간 설정" }).click();
+  await expect(page.getByRole("heading", { name: /공간 종류\s*커플/ })).toBeVisible();
   await page.getByRole("button", { name: "바꾸기" }).click();
   await expect(page.getByText("누구나", { exact: true })).toHaveCount(0);
   await page.getByText("가족", { exact: true }).click();
   await expect(page.getByRole("heading", { name: /공간 종류\s*가족/ })).toBeVisible();
+  await page.getByRole("button", { name: "닫기" }).click();
+  await expect(page.getByTestId("space-kind")).toHaveText("가족 공간");
 
   // 공개 공간: 초대 없음, 링크로 공유할 수 있는 템플릿만
   await page.goto("/");
@@ -54,7 +59,10 @@ test("공간 종류를 골라 만들고, 종류에 맞는 템플릿을 먼저 �
   await page.getByRole("button", { name: "만들기", exact: true }).click();
   await expect(page.getByText("공개 공간은 초대 없이")).toBeVisible();
   await expect(page.getByRole("button", { name: "초대 링크 만들기" })).toHaveCount(0);
+  await page.getByRole("button", { name: "공간 설정" }).click();
+  await expect(page.getByRole("heading", { name: /공간 종류\s*누구나/ })).toBeVisible();
   await expect(page.getByRole("button", { name: "바꾸기" })).toHaveCount(0);
+  await page.getByRole("button", { name: "닫기" }).click();
 
   await page.getByRole("link", { name: /새 앱 만들기/ }).click();
   await expect(page.getByText("링크로 누구나 참여할 수 있는 템플릿이에요.")).toBeVisible();
@@ -100,17 +108,26 @@ test("공개 공간 앱은 바로 링크로 참여할 수 있음", async ({ page
 
   await page.goto(spaceUrl);
   const row = page.getByTestId("public-link-row");
-  await expect(row).toContainText("링크로 참여한 사람 0명");
+  await expect(row).toContainText("링크 열림 · 0명 참여");
   await row.getByRole("button", { name: /링크 복사/ }).click();
   await expect(page.getByText("링크를 복사했어요")).toBeVisible();
   const linkUrl = await page.evaluate(() => navigator.clipboard.readText());
   expect(linkUrl).toMatch(/\/l\/[A-Za-z0-9_-]{22}$/);
   await shot(page, "space-kinds-public-space");
 
+  // 보기 방식: 그리드로 바꾸면 이 기기에서 다음에도 그리드
+  await page.getByRole("radio", { name: "그리드로 보기" }).check();
+  await expect(page.getByTestId("public-link-row")).toContainText("0명 참여");
+  await shot(page, "space-kinds-public-space-grid");
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "그리드로 보기" })).toBeChecked();
+  await page.getByRole("radio", { name: "행으로 보기" }).check();
+  await expect(page.getByTestId("public-link-row")).toContainText("링크 열림");
+
   // 비회원이 참여하면 참여자 수가 늘어남
   const { ctx } = await joinAsGuest(browser, linkUrl, "손님");
   await page.reload();
-  await expect(page.getByTestId("public-link-row")).toContainText("링크로 참여한 사람 1명");
+  await expect(page.getByTestId("public-link-row")).toContainText("1명 참여");
   await ctx.close();
 
   // 공개 페이지(7-4): 만들면 주소가 생기고, 로그인 없이 앱을 골라 참여

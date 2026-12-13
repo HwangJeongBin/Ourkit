@@ -23,7 +23,7 @@ test("처음 온 사람은 누구와 쓸지 고르면 바로 공간이 생기고
 
   // 아직 혼자인 공간: 앱이 없을 때는 초대를 권하지 않음
   await page.goto(spaceUrl);
-  await expect(page.getByRole("heading", { name: /공간 종류\s*커플/ })).toBeVisible();
+  await expect(page.getByTestId("space-kind")).toHaveText("커플 공간");
   await expect(page.getByText("이제 함께 쓸 사람을 불러 보세요")).toHaveCount(0);
 
   // 첫 앱을 만들면 초대를 권함

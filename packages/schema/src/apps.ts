@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { APP_TITLE_MAX, NICKNAME_MAX } from "./constants";
-import { EngineId, LinkLevel, LinkVisibility, NicknameMode } from "./engines";
+import { AppTheme, EngineId, LinkLevel, LinkVisibility, NicknameMode } from "./engines";
 
 const isoDate = z.string().datetime({ offset: true });
 const title = z.string().trim().min(1).max(APP_TITLE_MAX);
@@ -35,6 +35,8 @@ export const AppSummary = z.object({
     .object({ userId: z.string().uuid(), revealAt: isoDate, forMe: z.boolean() })
     .nullable()
     .default(null),
+  /** 설정의 테마(대표 이모지·색). 공간 화면 앱 아이콘에 씀. 없거나 깜짝 주인공에게는 null. */
+  theme: AppTheme.nullable().default(null),
 });
 export type AppSummary = z.infer<typeof AppSummary>;
 

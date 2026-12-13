@@ -1,5 +1,6 @@
 import {
   APP_CONFIG_MAX_BYTES,
+  AppTheme,
   type AppRole,
   type CreateAppInput,
   type CreateAppInput as CreateAppInputSchema,
@@ -124,7 +125,15 @@ function toSummary(
     createdAt: iso(app.createdAt),
     updatedAt: iso(app.updatedAt),
     surprise: s ? { userId: s.userId, revealAt: iso(s.revealAt), forMe } : null,
+    // 깜짝 주인공에게는 이모지도 가림(무슨 앱인지 드러남)
+    theme: forMe ? null : themeOf(app.config),
   };
+}
+
+/** 설정에 든 테마(형식이 틀리거나 없으면 null) */
+function themeOf(config: unknown) {
+  const r = AppTheme.safeParse((config as { theme?: unknown } | null)?.theme);
+  return r.success ? r.data : null;
 }
 
 async function linkEnabled(db: DbOrTx, appId: string) {

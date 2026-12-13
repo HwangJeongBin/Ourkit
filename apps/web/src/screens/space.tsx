@@ -9,28 +9,35 @@ import {
   isGroupSpace,
 } from "@ourkit/schema";
 import {
+  ArrowLeft,
   CaretRight,
   Copy,
   Eye,
+  GearSix,
   Globe,
-  LinkSimple,
+  ListBullets,
   Plus,
   ShareNetwork,
   SignOut,
+  SquaresFour,
+  User,
   UserPlus,
+  X,
 } from "@phosphor-icons/react";
-import { useCallback, useEffect, useState } from "react";
+import * as AlertDialog from "@radix-ui/react-alert-dialog";
+import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { api } from "../api";
 import { ENGINE_LABEL } from "../engines";
+import { appTint } from "../lib/app-tint";
 import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
 import { canNativeShare, copyText, shareOrCopy } from "../lib/share";
-import { SPACE_KIND_HINT } from "../lib/space-kind";
+import { SPACE_KIND_HINT, SPACE_KIND_ICON } from "../lib/space-kind";
+import { SPACE_KIND_TINT } from "../lib/space-kind-style";
 import { surpriseWaitText } from "../lib/surprise";
 import { track } from "../lib/track";
 import { Link, navigate } from "../router";
 import { Button } from "../ui/button";
-import { Card } from "../ui/card";
 import { Choice } from "../ui/choice";
 import { Confirm } from "../ui/confirm";
 import { KakaoShareButton } from "../ui/kakao-share-button";
@@ -39,12 +46,17 @@ import { PushBanner, PushMuteButton } from "../ui/push";
 import { useToast } from "../ui/toast";
 import { AppMenuButton } from "./delete-app";
 
+/** 시안(2026-12-13 공간 화면)의 둥근 아이콘 버튼 */
+const ROUND_BTN =
+  "inline-flex size-10 items-center justify-center rounded-full text-ink transition hover:bg-white/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50";
+const META = "text-[13px] text-[#5F5752]";
+
 export function SpaceScreen(props: { spaceId: string; me: Me }) {
-  const toast = useToast();
   const [space, setSpace] = useState<Space | null>(null);
   const [members, setMembers] = useState<SpaceMember[]>([]);
   const [apps, setApps] = useState<AppSummary[]>([]);
   const [inviteUrl, setInviteUrl] = useState<string | null>(null);
+  const [settingsOpen, setSettingsOpen] = useState(false);
   const [err, setErr] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -77,6 +89,7 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
       await api.spaces.leave(props.spaceId);
       navigate("/", { replace: true });
     } catch (e) {
+      setSettingsOpen(false);
       setErr(errorText(e));
     }
   };
@@ -90,171 +103,194 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
     );
   }
   if (!space) return <Loading />;
+  const group = isGroupSpace(space.kind);
   return (
     <Page>
-      <TopBar back="/" title={space.name} right={<PushMuteButton kind="space" id={space.id} />} />
-      {err && <ErrorNote>{err}</ErrorNote>}
-      <PushBanner />
-
-      <section>
-        <div className="flex items-center justify-between">
-          <h2 className="text-xl">앱</h2>
-          <Button asChild size="sm">
-            <Link to={`/s/${space.id}/new`}>
-              <Plus size={16} weight="bold" /> 새 앱 만들기
-            </Link>
-          </Button>
-        </div>
-        {apps.length === 0 ? (
-          <Card className="mt-3 text-center text-[15px] text-muted">
-            아직 앱이 없어요. 템플릿으로 첫 앱을 만들어 보세요!
-          </Card>
+      <SpaceHeader space={space} onSettings={() => setSettingsOpen(true)}>
+        {group ? (
+          <MembersRow
+            space={space}
+            members={members}
+            me={props.me}
+            // 첫 앱을 만들었는데 아직 혼자면 초대를 권함: 들어온 사람이 빈 공간이 아니라 앱을 봄
+            nudge={space.memberCount === 1 && apps.length > 0}
+            inviteUrl={inviteUrl}
+            onInvite={invite}
+          />
         ) : (
-          <ul className="mt-3 space-y-2">
-            {apps.map((a) =>
-              a.surprise?.forMe ? (
-                <li key={a.id}>
-                  {/* 깜짝 숨김의 주인공: 열어 볼 수 없고 언제 열리는지만 */}
-                  <Card className="flex items-center gap-3" aria-disabled="true">
-                    <span aria-hidden="true" className="text-2xl">
-                      🎁
-                    </span>
-                    <span className="min-w-0 flex-1">
-                      <span className="block truncate font-semibold">{a.title}</span>
-                      <span className="text-sm text-muted">
-                        {surpriseWaitText(a.surprise.revealAt)}
-                      </span>
-                    </span>
-                  </Card>
-                </li>
-              ) : (
-                <li key={a.id}>
-                  <div className="relative">
-                    <Link to={`/a/${a.id}`} className="block">
-                      <Card
-                        className={cn(
-                          "flex items-center gap-3 hover:bg-bg",
-                          a.myRole !== "member" && "pr-14",
-                        )}
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="block truncate font-semibold">{a.title}</span>
-                          <span className="flex items-center gap-1.5 text-sm text-muted">
-                            {ENGINE_LABEL[a.engine]}
-                            {a.surprise && <span>· 🎁 깜짝 준비 중</span>}
-                            {a.linkEnabled && (
-                              <span className="inline-flex items-center gap-0.5 text-accent">
-                                · <LinkSimple size={14} /> 링크 공유 중
-                              </span>
-                            )}
-                          </span>
-                        </span>
-                        {a.myRole === "member" && <CaretRight size={18} className="text-muted" />}
-                      </Card>
-                    </Link>
-                    {/* 링크 밖에 두어 메뉴를 눌러도 앱이 열리지 않게 */}
-                    <div className="absolute right-2 top-1/2 -translate-y-1/2">
-                      <AppMenuButton
-                        app={a}
-                        onRemoved={() => setApps((xs) => xs.filter((x) => x.id !== a.id))}
-                      />
-                    </div>
-                  </div>
-                  {!isGroupSpace(space.kind) && <PublicLinkRow app={a} />}
-                </li>
-              ),
-            )}
-          </ul>
+          <PublicPageCard space={space} onError={setErr} />
         )}
-      </section>
+      </SpaceHeader>
 
-      {isGroupSpace(space.kind) ? (
-        <section className="mt-8">
-          <h2 className="text-xl">
-            멤버 <span className="font-sans text-base text-muted">{space.memberCount}명</span>
-          </h2>
-          <ul className="mt-2 flex flex-wrap gap-2">
-            {members.map((m) => (
-              <li key={m.userId} className="rounded-full bg-surface px-3 py-1.5 text-sm shadow-sm">
-                {m.displayName}
-                {m.role === "owner" && <span className="text-muted"> · 소유자</span>}
-                {m.userId === props.me.id && <span className="text-accent"> · 나</span>}
-              </li>
-            ))}
-          </ul>
-          {inviteUrl ? (
-            <div className="mt-3 rounded-lg bg-surface p-3 shadow-sm">
-              <p className="break-all text-sm" data-testid="invite-url">
-                {inviteUrl}
-              </p>
-              <p className="mt-0.5 text-xs text-muted">7일 동안 쓸 수 있어요.</p>
-              <KakaoShareButton
-                url={inviteUrl}
-                className="mt-3"
-                onShare={() => track({ name: "invite_share", props: { via: "kakao" } })}
-              />
-              <div className={cn("mt-2 grid gap-2", canNativeShare() && "grid-cols-2")}>
-                <Button
-                  variant="secondary"
-                  onClick={async () => {
-                    track({ name: "invite_copy", props: { via: "copy" } });
-                    if (await copyText(inviteUrl)) toast("초대 링크를 복사했어요");
-                  }}
-                >
-                  <Copy size={18} /> 복사
-                </Button>
-                {canNativeShare() && (
-                  <Button
-                    onClick={async () => {
-                      track({ name: "invite_share", props: { via: "share" } });
-                      const note = await shareOrCopy(inviteUrl, `${space.name}에 초대할게요`);
-                      if (note) toast(note);
-                    }}
-                  >
-                    <ShareNetwork size={18} /> 공유하기
-                  </Button>
-                )}
-              </div>
-            </div>
-          ) : (
-            <>
-              {/* 첫 앱을 만들었는데 아직 혼자면 초대를 권함: 들어온 사람이 빈 공간이 아니라 앱을 봄 */}
-              {space.memberCount === 1 && apps.length > 0 && (
-                <p className="mt-3 text-[15px]">
-                  이제 함께 쓸 사람을 불러 보세요. 링크를 받은 사람이 들어오면 바로 같이 써요.
-                </p>
-              )}
-              <Button
-                variant={space.memberCount === 1 && apps.length > 0 ? "default" : "secondary"}
-                className="mt-3 w-full"
-                onClick={invite}
-              >
-                <UserPlus size={18} /> 초대 링크 만들기
-              </Button>
-            </>
-          )}
-        </section>
-      ) : (
-        <PublicPageSection space={space} onError={setErr} />
-      )}
-
-      <SpaceKindSection space={space} onChange={setSpace} onError={setErr} />
-
-      <div className="mt-10 text-center">
-        <Confirm
-          trigger={
-            <Button variant="ghost" size="sm" className="text-muted">
-              <SignOut size={16} /> 공간 나가기
-            </Button>
-          }
-          title="이 공간에서 나갈까요?"
-          description="내가 쓴 기록은 '나간 멤버'로 남고, 내가 만든 앱은 공간 소유자에게 넘어가요."
-          confirmLabel="나가기"
-          danger
-          onConfirm={leave}
-        />
+      <div className="mt-4 space-y-3 empty:hidden">
+        {err && <ErrorNote>{err}</ErrorNote>}
+        <PushBanner />
       </div>
+
+      <AppsSection
+        space={space}
+        apps={apps}
+        onRemoved={(id) => setApps((xs) => xs.filter((x) => x.id !== id))}
+      />
+
+      <SpaceSettingsSheet
+        open={settingsOpen}
+        onOpenChange={setSettingsOpen}
+        space={space}
+        onChange={setSpace}
+        onError={(m) => {
+          setSettingsOpen(false);
+          setErr(m);
+        }}
+        onLeave={leave}
+      />
     </Page>
+  );
+}
+
+/** 종류 색으로 칠한 위쪽: 뒤로·알림·설정, 종류 알약, 공간 이름, 그 아래(멤버 또는 공개 페이지) */
+function SpaceHeader(props: {
+  space: Space;
+  onSettings: () => void;
+  children: ReactNode;
+}) {
+  const { space } = props;
+  const tint = SPACE_KIND_TINT[space.kind];
+  const KindIcon = SPACE_KIND_ICON[space.kind];
+  return (
+    <header className={cn("-mx-4 -mt-2 rounded-b-[30px] px-4 pb-5", tint.bg)}>
+      <div className="-mx-2 flex h-14 items-center gap-1">
+        <Link to="/" aria-label="뒤로" className={ROUND_BTN}>
+          <ArrowLeft size={22} />
+        </Link>
+        <span className="flex-1" />
+        <PushMuteButton kind="space" id={space.id} />
+        <button
+          type="button"
+          aria-label="공간 설정"
+          className={ROUND_BTN}
+          onClick={props.onSettings}
+        >
+          <GearSix size={22} />
+        </button>
+      </div>
+      <span
+        data-testid="space-kind"
+        className={cn(
+          "inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[13px] font-semibold",
+          tint.fg,
+        )}
+      >
+        <KindIcon size={14} weight="fill" aria-hidden />
+        {isGroupSpace(space.kind)
+          ? `${SPACE_KIND_LABEL[space.kind]} 공간`
+          : "공개 공간 · 링크로 누구나"}
+      </span>
+      <h1 className="mt-2 break-keep font-display text-[34px] leading-[1.15]">{space.name}</h1>
+      {props.children}
+    </header>
+  );
+}
+
+/** 함께 쓰는 공간: 멤버 얼굴 겹침·이름, 초대 버튼, 만든 초대 링크 */
+function MembersRow(props: {
+  space: Space;
+  members: SpaceMember[];
+  me: Me;
+  nudge: boolean;
+  inviteUrl: string | null;
+  onInvite: () => void;
+}) {
+  const toast = useToast();
+  const { space, members, inviteUrl } = props;
+  const tint = SPACE_KIND_TINT[space.kind];
+  const shown = members.slice(0, 4);
+  const names = members
+    .map((m) => (m.userId === props.me.id ? `${m.displayName}(나)` : m.displayName))
+    .join(", ");
+  const nudge = props.nudge && !inviteUrl;
+  return (
+    <>
+      <div className="mt-4 flex items-center gap-3">
+        <span aria-hidden className="flex shrink-0">
+          {shown.map((m, i) => (
+            <span
+              key={m.userId}
+              className={cn(
+                "flex size-[34px] items-center justify-center rounded-full border-2 border-white bg-white/80",
+                tint.fg,
+                i > 0 && "-ml-2.5",
+              )}
+            >
+              <User size={17} weight="fill" />
+            </span>
+          ))}
+          {members.length > shown.length && (
+            <span className="-ml-2.5 flex size-[34px] items-center justify-center rounded-full border-2 border-white bg-white text-[12px] font-bold text-[#5F5752]">
+              +{members.length - shown.length}
+            </span>
+          )}
+        </span>
+        <p className="min-w-0 flex-1 truncate text-[14px] text-[#5F5752]">
+          <span className="sr-only">멤버 {space.memberCount}명: </span>
+          {names}
+        </p>
+        {!inviteUrl && (
+          <button
+            type="button"
+            aria-label="초대 링크 만들기"
+            onClick={props.onInvite}
+            className={cn(
+              "inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full px-4 text-[14px] font-semibold transition active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
+              nudge ? "bg-accent text-white" : "bg-white text-ink",
+            )}
+          >
+            <UserPlus size={17} weight="bold" /> 초대
+          </button>
+        )}
+      </div>
+      {nudge && (
+        <p className="mt-3 text-[14px] text-[#5F5752]">
+          이제 함께 쓸 사람을 불러 보세요. 링크를 받은 사람이 들어오면 바로 같이 써요.
+        </p>
+      )}
+      {inviteUrl && (
+        <div className="mt-4 rounded-[22px] bg-white p-4">
+          <p className="break-all text-[13px]" data-testid="invite-url">
+            {inviteUrl}
+          </p>
+          <p className="mt-0.5 text-xs text-muted">7일 동안 쓸 수 있어요.</p>
+          <KakaoShareButton
+            url={inviteUrl}
+            className="mt-3"
+            onShare={() => track({ name: "invite_share", props: { via: "kakao" } })}
+          />
+          <div className={cn("mt-2 grid gap-2", canNativeShare() && "grid-cols-2")}>
+            <Button
+              className="rounded-full bg-[#F3EBE1] text-ink hover:bg-[#EADFD2]"
+              onClick={async () => {
+                track({ name: "invite_copy", props: { via: "copy" } });
+                if (await copyText(inviteUrl)) toast("초대 링크를 복사했어요");
+              }}
+            >
+              <Copy size={18} /> 복사
+            </Button>
+            {canNativeShare() && (
+              <Button
+                className="rounded-full"
+                onClick={async () => {
+                  track({ name: "invite_share", props: { via: "share" } });
+                  const note = await shareOrCopy(inviteUrl, `${space.name}에 초대할게요`);
+                  if (note) toast(note);
+                }}
+              >
+                <ShareNetwork size={18} /> 공유하기
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -262,7 +298,7 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
  * 공개 공간 대표 페이지(/p/…): 앱을 한 페이지에 모아 링크 하나로 알림.
  * 처음엔 꺼져 있고 소유자가 만들어야 생깁니다(앱 목록이 한꺼번에 드러나므로).
  */
-function PublicPageSection(props: { space: Space; onError: (e: string) => void }) {
+function PublicPageCard(props: { space: Space; onError: (e: string) => void }) {
   const toast = useToast();
   const { space, onError } = props;
   const [page, setPage] = useState<SpacePage | null>(null);
@@ -289,138 +325,475 @@ function PublicPageSection(props: { space: Space; onError: (e: string) => void }
 
   const url = page?.url ?? null;
   return (
-    <section className="mt-8" aria-label="공개 페이지">
-      <h2 className="text-xl">공개 페이지</h2>
-      <p className="mt-1 text-sm text-muted">
-        링크가 켜진 앱을 한 페이지에 모아요. 인스타그램 프로필 같은 곳에 주소 하나만 붙여 두면
-        누구나 골라서 참여해요. 공개 공간은 초대 없이 앱마다 링크로 참여해요.
-      </p>
-      {page &&
-        (url ? (
-          <div className="mt-3 rounded-lg bg-surface p-3 shadow-sm">
-            <p className="break-all text-sm" data-testid="page-url">
-              {url}
-            </p>
-            <div
-              className={cn("mt-3 grid gap-2", canNativeShare() ? "grid-cols-3" : "grid-cols-2")}
+    <section className="mt-4 rounded-[22px] bg-white p-4" aria-label="공개 페이지">
+      <h2 className="flex items-center gap-1.5 font-sans text-[14px] font-bold">
+        <Globe size={16} weight="bold" className="text-[#1D5FD1]" aria-hidden /> 내 공개 페이지
+      </h2>
+      {url ? (
+        <>
+          <p className="mt-1 break-all text-[13px] text-[#5F5752]" data-testid="page-url">
+            {url}
+          </p>
+          <div className={cn("mt-3 grid gap-2", canNativeShare() ? "grid-cols-3" : "grid-cols-2")}>
+            <Button
+              size="sm"
+              className="rounded-full bg-[#F3EBE1] text-ink hover:bg-[#EADFD2]"
+              onClick={async () => {
+                toast(
+                  (await copyText(url)) ? "공개 페이지 주소를 복사했어요" : "복사하지 못했어요",
+                );
+              }}
             >
+              <Copy size={16} /> 복사
+            </Button>
+            {canNativeShare() && (
               <Button
-                variant="secondary"
+                size="sm"
+                className="rounded-full"
                 onClick={async () => {
-                  toast(
-                    (await copyText(url)) ? "공개 페이지 주소를 복사했어요" : "복사하지 못했어요",
-                  );
+                  const note = await shareOrCopy(url, space.name);
+                  if (note) toast(note);
                 }}
               >
-                <Copy size={18} /> 복사
+                <ShareNetwork size={16} /> 공유
               </Button>
-              {canNativeShare() && (
-                <Button
-                  onClick={async () => {
-                    const note = await shareOrCopy(url, space.name);
-                    if (note) toast(note);
-                  }}
-                >
-                  <ShareNetwork size={18} /> 공유
-                </Button>
-              )}
-              <Button asChild variant="secondary">
-                <Link to={new URL(url).pathname}>
-                  <Eye size={18} /> 보기
-                </Link>
-              </Button>
-            </div>
-            {isOwner && (
-              <div className="mt-2 flex justify-end gap-1">
-                <Confirm
-                  trigger={
-                    <Button variant="ghost" size="sm" className="text-muted" disabled={busy}>
-                      새 주소로 바꾸기
-                    </Button>
-                  }
-                  title="공개 페이지 주소를 바꿀까요?"
-                  description="예전 주소로는 더 열리지 않아요. 앱마다의 참여 링크는 그대로예요."
-                  confirmLabel="바꾸기"
-                  onConfirm={() => set(true, true)}
-                />
-                <Confirm
-                  trigger={
-                    <Button variant="ghost" size="sm" className="text-muted" disabled={busy}>
-                      끄기
-                    </Button>
-                  }
-                  title="공개 페이지를 끌까요?"
-                  description="주소로 들어와도 열리지 않아요. 앱마다의 참여 링크는 그대로예요."
-                  confirmLabel="끄기"
-                  onConfirm={() => set(false)}
-                />
-              </div>
             )}
+            <Button asChild size="sm" variant="secondary" className="rounded-full">
+              <Link to={new URL(url).pathname}>
+                <Eye size={16} /> 보기
+              </Link>
+            </Button>
           </div>
-        ) : (
-          isOwner && (
+          {isOwner && (
+            <div className="mt-1 flex justify-end gap-1">
+              <Confirm
+                trigger={
+                  <Button variant="ghost" size="sm" className="text-muted" disabled={busy}>
+                    새 주소로 바꾸기
+                  </Button>
+                }
+                title="공개 페이지 주소를 바꿀까요?"
+                description="예전 주소로는 더 열리지 않아요. 앱마다의 참여 링크는 그대로예요."
+                confirmLabel="바꾸기"
+                onConfirm={() => set(true, true)}
+              />
+              <Confirm
+                trigger={
+                  <Button variant="ghost" size="sm" className="text-muted" disabled={busy}>
+                    끄기
+                  </Button>
+                }
+                title="공개 페이지를 끌까요?"
+                description="주소로 들어와도 열리지 않아요. 앱마다의 참여 링크는 그대로예요."
+                confirmLabel="끄기"
+                onConfirm={() => set(false)}
+              />
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          <p className="mt-1 text-[13px] leading-relaxed text-[#5F5752]">
+            공개 공간은 초대 없이 앱마다 링크로 참여해요. 링크가 켜진 앱을 한 페이지에 모으면
+            인스타그램 프로필 같은 곳에 주소 하나만 붙여 두면 돼요.
+          </p>
+          {page && isOwner && (
             <Button
-              variant="secondary"
-              className="mt-3 w-full"
+              size="sm"
+              className="mt-3 w-full rounded-full"
               disabled={busy}
               onClick={() => set(true)}
             >
-              <Globe size={18} /> 공개 페이지 만들기
+              <Globe size={16} /> 공개 페이지 만들기
             </Button>
-          )
-        ))}
+          )}
+        </>
+      )}
     </section>
   );
 }
 
-/** 공개 공간 앱 카드 아래: 링크로 참여한 사람 수와 링크 복사·공유. */
-function PublicLinkRow(props: { app: AppSummary }) {
+type AppView = "list" | "grid";
+const VIEW_KEY = "ourkit.spaceAppView";
+
+/** 앱 보기 방식(행·그리드). 기기에 기억합니다. */
+function useAppView(): [AppView, (v: AppView) => void] {
+  const [view, setView] = useState<AppView>(() => {
+    try {
+      return window.localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "list";
+    } catch {
+      return "list";
+    }
+  });
+  const change = (v: AppView) => {
+    setView(v);
+    try {
+      window.localStorage.setItem(VIEW_KEY, v);
+    } catch {
+      // 저장소를 못 쓰면 이번에만 바꿈
+    }
+  };
+  return [view, change];
+}
+
+const VIEWS = [
+  { id: "list", label: "행으로 보기", Icon: ListBullets },
+  { id: "grid", label: "그리드로 보기", Icon: SquaresFour },
+] as const;
+
+/** 보기 방식 고르기: 기기 기본 라디오라 화살표 키로도 바뀝니다. */
+function ViewToggle(props: { value: AppView; onChange: (v: AppView) => void }) {
+  return (
+    <fieldset className="flex rounded-full bg-[#F3EBE1] p-0.5">
+      <legend className="sr-only">보기 방식</legend>
+      {VIEWS.map(({ id, label, Icon }) => {
+        const on = props.value === id;
+        return (
+          <label
+            key={id}
+            title={label}
+            className={cn(
+              "relative flex size-8 items-center justify-center rounded-full transition has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-accent/50",
+              on ? "bg-white text-ink shadow-sm" : "text-[#8A817A] hover:text-ink",
+            )}
+          >
+            <input
+              type="radio"
+              name="space-app-view"
+              value={id}
+              checked={on}
+              onChange={() => props.onChange(id)}
+              // 칸 전체를 덮는 투명한 라디오: 눌러도, 화살표 키로도 바뀜
+              className="absolute inset-0 cursor-pointer appearance-none rounded-full opacity-0"
+            />
+            <span className="sr-only">{label}</span>
+            <Icon size={17} weight={on ? "bold" : "regular"} aria-hidden />
+          </label>
+        );
+      })}
+    </fieldset>
+  );
+}
+
+function AppsSection(props: {
+  space: Space;
+  apps: AppSummary[];
+  onRemoved: (id: string) => void;
+}) {
+  const { space, apps } = props;
+  const [view, setView] = useAppView();
+  const pub = !isGroupSpace(space.kind);
+  return (
+    <section className="mt-6" aria-labelledby="space-apps">
+      <div className="flex items-center gap-2">
+        <h2 id="space-apps" className="text-xl">
+          앱
+        </h2>
+        <span className="rounded-full bg-[#F3EBE1] px-2 py-0.5 text-[13px] font-semibold text-[#5F5752]">
+          {apps.length}
+        </span>
+        <span className="flex-1" />
+        {apps.length > 0 && <ViewToggle value={view} onChange={setView} />}
+        <Link
+          to={`/s/${space.id}/new`}
+          aria-label="새 앱 만들기"
+          className="inline-flex h-9 items-center gap-1 rounded-full bg-accent px-3.5 text-[14px] font-semibold text-white transition hover:bg-accent/90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+        >
+          <Plus size={15} weight="bold" /> 새 앱
+        </Link>
+      </div>
+      {apps.length === 0 ? (
+        <p className="mt-3 rounded-[20px] bg-surface p-5 text-center text-[15px] text-muted">
+          아직 앱이 없어요. 템플릿으로 첫 앱을 만들어 보세요!
+        </p>
+      ) : view === "grid" ? (
+        <ul className="mt-3 grid grid-cols-2 gap-2.5">
+          {apps.map((a) => (
+            <li key={a.id}>
+              <AppTile app={a} pub={pub} onRemoved={() => props.onRemoved(a.id)} />
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <ul className="mt-3 space-y-2.5">
+          {apps.map((a) => (
+            <li key={a.id}>
+              <AppRow app={a} pub={pub} onRemoved={() => props.onRemoved(a.id)} />
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+/** 앱을 여는 링크: 카드 전체를 덮어 어디를 눌러도 열리고, 버튼(z-10)은 그 위에 둡니다. */
+const COVER_LINK =
+  "after:absolute after:inset-0 focus-visible:outline-none focus-visible:after:ring-2 focus-visible:after:ring-accent/50";
+
+function AppRow(props: { app: AppSummary; pub: boolean; onRemoved: () => void }) {
+  const { app, pub } = props;
+  const tint = appTint(app);
+  const forMe = !!app.surprise?.forMe;
+  return (
+    <div
+      className="relative flex items-center gap-3 rounded-[20px] bg-surface p-3 shadow-[0_1px_3px_rgb(41_37_36/0.06)]"
+      data-testid={pub ? "public-link-row" : undefined}
+      aria-disabled={forMe || undefined}
+    >
+      <span
+        aria-hidden
+        className={cn(
+          "flex size-[52px] shrink-0 items-center justify-center rounded-[17px] text-[27px]",
+          tint.bg,
+        )}
+      >
+        {tint.emoji}
+      </span>
+      <span className="min-w-0 flex-1">
+        {forMe ? (
+          <span className="block truncate text-[16px] font-bold">{app.title}</span>
+        ) : (
+          <Link
+            to={`/a/${app.id}`}
+            className={cn("block truncate text-[16px] font-bold after:rounded-[20px]", COVER_LINK)}
+          >
+            {app.title}
+          </Link>
+        )}
+        <span className={cn("mt-0.5 flex min-w-0 items-center gap-1.5", META)}>
+          {forMe && app.surprise ? (
+            // 깜짝 숨김의 주인공: 열어 볼 수 없고 언제 열리는지만
+            <span className="truncate">{surpriseWaitText(app.surprise.revealAt)}</span>
+          ) : pub ? (
+            <LinkStatus app={app} long />
+          ) : (
+            <>
+              <span className="truncate">{ENGINE_LABEL[app.engine]}</span>
+              {app.surprise && <SurpriseChip />}
+              {app.linkEnabled && !app.surprise && (
+                <span className="shrink-0 text-accent">· 링크 공유 중</span>
+              )}
+            </>
+          )}
+        </span>
+      </span>
+      {!forMe && (
+        <span className="relative z-10 flex shrink-0 items-center gap-1">
+          {pub && <LinkAction app={app} size="row" />}
+          <AppMenuButton app={app} onRemoved={props.onRemoved} />
+          {!pub && app.myRole === "member" && (
+            <CaretRight size={18} className="mr-1 text-[#A8A29E]" aria-hidden />
+          )}
+        </span>
+      )}
+    </div>
+  );
+}
+
+function AppTile(props: { app: AppSummary; pub: boolean; onRemoved: () => void }) {
+  const { app, pub } = props;
+  const tint = appTint(app);
+  const forMe = !!app.surprise?.forMe;
+  return (
+    <div
+      className={cn("relative flex h-full min-h-[138px] flex-col rounded-[22px] p-3.5", tint.bg)}
+      data-testid={pub ? "public-link-row" : undefined}
+      aria-disabled={forMe || undefined}
+    >
+      <div className="flex items-start justify-between">
+        <span
+          aria-hidden
+          className="flex size-11 items-center justify-center rounded-[15px] bg-white text-[23px]"
+        >
+          {tint.emoji}
+        </span>
+        {!forMe && (
+          <span className="relative z-10 -mr-1.5 -mt-1.5">
+            <AppMenuButton app={app} onRemoved={props.onRemoved} />
+          </span>
+        )}
+      </div>
+      {forMe ? (
+        <span className="mt-3 line-clamp-2 break-keep text-[15px] font-bold leading-snug">
+          {app.title}
+        </span>
+      ) : (
+        <Link
+          to={`/a/${app.id}`}
+          className={cn(
+            "mt-3 line-clamp-2 break-keep text-[15px] font-bold leading-snug after:rounded-[22px]",
+            COVER_LINK,
+          )}
+        >
+          {app.title}
+        </Link>
+      )}
+      <div
+        className={cn(
+          "mt-auto flex min-h-8 items-center gap-1.5 pt-1.5 text-[12.5px] text-[#5F5752]",
+        )}
+      >
+        {forMe && app.surprise ? (
+          <span>{surpriseWaitText(app.surprise.revealAt)}</span>
+        ) : pub ? (
+          <>
+            <span className="min-w-0 flex-1 truncate">
+              <LinkStatus app={app} />
+            </span>
+            <span className="relative z-10">
+              <LinkAction app={app} size="tile" />
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="truncate">{ENGINE_LABEL[app.engine]}</span>
+            {app.surprise && <SurpriseChip />}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function SurpriseChip() {
+  return (
+    <span className="shrink-0 rounded-full bg-[#FFF3C4] px-2 py-px text-[12px] font-semibold text-[#8A6100]">
+      🎁 깜짝 준비 중
+    </span>
+  );
+}
+
+/** 공개 공간 앱의 링크 상태: ● 링크 열림 · N명 참여 / ● 링크 꺼짐 */
+function LinkStatus(props: { app: AppSummary; long?: boolean }) {
+  const { app } = props;
+  if (!app.linkUrl) {
+    return (
+      <span className="truncate">
+        <span aria-hidden className="text-[#A8A29E]">
+          ●
+        </span>{" "}
+        링크 꺼짐
+      </span>
+    );
+  }
+  return (
+    <span className="truncate">
+      <span aria-hidden className="text-[#2B8A3E]">
+        ●
+      </span>{" "}
+      {props.long && "링크 열림 · "}
+      {app.participantCount ?? 0}명 참여
+    </span>
+  );
+}
+
+/** 공개 공간 앱 링크: 휴대폰은 공유 시트, 그 밖에는 복사. 꺼져 있으면 만든 사람에게 켜기. */
+function LinkAction(props: { app: AppSummary; size: "row" | "tile" }) {
   const toast = useToast();
   const { app } = props;
   const url = app.linkUrl;
+  if (!url) {
+    if (app.myRole === "member") return null;
+    return (
+      <Link
+        to={`/a/${app.id}/share`}
+        aria-label={`${app.title} 링크 켜기`}
+        className={cn(
+          "inline-flex items-center rounded-full font-semibold text-accent transition hover:bg-accent/15 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
+          props.size === "row"
+            ? "h-9 bg-accent/10 px-3.5 text-[14px]"
+            : "h-8 bg-white px-3 text-[13px]",
+        )}
+      >
+        켜기
+      </Link>
+    );
+  }
+  const share = canNativeShare();
+  const Icon = share ? ShareNetwork : Copy;
   return (
-    <div
-      className="mx-1 flex items-center gap-2 rounded-b-lg bg-surface/60 px-3 py-2"
-      data-testid="public-link-row"
-    >
-      <span className="min-w-0 flex-1 text-sm text-muted">
-        {url ? `링크로 참여한 사람 ${app.participantCount ?? 0}명` : "링크가 꺼져 있어요"}
-      </span>
-      {url ? (
-        <>
-          <Button
-            size="sm"
-            variant="secondary"
-            aria-label={`${app.title} 링크 복사`}
-            onClick={async () => {
-              toast((await copyText(url)) ? "링크를 복사했어요" : "복사하지 못했어요");
-            }}
-          >
-            <Copy size={16} /> 복사
-          </Button>
-          {canNativeShare() && (
-            <Button
-              size="sm"
-              aria-label={`${app.title} 링크 공유`}
-              onClick={async () => {
-                const note = await shareOrCopy(url, app.title);
-                if (note) toast(note);
-              }}
-            >
-              <ShareNetwork size={16} /> 공유
-            </Button>
-          )}
-        </>
-      ) : (
-        app.myRole !== "member" && (
-          <Button asChild size="sm" variant="secondary">
-            <Link to={`/a/${app.id}/share`}>
-              <LinkSimple size={16} /> 링크 켜기
-            </Link>
-          </Button>
-        )
+    <button
+      type="button"
+      aria-label={`${app.title} 링크 ${share ? "공유" : "복사"}`}
+      onClick={async () => {
+        if (share) {
+          const note = await shareOrCopy(url, app.title);
+          if (note) toast(note);
+        } else {
+          toast((await copyText(url)) ? "링크를 복사했어요" : "복사하지 못했어요");
+        }
+      }}
+      className={cn(
+        "inline-flex items-center justify-center rounded-full transition active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
+        props.size === "row"
+          ? "size-10 bg-accent/10 text-accent hover:bg-accent/15"
+          : "size-8 bg-white text-accent hover:bg-white/80",
       )}
-    </div>
+    >
+      <Icon size={props.size === "row" ? 19 : 16} weight="bold" />
+    </button>
+  );
+}
+
+/** ⚙ 공간 설정: 공간 종류 바꾸기, 공간 나가기 */
+function SpaceSettingsSheet(props: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  space: Space;
+  onChange: (s: Space) => void;
+  onError: (m: string) => void;
+  onLeave: () => void;
+}) {
+  return (
+    <AlertDialog.Root open={props.open} onOpenChange={props.onOpenChange}>
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay
+          className="fixed inset-0 z-40 bg-[rgb(41_37_36/0.45)] motion-safe:animate-[ok-fade-in_.18s_ease-out]"
+          onClick={() => props.onOpenChange(false)}
+        />
+        <AlertDialog.Content className="fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[92dvh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-surface px-5 pb-[calc(20px+env(safe-area-inset-bottom))] pt-2.5 text-ink shadow-[0_-8px_32px_rgb(41_37_36/0.18)] motion-safe:animate-[ok-sheet-up_.24s_cubic-bezier(.2,.8,.2,1)]">
+          <div aria-hidden className="mx-auto h-1.5 w-10 rounded-full bg-line" />
+          <div className="mt-3 flex items-center">
+            <AlertDialog.Title className="flex-1 font-display text-[25px] leading-tight">
+              공간 설정
+            </AlertDialog.Title>
+            <AlertDialog.Cancel asChild>
+              <button
+                type="button"
+                aria-label="닫기"
+                className="flex size-10 items-center justify-center rounded-full bg-[#F3EBE1] text-ink hover:bg-[#EADFD2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+              >
+                <X size={20} weight="bold" />
+              </button>
+            </AlertDialog.Cancel>
+          </div>
+          <AlertDialog.Description className="mt-1 truncate text-[15px] text-muted">
+            {props.space.name}
+          </AlertDialog.Description>
+
+          <SpaceKindSection space={props.space} onChange={props.onChange} onError={props.onError} />
+
+          <div className="mt-4 border-t border-line pt-3">
+            <Confirm
+              trigger={
+                <Button
+                  variant="ghost"
+                  className="w-full justify-start text-red-600 hover:bg-red-50"
+                >
+                  <SignOut size={18} /> 공간 나가기
+                </Button>
+              }
+              title="이 공간에서 나갈까요?"
+              description="내가 쓴 기록은 '나간 멤버'로 남고, 내가 만든 앱은 공간 소유자에게 넘어가요."
+              confirmLabel="나가기"
+              danger
+              onConfirm={props.onLeave}
+            />
+          </div>
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
   );
 }
 
@@ -444,7 +817,7 @@ function SpaceKindSection(props: {
   };
 
   return (
-    <section className="mt-8">
+    <section className="mt-5">
       <div className="flex items-center justify-between">
         <h2 className="text-xl">
           공간 종류{" "}
@@ -456,7 +829,7 @@ function SpaceKindSection(props: {
           </Button>
         )}
       </div>
-      {editing && (
+      {editing ? (
         <div className="mt-2">
           <Choice
             name="공간 종류"
@@ -472,6 +845,8 @@ function SpaceKindSection(props: {
             종류에 맞는 템플릿을 먼저 보여 줘요. 공개 공간으로는 바꿀 수 없어요.
           </p>
         </div>
+      ) : (
+        <p className="mt-1 text-[13px] text-muted">{SPACE_KIND_HINT[space.kind]}</p>
       )}
     </section>
   );
