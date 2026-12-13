@@ -4,7 +4,7 @@ import {
   ERROR_REPORT_MESSAGE_MAX,
   type ErrorReportCategory,
 } from "@ourkit/schema";
-import { CheckCircle, Megaphone } from "@phosphor-icons/react";
+import { CaretRight, CheckCircle, Megaphone } from "@phosphor-icons/react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { useState } from "react";
 import { cn } from "../../lib/cn";
@@ -152,20 +152,31 @@ export function AskReport(props: {
         <button
           type="button"
           onClick={() => setOpen(true)}
-          className="inline-flex h-10 shrink-0 items-center gap-1 rounded-md px-2 text-sm text-muted hover:bg-ink/5"
+          className="inline-flex h-9 shrink-0 items-center gap-1 rounded-full border border-line bg-surface px-3 text-sm font-medium text-ink shadow-sm transition hover:bg-ink/5 active:scale-[0.97] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
         >
-          <Megaphone size={18} /> 잘 안 되나요?
+          <Megaphone size={16} className="text-accent" /> 잘 안 되나요?
         </button>
       ) : (
-        <div className="mt-6 text-center">
-          <button
-            type="button"
-            onClick={() => setOpen(true)}
-            className="inline-flex min-h-11 items-center gap-1.5 rounded px-2 text-sm text-muted underline-offset-2 hover:underline"
+        <button
+          type="button"
+          onClick={() => setOpen(true)}
+          aria-label="잘 안 되나요? Ourkit에 알리기"
+          className="mt-6 flex w-full items-center gap-3 rounded-[18px] border border-line bg-surface px-4 py-3 text-left shadow-sm transition hover:bg-ink/[0.03] active:scale-[0.99] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+        >
+          <span
+            aria-hidden
+            className="flex size-10 shrink-0 items-center justify-center rounded-full bg-accent/10 text-accent"
           >
-            <Megaphone size={16} /> 잘 안 되나요? Ourkit에 알리기
-          </button>
-        </div>
+            <Megaphone size={20} weight="fill" />
+          </span>
+          <span className="min-w-0 flex-1" aria-hidden>
+            <span className="block text-[15px] font-semibold text-ink">잘 안 되나요?</span>
+            <span className="block text-[13px] text-muted">
+              Ourkit에 알려 주시면 저희가 살펴볼게요
+            </span>
+          </span>
+          <CaretRight size={18} weight="bold" aria-hidden className="shrink-0 text-muted" />
+        </button>
       )}
 
       <AlertDialog.Root open={open} onOpenChange={(o) => !o && close()}>

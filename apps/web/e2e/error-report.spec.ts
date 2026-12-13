@@ -123,7 +123,10 @@ test("잘 안 되나요?: 오류가 없어도 종류만 골라 보내고, 한 �
   await page.getByLabel("어떤 앱을 만들까요?").fill("가족 퀴즈");
 
   // ① 코드를 넣기 전(①단계)에도: 누르면 종류 4개만 → 하나 고르면 바로 보냄
-  await page.getByRole("button", { name: "잘 안 되나요? Ourkit에 알리기" }).click();
+  const askBtn = page.getByRole("button", { name: "잘 안 되나요? Ourkit에 알리기" });
+  await askBtn.scrollIntoViewIfNeeded();
+  await page.screenshot({ path: "test-results/ask-report-button.png" });
+  await askBtn.click();
   const dialog = page.getByRole("alertdialog");
   await expect(dialog).toContainText("무엇이 안 됐나요?");
   for (const label of [
