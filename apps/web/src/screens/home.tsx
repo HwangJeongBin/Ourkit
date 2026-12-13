@@ -87,6 +87,7 @@ const WHERE_LABEL: Record<FixedErrorReport["where"], string> = {
   preview: "미리보기",
   upload: "올리기",
   repeat: "AI로 만들기",
+  ask: "AI로 만들기",
 };
 
 /**

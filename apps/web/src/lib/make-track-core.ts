@@ -35,6 +35,9 @@ export const ASKED_KEY = "ourkit.make.asked";
 export type ExitReason = Extract<TrackedEvent, { name: "make_exit_reason" }>["props"]["reason"];
 type PreviewKind = Extract<TrackedEvent, { name: "make_preview_error" }>["props"]["kind"];
 export type ReportWhere = Extract<TrackedEvent, { name: "error_report" }>["props"]["where"];
+export type ReportCategory = NonNullable<
+  Extract<TrackedEvent, { name: "error_report" }>["props"]["category"]
+>;
 
 export interface KeyValueStore {
   getItem(key: string): string | null;
@@ -233,8 +236,8 @@ export function createMakeSession(deps: MakeDeps, space: string, kind?: SpaceKin
       t({ name: "error_report_ask", props: { action } });
     },
     /** "Ourkit에 이 오류 알리기"를 보냄(성공 여부) */
-    reported(where: ReportWhere, ok: boolean) {
-      t({ name: "error_report", props: { where, ok } });
+    reported(where: ReportWhere, ok: boolean, category?: ReportCategory) {
+      t({ name: "error_report", props: { where, ok, ...(category && { category }) } });
     },
     /** 지금까지 고쳐 달라는 글을 복사한 횟수 */
     get rounds() {

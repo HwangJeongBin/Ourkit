@@ -92,6 +92,8 @@ export function PreviewSheet(props: {
   onFixCopy?: () => void;
   /** 있으면 오류 배너에 "Ourkit에 이 오류 알리기" */
   onReport?: (errors: RunError[]) => Promise<void>;
+  /** 위쪽 줄 닫기 버튼 옆(예: "잘 안 되나요?") */
+  headerExtra?: ReactNode;
 }) {
   return (
     <section className="fixed inset-0 z-30 flex flex-col bg-bg" aria-label="미리보기">
@@ -100,6 +102,7 @@ export function PreviewSheet(props: {
           <b>미리보기</b>
           <span className="text-muted"> · 여기서 한 일은 저장되지 않아요</span>
         </span>
+        {props.headerExtra}
         <button
           type="button"
           aria-label="미리보기 닫기"

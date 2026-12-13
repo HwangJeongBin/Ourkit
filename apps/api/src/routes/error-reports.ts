@@ -1,10 +1,16 @@
-import { ErrorReportInput, type FixedErrorReportList, utf8Bytes } from "@ourkit/schema";
+import {
+  ErrorReportComment,
+  ErrorReportInput,
+  type FixedErrorReportList,
+  utf8Bytes,
+} from "@ourkit/schema";
 import { Hono } from "hono";
 import { requireUser } from "../auth/middleware";
 import { errors, parseJson } from "../lib/http";
 import { inBackground } from "../lib/live";
 import { isUuid } from "../lib/tokens";
 import {
+  addComment,
   createErrorReport,
   errorReportAlertText,
   listFixedUnseen,
@@ -25,10 +31,26 @@ export function errorReportRoutes(deps: Deps) {
     const out = await createErrorReport(c.var.db, userId, input, deps.now());
     console.log(`[error-report] 받음(${input.where})`);
     if (deps.opsAlert) {
-      const text = errorReportAlertText({ ...out, ...input, htmlBytes: utf8Bytes(input.html) });
+      const text = errorReportAlertText({
+        ...out,
+        ...input,
+        htmlBytes: input.html ? utf8Bytes(input.html) : 0,
+      });
       inBackground(c, deps.opsAlert.send(text));
     }
     return c.json(out, 201);
+  });
+
+  // 보낸 뒤 덧붙이는 한 줄(ask). 운영자 알림에도 짧게 알립니다.
+  r.post("/me/error-reports/:id/comment", async (c) => {
+    const { userId } = requireUser(c);
+    const id = c.req.param("id");
+    if (!isUuid(id)) throw errors.notFound();
+    const { text } = await parseJson(c, ErrorReportComment);
+    await addComment(c.var.db, userId, id, text);
+    if (deps.opsAlert)
+      inBackground(c, deps.opsAlert.send(`💬 오류 알림에 덧붙임: ${text.slice(0, 200)}\n${id}`));
+    return c.json({ ok: true as const });
   });
 
   r.get("/me/error-reports/fixed", async (c) => {

@@ -522,6 +522,9 @@ export function createOurkitClient(options: OurkitClientOptions) {
     errorReports: {
       send: (input: ErrorReportInput) =>
         request("POST", "/error-reports", ErrorReportCreated, input),
+      /** 보낸 뒤 한 줄 덧붙이기 */
+      comment: (id: string, text: string) =>
+        request("POST", `/me/error-reports/${seg(id)}/comment`, Ok, { text }),
       /** 고쳤다고 아직 알려 드리지 않은 것 */
       fixed: () => request("GET", "/me/error-reports/fixed", FixedErrorReportList),
       seen: (id: string) => request("POST", `/me/error-reports/${seg(id)}/seen`, Ok, {}),

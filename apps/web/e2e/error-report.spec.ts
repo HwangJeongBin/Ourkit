@@ -107,3 +107,76 @@ test("오류 알리기 → 세 번째 복사 때 묻기 → 고치면 홈에서 
   await expect(fixed).toHaveCount(0);
   await ctx.close();
 });
+
+test("잘 안 되나요?: 오류가 없어도 종류만 골라 보내고, 한 줄은 하고 싶을 때만", async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 740 } });
+  const page = await ctx.newPage();
+  await devLogin(page, "물어민지");
+  await page
+    .getByRole("link", { name: /내 공간/ })
+    .first()
+    .click();
+  await page.getByRole("link", { name: /새 앱 만들기/ }).click();
+  await page.getByRole("link", { name: /AI로 만들기/ }).click();
+  await page.getByLabel("어떤 앱을 만들까요?").fill("가족 퀴즈");
+
+  // ① 코드를 넣기 전(①단계)에도: 누르면 종류 4개만 → 하나 고르면 바로 보냄
+  await page.getByRole("button", { name: "잘 안 되나요? Ourkit에 알리기" }).click();
+  const dialog = page.getByRole("alertdialog");
+  await expect(dialog).toContainText("무엇이 안 됐나요?");
+  for (const label of [
+    "원하는 대로 안 만들어졌어요",
+    "만든 앱이 제대로 안 돌아가요",
+    "어떻게 하는지 모르겠어요",
+    "다른 문제예요",
+  ]) {
+    await expect(dialog.getByRole("button", { name: label })).toBeVisible();
+  }
+  await page.screenshot({ path: "test-results/ask-report-pick.png" });
+  const sent = page.waitForResponse(
+    (r) => r.url().endsWith("/v1/error-reports") && r.request().method() === "POST",
+  );
+  await dialog.getByRole("button", { name: /어떻게 하는지 모르겠어요/ }).click();
+  const res = await sent;
+  expect(res.status()).toBe(201);
+  const body = res.request().postDataJSON();
+  expect(body).toMatchObject({ where: "ask", category: "flow", step: "idea", idea: "가족 퀴즈" });
+  expect(body.html).toBeUndefined();
+  await expect(dialog).toContainText("보냈어요");
+
+  // 한 줄 덧붙이기(선택)
+  await dialog.getByLabel("덧붙일 말").fill("부탁 글을 어디에 붙여 넣는지 모르겠어요");
+  const commented = page.waitForResponse((r) =>
+    /\/v1\/me\/error-reports\/.+\/comment$/.test(r.url()),
+  );
+  await dialog.getByRole("button", { name: "덧붙여 보내기" }).click();
+  expect((await commented).status()).toBe(200);
+  await expect(dialog).toHaveCount(0);
+
+  // ② 미리보기 안에서도: 실행 오류가 없어도 위쪽 "잘 안 되나요?"로 보냄(코드와 미리보기 단계가 같이 감)
+  const html = "<title>퀴즈</title><button>풀기</button><script>ourkit.ready()</script>";
+  await page.getByLabel("코드 붙여 넣기").fill(html);
+  await page.getByRole("button", { name: "미리보기", exact: true }).click();
+  await page
+    .getByRole("region", { name: "미리보기" })
+    .getByRole("button", { name: "잘 안 되나요?" })
+    .click();
+  const sent2 = page.waitForResponse(
+    (r) => r.url().endsWith("/v1/error-reports") && r.request().method() === "POST",
+  );
+  await dialog.getByRole("button", { name: /만든 앱이 제대로 안 돌아가요/ }).click();
+  const res2 = await sent2;
+  expect(res2.status()).toBe(201);
+  expect(res2.request().postDataJSON()).toMatchObject({
+    where: "ask",
+    category: "run",
+    step: "preview",
+    html,
+  });
+  await page.screenshot({ path: "test-results/ask-report-preview.png" });
+  await dialog.getByRole("button", { name: "닫기" }).click();
+  await expect(dialog).toHaveCount(0);
+  await ctx.close();
+});

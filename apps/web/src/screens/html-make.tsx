@@ -1,7 +1,9 @@
 import { OurkitApiError } from "@ourkit/client";
 import {
   APP_TITLE_MAX,
+  type ErrorReportCategory,
   type ErrorReportInput,
+  type ErrorReportStep,
   type SpaceKind,
   isGroupSpace,
   sizeBucket,
@@ -31,7 +33,7 @@ import {
 } from "../engines/html/make";
 import type { RunError } from "../engines/html/messages";
 import { PreviewSheet } from "../engines/html/preview";
-import { ReportErrorButton, toReportErrors } from "../engines/html/report-error";
+import { AskReport, ReportErrorButton, toReportErrors } from "../engines/html/report-error";
 import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
 import { useExitReasonAsk, useMakeSession } from "../lib/make-track";
@@ -44,6 +46,14 @@ import { Card } from "../ui/card";
 import { Input, Label, Textarea } from "../ui/input";
 import { BottomBar, ErrorNote, Loading, Page, TopBar } from "../ui/page";
 import { useToast } from "../ui/toast";
+
+/** 사용 기록의 단계 번호 → 신고에 싣는 단계 이름 */
+const STEP_NAME: Record<1 | 2 | 3 | 4, ErrorReportStep> = {
+  1: "idea",
+  2: "ai",
+  3: "code",
+  4: "upload",
+};
 
 interface Draft {
   idea: string;
@@ -171,24 +181,35 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
     if (log.fixCopy(issues)) setAskReport(true);
   };
 
-  /** Ourkit에 이 오류 알리기: 지금 코드·검사 결과와 함께 보냄. 실패하면 던져서 버튼이 알려 줌 */
+  /**
+   * Ourkit에 이 오류 알리기: 지금 단계·코드·검사 결과와 함께 보냄. 실패하면 던져서 버튼이 알려 줌.
+   * ask("잘 안 되나요?")는 코드를 넣기 전에도 보낼 수 있어서 코드가 없으면 빼고 보냄.
+   */
   const report = async (where: ReportWhere, extra: Partial<ErrorReportInput> = {}) => {
+    const html = source || draft.code;
+    const at: ErrorReportStep = preview ? "preview" : STEP_NAME[step];
     try {
-      await api.errorReports.send({
+      const { id } = await api.errorReports.send({
         where,
+        step: at,
         spaceId: props.spaceId,
         issues: check ? checkSummary(check).issues : [],
         errors: toReportErrors(runErrors.current),
         ...(draft.idea.trim() && { idea: draft.idea.trim() }),
-        html: source || draft.code,
+        ...(html.trim() && { html }),
         ...CLIENT,
         ...extra,
       });
-      log.reported(where, true);
+      log.reported(where, true, extra.category);
+      return id;
     } catch (e) {
-      log.reported(where, false);
+      log.reported(where, false, extra.category);
       throw e;
     }
+  };
+  const anyTimeReport = {
+    onSend: (category: ErrorReportCategory) => report("ask", { category }),
+    onComment: (id: string, text: string) => api.errorReports.comment(id, text).then(() => {}),
   };
 
   const copyAsk = async () => {
@@ -347,12 +368,12 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
             check={check}
             source={source}
             onFixCopy={() => fixCopied()}
-            onReport={() => report("check")}
+            onReport={() => report("check").then(() => {})}
           />
         )}
         {askReport && source && (
           <ReportAsk
-            onSend={() => report("repeat")}
+            onSend={() => report("repeat").then(() => {})}
             onAnswer={(a) => log.reportAsk(a)}
             onClose={() => setAskReport(false)}
           />
@@ -383,11 +404,14 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
           {failCode && (
             <ReportErrorButton
               key={failCode}
-              onReport={() => report("upload", { uploadCode: failCode })}
+              onReport={() => report("upload", { uploadCode: failCode }).then(() => {})}
             />
           )}
         </div>
       )}
+
+      {/* 오류가 안 보여도 언제든: 종류만 고르면 바로 보냄 */}
+      <AskReport {...anyTimeReport} />
 
       {/* 코드를 넣기 전에는 올릴 것이 없어서 숨김(아래에 떠서 ①·② 내용을 가리지 않게) */}
       {!preview && draft.code.trim() && (
@@ -415,7 +439,10 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
             runErrors.current = [...runErrors.current, e].slice(-10);
           }}
           onFixCopy={() => fixCopied(["run_error"])}
-          onReport={(errors) => report("preview", { errors: toReportErrors(errors) })}
+          onReport={(errors) =>
+            report("preview", { errors: toReportErrors(errors) }).then(() => {})
+          }
+          headerExtra={<AskReport compact {...anyTimeReport} />}
         >
           <Button size="lg" onClick={() => upload()} disabled={!canUpload}>
             공간에 올리기

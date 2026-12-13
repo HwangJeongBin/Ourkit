@@ -72,6 +72,61 @@ describe.each(["cookie", "bearer"] as AuthMode[])("오류 알리기 (%s)", (mode
     expect(await db.select().from(errorReports)).toHaveLength(0);
   });
 
+  it("잘 안 되나요?(ask): 종류만 골라 코드 없이도 보내고, 보낸 사람만 한 줄 덧붙임", async () => {
+    const alerts: string[] = [];
+    const t = createTestApp({ deps: { opsAlert: { send: async (x) => void alerts.push(x) } } });
+    const me = await login(t, "민지", mode);
+    const friend = await login(t, "하니", mode);
+    const spaceId = await newSpace(t, me);
+    await addMember(t, me, spaceId, friend);
+    const ask = {
+      where: "ask",
+      category: "flow",
+      step: "ai",
+      spaceId,
+      idea: "가족 퀴즈",
+      platform: "android",
+      appVer: "abc1234",
+    };
+    const r = await call(t, me, "POST", "/v1/error-reports", ask);
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    await t.settle();
+    const [row] = await db.select().from(errorReports);
+    expect(row).toMatchObject({
+      where: "ask",
+      category: "flow",
+      step: "ai",
+      html: null,
+      comment: null,
+    });
+    expect(alerts[0]).toContain("오류 알림(ask·ai) · 코드 없음");
+    expect(alerts[0]).toContain("사용성");
+
+    // 종류를 안 고르거나 모르는 종류면 400, ask 가 아니면 코드가 있어야 함
+    const bad = (x: Record<string, unknown>) => call(t, me, "POST", "/v1/error-reports", x);
+    expect((await bad({ ...ask, category: undefined })).status).toBe(400);
+    expect((await bad({ ...ask, category: "nope" })).status).toBe(400);
+    expect((await bad({ ...ask, where: "check" })).status).toBe(400);
+
+    const id = r.body.id as string;
+    const comment = (who: typeof me, text: string, to = id) =>
+      call(t, who, "POST", `/v1/me/error-reports/${to}/comment`, { text });
+    expect((await comment(friend, "남의 것")).status).toBe(404);
+    expect((await comment(me, "   ")).status).toBe(400);
+    expect((await comment(me, "x", "nope")).status).toBe(404);
+    expect((await comment(me, "  ② 다음에 뭘 할지 모르겠어요  ")).status).toBe(200);
+    await t.settle();
+    const [after] = await db.select().from(errorReports);
+    expect(after?.comment).toBe("② 다음에 뭘 할지 모르겠어요");
+    expect(alerts.at(-1)).toContain("덧붙임");
+
+    expect((await listErrorReports(db))[0]).toMatchObject({
+      category: "flow",
+      comment: "② 다음에 뭘 할지 모르겠어요",
+      htmlBytes: 0,
+    });
+  });
+
   it("앱 id 는 같은 공간의 앱일 때만 남김", async () => {
     const t = createTestApp();
     const me = await login(t, "민지", mode);

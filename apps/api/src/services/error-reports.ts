@@ -1,7 +1,9 @@
 import {
+  ERROR_REPORT_COMMENT_MAX,
   ERROR_REPORT_DAILY_MAX,
   ERROR_REPORT_NOTE_MAX,
   ERROR_REPORT_RETENTION_DAYS,
+  type ErrorReportCategory,
   type ErrorReportInput,
   type FixedErrorReport,
   HTML_MAX_BYTES,
@@ -30,7 +32,8 @@ export async function createErrorReport(
   input: ErrorReportInput & { issues: string[]; errors: { kind: string; message: string }[] },
   now: Date,
 ): Promise<{ id: string }> {
-  if (utf8Bytes(input.html) > HTML_MAX_BYTES) throw errors.tooLarge("코드가 너무 커요.");
+  if (input.html && utf8Bytes(input.html) > HTML_MAX_BYTES)
+    throw errors.tooLarge("코드가 너무 커요.");
   const { space } = await requireMembership(db, input.spaceId, userId);
 
   const [today] = await db
@@ -61,11 +64,13 @@ export async function createErrorReport(
       spaceId: space.id,
       appId,
       where: input.where,
+      category: input.category ?? null,
+      step: input.step ?? null,
       issues: input.issues,
       errors: input.errors,
       uploadCode: input.uploadCode ?? null,
       idea: input.idea?.trim() || null,
-      html: input.html,
+      html: input.html ?? null,
       platform: input.platform,
       appVer: input.appVer,
       createdAt: now,
@@ -73,6 +78,16 @@ export async function createErrorReport(
     .returning({ id: errorReports.id });
   if (!row) throw new Error("error report insert returned nothing");
   return { id: row.id };
+}
+
+/** 보낸 뒤 한 줄 덧붙이기. 내 것만(아니면 404), 다시 보내면 바꿉니다. */
+export async function addComment(db: DbOrTx, userId: string, id: string, text: string) {
+  const done = await db
+    .update(errorReports)
+    .set({ comment: text.trim().slice(0, ERROR_REPORT_COMMENT_MAX) })
+    .where(and(eq(errorReports.id, id), eq(errorReports.userId, userId)))
+    .returning({ id: errorReports.id });
+  if (done.length === 0) throw errors.notFound();
 }
 
 /** 보관 기간이 지난 것을 조금씩 지웁니다. */
@@ -141,6 +156,9 @@ export interface ErrorReportSummary {
   createdAt: Date;
   fixedAt: Date | null;
   where: string;
+  category: ErrorReportCategory | null;
+  step: string | null;
+  comment: string | null;
   issues: string[];
   errors: { kind: string; message: string }[];
   uploadCode: string | null;
@@ -160,12 +178,15 @@ export async function listErrorReports(
       createdAt: errorReports.createdAt,
       fixedAt: errorReports.fixedAt,
       where: errorReports.where,
+      category: errorReports.category,
+      step: errorReports.step,
+      comment: errorReports.comment,
       issues: errorReports.issues,
       errors: errorReports.errors,
       uploadCode: errorReports.uploadCode,
       userName: users.displayName,
       spaceName: spaces.name,
-      htmlBytes: sql<number>`octet_length(${errorReports.html})`.mapWith(Number),
+      htmlBytes: sql<number>`coalesce(octet_length(${errorReports.html}), 0)`.mapWith(Number),
     })
     .from(errorReports)
     .innerJoin(users, eq(users.id, errorReports.userId))
@@ -196,16 +217,28 @@ export async function markFixed(db: DbOrTx, id: string, note: string | null, now
   return done.length > 0;
 }
 
+/** ask 에서 고른 종류(운영자가 읽는 말) */
+export const CATEGORY_LABEL: Record<ErrorReportCategory, string> = {
+  request: "원하는 대로 안 만들어짐(생성 품질)",
+  run: "만든 앱이 제대로 안 돌아감(실행 품질)",
+  flow: "어떻게 하는지 모름·못 넘어감(사용성)",
+  other: "그 밖",
+};
+
 /** 운영자 알림(디스코드)에 보낼 짧은 글. 코드는 싣지 않습니다. */
 export function errorReportAlertText(input: {
   id: string;
   where: string;
+  category?: ErrorReportCategory | null;
+  step?: string | null;
   issues: string[];
   errors: { kind: string; message: string }[];
   uploadCode?: string | null;
   htmlBytes: number;
 }) {
-  const parts = [`🛠️ 오류 알림(${input.where}) · 코드 ${Math.round(input.htmlBytes / 1024)}KB`];
+  const code = input.htmlBytes ? `코드 ${Math.round(input.htmlBytes / 1024)}KB` : "코드 없음";
+  const parts = [`🛠️ 오류 알림(${input.where}${input.step ? `·${input.step}` : ""}) · ${code}`];
+  if (input.category) parts.push(`종류: ${CATEGORY_LABEL[input.category]}`);
   if (input.issues.length) parts.push(`검사: ${input.issues.join(", ")}`);
   if (input.uploadCode) parts.push(`올리기 실패: ${input.uploadCode}`);
   for (const e of input.errors.slice(0, 3)) parts.push(`· [${e.kind}] ${e.message.slice(0, 200)}`);

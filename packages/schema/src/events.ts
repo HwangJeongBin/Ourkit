@@ -105,8 +105,10 @@ export const TrackedEvent = z.discriminatedUnion("name", [
   }),
   // Ourkit에 오류 알리기(설계 7장·12장). 보낸 내용은 기록에 넣지 않고 어디서 보냈는지만
   ev("error_report", {
-    where: z.enum(["check", "preview", "upload", "repeat"]),
+    where: z.enum(["check", "preview", "upload", "repeat", "ask"]),
     ok: z.boolean(),
+    // ask 에서 고른 종류
+    category: z.enum(["request", "run", "flow", "other"]).optional(),
   }),
   // 고치기를 여러 번 한 뒤 "코드를 보내 주시면 볼게요"를 보여 줌·답함
   ev("error_report_ask", { action: z.enum(["shown", "send", "later"]) }),

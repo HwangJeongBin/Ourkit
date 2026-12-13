@@ -1,5 +1,8 @@
 import type {
   EngineId,
+  ErrorReportCategory,
+  ErrorReportStep,
+  ErrorReportWhere,
   FeedbackKind,
   LinkLevel,
   LinkVisibility,
@@ -445,12 +448,17 @@ export const errorReports = pgTable(
       .references(() => users.id, { onDelete: "cascade" }),
     spaceId: uuid("space_id").references(() => spaces.id, { onDelete: "set null" }),
     appId: uuid("app_id").references(() => apps.id, { onDelete: "set null" }),
-    where: text("where").$type<"check" | "preview" | "upload" | "repeat">().notNull(),
+    where: text("where").$type<ErrorReportWhere>().notNull(),
+    /** ask 에서 고른 종류, 보낸 단계, 보낸 뒤 덧붙인 한 줄 */
+    category: text("category").$type<ErrorReportCategory>(),
+    step: text("step").$type<ErrorReportStep>(),
+    comment: text("comment"),
     issues: jsonb("issues").$type<string[]>().notNull(),
     errors: jsonb("errors").$type<{ kind: string; message: string }[]>().notNull(),
     uploadCode: text("upload_code"),
     idea: text("idea"),
-    html: text("html").notNull(),
+    /** ask 는 코드를 넣기 전에도 보낼 수 있어서 없을 수 있음 */
+    html: text("html"),
     platform: text("platform").$type<"web" | "android" | "ios">().notNull(),
     appVer: text("app_ver").notNull(),
     createdAt: createdAt(),

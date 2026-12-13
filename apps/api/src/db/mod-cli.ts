@@ -15,7 +15,12 @@
  */
 import { writeFileSync } from "node:fs";
 import { isUuid } from "../lib/tokens";
-import { getErrorReport, listErrorReports, markFixed } from "../services/error-reports";
+import {
+  CATEGORY_LABEL,
+  getErrorReport,
+  listErrorReports,
+  markFixed,
+} from "../services/error-reports";
 import { listFeedback, replyFeedback } from "../services/feedback";
 import { blockLink, listReports, unblockLink } from "../services/reports";
 import { createDb } from "./client";
@@ -66,6 +71,9 @@ try {
     for (const r of rows) {
       const state = r.fixedAt ? `고침 ${t(r.fixedAt)}` : "새것";
       const what = [
+        r.category ? `종류 ${CATEGORY_LABEL[r.category]}` : "",
+        r.step ? `단계 ${r.step}` : "",
+        r.comment ? `한 줄 "${r.comment.replace(/\s+/g, " ").slice(0, 80)}"` : "",
         r.issues.length ? `검사 ${r.issues.join(",")}` : "",
         r.uploadCode ? `올리기 ${r.uploadCode}` : "",
         r.errors[0] ? `오류 ${r.errors[0].message.replace(/\s+/g, " ").slice(0, 80)}` : "",
@@ -81,17 +89,20 @@ try {
       console.log("찾을 수 없습니다.");
     } else {
       const file = `error-${r.id.slice(0, 8)}.html`;
-      writeFileSync(file, r.html, "utf8");
+      if (r.html) writeFileSync(file, r.html, "utf8");
       console.log(`받은 때 ${t(r.createdAt)} · 어디서 ${r.where} · ${r.platform} ${r.appVer}`);
       console.log(`공간 ${r.spaceId ?? "-"} · 앱 ${r.appId ?? "-"}`);
       console.log(
         `고침 ${t(r.fixedAt)}${r.fixNote ? ` · ${r.fixNote}` : ""} · 알려 드림 ${t(r.seenAt)}`,
       );
+      if (r.category)
+        console.log(`종류: ${CATEGORY_LABEL[r.category]}${r.step ? ` · 단계 ${r.step}` : ""}`);
+      if (r.comment) console.log(`덧붙인 말: ${r.comment}`);
       if (r.idea) console.log(`설명: ${r.idea}`);
       if (r.issues.length) console.log(`검사 항목: ${r.issues.join(", ")}`);
       if (r.uploadCode) console.log(`올리기 실패: ${r.uploadCode}`);
       for (const e of r.errors) console.log(`  [${e.kind}] ${e.message}`);
-      console.log(`코드를 ${file} 로 저장했습니다.`);
+      console.log(r.html ? `코드를 ${file} 로 저장했습니다.` : "함께 온 코드는 없습니다.");
     }
   } else if (cmd === "fixed" && arg) {
     const ok = await markFixed(db, arg, rest.join(" ") || null, new Date());
