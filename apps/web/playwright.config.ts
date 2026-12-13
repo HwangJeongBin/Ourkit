@@ -57,6 +57,8 @@ export function makeConfig(worker: boolean) {
     fullyParallel: false,
     workers: 1,
     reporter: [["list"]],
+    // 테스트 도우미가 API 를 바로 부를 때 쓰는 주소(e2e/helpers.ts)
+    metadata: { apiOrigin: worker ? WEB : API },
     use: {
       baseURL: WEB,
       locale: "ko-KR",

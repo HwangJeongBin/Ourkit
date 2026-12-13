@@ -217,9 +217,21 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
               </div>
             </div>
           ) : (
-            <Button variant="secondary" className="mt-3 w-full" onClick={invite}>
-              <UserPlus size={18} /> 초대 링크 만들기
-            </Button>
+            <>
+              {/* 첫 앱을 만들었는데 아직 혼자면 초대를 권함: 들어온 사람이 빈 공간이 아니라 앱을 봄 */}
+              {space.memberCount === 1 && apps.length > 0 && (
+                <p className="mt-3 text-[15px]">
+                  이제 함께 쓸 사람을 불러 보세요. 링크를 받은 사람이 들어오면 바로 같이 써요.
+                </p>
+              )}
+              <Button
+                variant={space.memberCount === 1 && apps.length > 0 ? "default" : "secondary"}
+                className="mt-3 w-full"
+                onClick={invite}
+              >
+                <UserPlus size={18} /> 초대 링크 만들기
+              </Button>
+            </>
           )}
         </section>
       ) : (

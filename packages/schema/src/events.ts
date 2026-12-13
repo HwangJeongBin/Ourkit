@@ -76,6 +76,8 @@ export const TrackedEvent = z.discriminatedUnion("name", [
   ev("login_start", { provider: Code }),
   ev("login_fail", { provider: Code, reason: Code }),
   ev("space_create_start", {}),
+  /** 공간이 없는 사람이 홈 '누구와 쓸까요?'에서 고름(첫 공간이 바로 생김) */
+  ev("onboarding_pick", { kind: SpaceKind }),
   ev("invite_copy", { via: z.enum(["copy", "kakao", "share"]) }),
   ev("invite_share", { via: z.enum(["copy", "kakao", "share"]) }),
   ev("invite_open", { logged_in: z.boolean() }),

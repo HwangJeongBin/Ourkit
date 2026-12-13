@@ -73,8 +73,7 @@ describe.each(["cookie", "bearer"] as AuthMode[])("회원 탈퇴 (%s)", (mode) =
   it("탈퇴하면 모든 경로 401, 로그인 수단·세션이 지워지고 다시 로그인하면 새 계정", async () => {
     const { t } = setup();
     const me = await login(t, "민지", mode);
-    const spaces = await call(t, me, "GET", "/v1/spaces");
-    const personal = spaces.body.spaces[0].id as string;
+    const personal = await newSpace(t, me, "혼자");
 
     const r = await call(t, me, "DELETE", "/v1/me", { confirm: true });
     expect(r.status, JSON.stringify(r.body)).toBe(200);
@@ -103,7 +102,8 @@ describe.each(["cookie", "bearer"] as AuthMode[])("회원 탈퇴 (%s)", (mode) =
 
     const again = await login(t, "민지", mode);
     expect(again.userId).not.toBe(me.userId);
-    expect((await call(t, again, "GET", "/v1/spaces")).body.spaces).toHaveLength(1);
+    // 예전 공간(혼자 있던 곳)은 지워졌고, 새 계정은 공간 없이 시작함
+    expect((await call(t, again, "GET", "/v1/spaces")).body.spaces).toEqual([]);
   });
 
   it("함께 쓰던 공간: 기록은 남고 작성자는 '탈퇴한 사용자', 소유권·만든 앱은 다음 멤버에게", async () => {
@@ -144,11 +144,11 @@ describe.each(["cookie", "bearer"] as AuthMode[])("회원 탈퇴 (%s)", (mode) =
     expect(cuts).toContainEqual([appId, { kind: "member", who: me.userId }]);
   });
 
-  it("혼자 있던 공간(내 공간 포함)은 사진까지 지우고, 남의 공간 사진은 그대로", async () => {
+  it("혼자 있던 공간은 사진까지 지우고, 남의 공간 사진은 그대로", async () => {
     const { t, store, cuts } = setup();
     const me = await login(t, "민지", mode);
     const other = await login(t, "해린", mode);
-    const mine = (await call(t, me, "GET", "/v1/spaces")).body.spaces[0].id as string;
+    const mine = await newSpace(t, me, "우리 둘");
     const solo = await newSpace(t, me, "혼자");
     const theirs = await newSpace(t, other, "남의 공간");
     const a1 = await htmlApp(t, me, mine);

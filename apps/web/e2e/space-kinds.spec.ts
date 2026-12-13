@@ -6,7 +6,7 @@ test.use({ viewport: { width: 360, height: 740 } });
 /** 공간 종류(7-2): 홈 두 묶음, "누구와 쓰나요?", 종류에 맞는 템플릿, 공개 공간은 멤버 전용 템플릿 숨김 */
 test("공간 종류를 골라 만들고, 종류에 맞는 템플릿을 먼저 봄", async ({ page }) => {
   await devLogin(page, "종류민지");
-  // 가입 때 만든 공간은 함께 쓰는 공간 · 친구·모임
+  // 로그인 도우미가 만든 공간(친구·모임)은 함께 쓰는 공간 묶음에
   const groups = page.getByRole("region", { name: "함께 쓰는 공간" });
   await expect(groups.getByRole("link", { name: /내 공간.*친구·모임/ })).toBeVisible();
   await expect(page.getByRole("region", { name: "공개 공간" })).toContainText("링크 하나로");

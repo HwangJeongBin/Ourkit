@@ -13,7 +13,12 @@ import { CaretRight, ChatCircleText, CheckCircle, Plus, UserCircle } from "@phos
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "../api";
 import { errorText } from "../lib/errors";
-import { SPACE_KIND_OPTIONS, SPACE_NAME_EXAMPLE, SpaceKindIcon } from "../lib/space-kind";
+import {
+  SPACE_KIND_OPTIONS,
+  SPACE_NAME_EXAMPLE,
+  SpaceKindIcon,
+  firstSpaceName,
+} from "../lib/space-kind";
 import { track } from "../lib/track";
 import { Link, navigate } from "../router";
 import { Button } from "../ui/button";
@@ -51,6 +56,29 @@ export function HomeScreen(props: { me: Me }) {
       </header>
       <FixedReports />
       <FeedbackReplies />
+      {/* 불러오는 동안 '내 공간' 제목을 먼저 띄우면 공간이 없는 사람에게 온보딩으로 바뀌며 깜빡임 */}
+      {spaces === null && !err ? (
+        <Loading />
+      ) : spaces?.length === 0 ? (
+        <Onboarding me={props.me} error={err} onError={setErr} />
+      ) : (
+        <Spaces spaces={spaces} groups={groups} publics={publics} err={err} onError={setErr} />
+      )}
+    </Page>
+  );
+}
+
+/** 공간 목록(공간이 하나라도 있을 때, 또는 불러오는 중) */
+function Spaces(props: {
+  spaces: Space[] | null;
+  groups: Space[];
+  publics: Space[];
+  err: string | null;
+  onError: (m: string) => void;
+}) {
+  const { spaces, groups, publics, err } = props;
+  return (
+    <>
       <h1 className="mt-4 text-2xl">내 공간</h1>
       {err && <ErrorNote>{err}</ErrorNote>}
       {spaces === null ? (
@@ -77,8 +105,61 @@ export function HomeScreen(props: { me: Me }) {
           </section>
         </>
       )}
-      <NewSpace onError={setErr} />
-    </Page>
+      <NewSpace onError={props.onError} />
+    </>
+  );
+}
+
+/**
+ * 공간이 하나도 없는 사람(처음 가입, 공개 링크에서 '나도 만들기'로 온 사람 등)의 홈.
+ * 고르면 이름을 묻지 않고 바로 공간을 만들어 그 종류의 템플릿 고르기로 갑니다.
+ * 초대로 가입한 사람은 이미 공간이 있어서 보지 않습니다.
+ */
+function Onboarding(props: { me: Me; error: string | null; onError: (m: string) => void }) {
+  const [busy, setBusy] = useState<SpaceKind | null>(null);
+  const pick = async (kind: SpaceKind) => {
+    if (busy) return;
+    setBusy(kind);
+    track({ name: "onboarding_pick", props: { kind } });
+    try {
+      const s = await api.spaces.create({ name: firstSpaceName(kind, props.me.displayName), kind });
+      navigate(`/s/${s.id}/new`);
+    } catch (e) {
+      props.onError(errorText(e));
+      setBusy(null);
+    }
+  };
+  return (
+    <section aria-labelledby="onboarding-title">
+      <h1 id="onboarding-title" className="mt-4 text-2xl">
+        누구와 쓸까요?
+      </h1>
+      <p className="mt-1 text-[15px] text-muted">
+        고르면 바로 공간이 생기고, 어울리는 앱을 보여 드려요. 이름은 나중에 바꿀 수 있어요.
+      </p>
+      {props.error && <ErrorNote>{props.error}</ErrorNote>}
+      <ul className="mt-4 space-y-2">
+        {SPACE_KIND_OPTIONS.map((o) => (
+          <li key={o.value}>
+            <button
+              type="button"
+              disabled={busy !== null}
+              onClick={() => pick(o.value)}
+              className="block w-full rounded-lg text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-60"
+            >
+              <Card className="flex items-center gap-3 hover:bg-bg">
+                <SpaceKindIcon kind={o.value} />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold">{o.label}</span>
+                  <span className="block text-sm text-muted">{o.hint}</span>
+                </span>
+                <CaretRight size={18} className="text-muted" />
+              </Card>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 

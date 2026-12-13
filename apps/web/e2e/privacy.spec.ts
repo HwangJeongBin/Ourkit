@@ -45,7 +45,8 @@ test("심사용 로그인은 숨어 있다가 코드로 들어감", async ({ pag
   // apps/api/scripts/e2e-server.ts 의 테스트 전용 값
   await page.getByLabel("심사용 코드").fill("e2e-review-code-0123456789abcdef");
   await page.getByRole("button", { name: "로그인" }).last().click();
-  await expect(page.getByRole("link", { name: /내 공간/ }).first()).toBeVisible();
+  // 심사 계정도 처음엔 공간이 없어 온보딩을 봄
+  await expect(page.getByRole("heading", { name: "누구와 쓸까요?" })).toBeVisible();
 });
 
 test("만 14세 이상에 체크해야 카카오 로그인이 되고, 체크는 이 기기에 남음", async ({ page }) => {

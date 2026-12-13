@@ -61,8 +61,10 @@ async function funnel(db: DbOrTx, r: StatsRange): Promise<Section[]> {
     select
       (select count(*) from u) as signup,
       (select count(*) from u where exists (
-        select 1 from space_members m where m.user_id = u.id and m.space_id <> (
-          select p.id from spaces p where p.owner_id = u.id order by p.created_at limit 1))) as space,
+        select 1 from space_members m where m.user_id = u.id and not exists (
+          -- 2026-12-13 전 가입자는 가입과 같은 시각에 '내 공간'이 생겼으므로 그것만 뺍니다.
+          select 1 from spaces p where p.id = m.space_id and p.owner_id = u.id
+            and p.created_at = u.created_at))) as space,
       (select count(*) from u where exists (
         select 1 from space_invites i where i.created_by = u.id)) as invite,
       (select count(*) from u where exists (
@@ -81,7 +83,7 @@ async function funnel(db: DbOrTx, r: StatsRange): Promise<Section[]> {
   );
   const labels: [string, string][] = [
     ["signup", "가입"],
-    ["space", "새 공간을 만들거나 들어감(가입 때 생기는 내 공간 빼고)"],
+    ["space", "공간을 만들거나 들어감"],
     ["invite", "초대 링크 만듦"],
     ["together", "공간에 다른 사람이 있음"],
     ["first_app", "앱을 만듦"],

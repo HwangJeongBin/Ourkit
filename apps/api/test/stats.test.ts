@@ -49,7 +49,7 @@ describe("사용 기록 보기(stats)", () => {
       INSERT INTO app_records (app_id, space_id, collection, author_user_id, data)
       VALUES (${app}, ${space}, 'answers', ${minji.userId}, '{}'::jsonb),
              (${app}, ${space}, 'answers', ${hani.userId}, '{}'::jsonb)`);
-    // 시각을 base 로 맞춤(가입 때 생기는 내 공간의 시각도 함께)
+    // 시각을 base 로 맞춤
     await db.execute(sql`UPDATE users SET created_at = ${base.toISOString()}::timestamptz`);
     await db.execute(
       sql`UPDATE spaces SET created_at = ${base.toISOString()}::timestamptz WHERE name <> '우리 둘'`,
@@ -57,6 +57,13 @@ describe("사용 기록 보기(stats)", () => {
     await db.execute(
       sql`UPDATE spaces SET created_at = ${at(0.1).toISOString()}::timestamptz WHERE name = '우리 둘'`,
     );
+    // 2026-12-13 전 가입자처럼 가입과 같은 시각에 생긴 '내 공간'은 세지 않음
+    await db.execute(sql`
+      WITH p AS (
+        INSERT INTO spaces (name, owner_id, created_at)
+        VALUES ('내 공간', ${solo.userId}, ${base.toISOString()}::timestamptz) RETURNING id)
+      INSERT INTO space_members (space_id, user_id, role, joined_at)
+      SELECT id, ${solo.userId}, 'owner', ${base.toISOString()}::timestamptz FROM p`);
     await db.execute(sql`UPDATE apps SET created_at = ${at(0.2).toISOString()}::timestamptz`);
 
     await put(minji.userId, "visit_minji1", [
@@ -124,7 +131,7 @@ describe("사용 기록 보기(stats)", () => {
       Object.fromEntries(table(out.funnel ?? [], "처음 쓰는 흐름").map((r) => [r.단계, r.사람])),
     ).toEqual({
       가입: 3,
-      "새 공간을 만들거나 들어감(가입 때 생기는 내 공간 빼고)": 2,
+      "공간을 만들거나 들어감": 2,
       "초대 링크 만듦": 1,
       "공간에 다른 사람이 있음": 2,
       "앱을 만듦": 1,

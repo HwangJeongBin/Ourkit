@@ -152,7 +152,7 @@ describe("CORS", () => {
 });
 
 describe("개발용 로그인", () => {
-  it("처음 로그인하면 1인 공간 '내 공간'이 생기고, 다시 로그인해도 중복 생성 안 함", async () => {
+  it("처음 로그인해도 공간은 만들지 않고(홈에서 고름), 다시 로그인해도 사용자는 하나", async () => {
     const t = createTestApp();
     const a1 = await login(t, "민지", "cookie");
     const a2 = await login(t, "민지", "bearer");
@@ -165,8 +165,7 @@ describe("개발용 로그인", () => {
     expect(ids?.n).toBe(1);
 
     const r = await call(t, a1, "GET", "/v1/spaces");
-    expect(r.body.spaces).toHaveLength(1);
-    expect(r.body.spaces[0]).toMatchObject({ name: "내 공간", myRole: "owner", memberCount: 1 });
+    expect(r.body.spaces).toEqual([]);
   });
 
   it("DEV_LOGIN 이 꺼져 있으면 라우트가 없음", async () => {
@@ -187,7 +186,7 @@ describe("개발용 로그인", () => {
     ).toThrow(/DEV_LOGIN/);
   });
 
-  it("동시에 처음 로그인해도 사용자·공간이 하나만 생김", async () => {
+  it("동시에 처음 로그인해도 사용자가 하나만 생기고 공간은 없음", async () => {
     const t = createTestApp();
     const agents = await Promise.all([1, 2, 3, 4].map(() => login(t, "동시", "bearer")));
     expect(new Set(agents.map((a) => a.userId)).size).toBe(1);
@@ -196,6 +195,6 @@ describe("개발용 로그인", () => {
       .from(spaceMembers)
       .innerJoin(spaces, eq(spaces.id, spaceMembers.spaceId))
       .where(eq(spaceMembers.userId, agents[0]?.userId ?? ""));
-    expect(owned).toHaveLength(1);
+    expect(owned).toEqual([]);
   });
 });

@@ -115,11 +115,10 @@ describe("카카오 로그인 (웹)", () => {
     const spaces = await call(t, null, "GET", "/v1/spaces", undefined, {
       cookie: `ok_session=${session}`,
     });
-    expect(spaces.body.spaces).toHaveLength(1);
-    expect(spaces.body.spaces[0].name).toBe("내 공간");
+    expect(spaces.body.spaces).toEqual([]);
   });
 
-  it("같은 카카오 계정으로 다시 로그인하면 같은 사용자, 공간 중복 생성 없음", async () => {
+  it("같은 카카오 계정으로 다시 로그인하면 같은 사용자", async () => {
     const t = createTestApp({ kakao: fakeKakao(PROFILE).client });
     for (const code of ["c1", "c2"]) {
       const { saved, cookie } = await start(t);

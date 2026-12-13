@@ -1,4 +1,4 @@
-import { type Browser, type Page, expect } from "@playwright/test";
+import { type Browser, type Page, expect, test } from "@playwright/test";
 
 /** E2E_SHOTS=폴더 를 주면 주요 화면을 찍어 둡니다(눈으로 확인용). */
 export async function shot(page: Page, name: string) {
@@ -6,10 +6,31 @@ export async function shot(page: Page, name: string) {
   if (dir) await page.screenshot({ path: `${dir}/${name}.png`, fullPage: true });
 }
 
-export async function devLogin(page: Page, name: string) {
+/**
+ * 개발용으로 로그인합니다. 새 사용자는 공간 없이 시작해 홈에 '누구와 쓸까요?'가 뜨므로,
+ * 다른 흐름을 보는 테스트를 위해 기본으로 '내 공간'(친구·모임)을 하나 만들어 둡니다.
+ * 온보딩 자체를 볼 때는 { space: false }.
+ */
+export async function devLogin(page: Page, name: string, opts: { space?: boolean } = {}) {
   await page.goto("/");
   await page.getByLabel("개발용 이름").fill(name);
   await page.getByRole("button", { name: "로그인", exact: true }).click();
+  await expect(page.getByRole("heading", { name: /누구와 쓸까요\?|내 공간/ })).toBeVisible();
+  if (opts.space === false) return;
+  if (await page.getByRole("heading", { name: "누구와 쓸까요?" }).isVisible()) {
+    const apiOrigin = test.info().config.metadata.apiOrigin as string;
+    const status = await page.evaluate(async (origin) => {
+      const r = await fetch(`${origin}/v1/spaces`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name: "내 공간", kind: "friends" }),
+      });
+      return r.status;
+    }, apiOrigin);
+    expect(status).toBe(201);
+    await page.reload();
+  }
   await expect(page.getByRole("heading", { name: "내 공간" })).toBeVisible();
 }
 

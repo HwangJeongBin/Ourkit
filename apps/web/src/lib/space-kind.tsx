@@ -1,4 +1,4 @@
-import { SPACE_KIND_LABEL, type SpaceKind } from "@ourkit/schema";
+import { SPACE_KIND_LABEL, SPACE_NAME_MAX, type SpaceKind } from "@ourkit/schema";
 import { Globe, Heart, House, type Icon, UsersThree } from "@phosphor-icons/react";
 
 /** 공간 종류마다 보여 줄 아이콘·설명(설계: docs/space-kinds-design.md). */
@@ -23,6 +23,20 @@ export const SPACE_NAME_EXAMPLE: Record<SpaceKind, string> = {
   family: "우리 집",
   public: "내 질문함",
 };
+
+/**
+ * 처음 온 사람이 '누구와 쓸까요?'에서 고르면 이름을 묻지 않고 이 이름으로 첫 공간을 만듭니다(공간 화면에서 바꿀 수 있음).
+ * 공개 공간 이름은 대표 페이지에서 손님에게 보이므로 만든 사람 이름을 붙입니다.
+ */
+export function firstSpaceName(kind: SpaceKind, displayName: string) {
+  const name = {
+    couple: "우리 둘",
+    friends: "우리 모임",
+    family: "우리 집",
+    public: `${displayName.trim() || "나"}의 공간`,
+  }[kind];
+  return name.slice(0, SPACE_NAME_MAX);
+}
 
 export const SPACE_KIND_OPTIONS = (Object.keys(SPACE_KIND_LABEL) as SpaceKind[]).map((k) => ({
   value: k,

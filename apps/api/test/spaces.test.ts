@@ -28,12 +28,12 @@ async function join(t: TestApp, who: Agent, token: string) {
 
 // 같은 시나리오를 웹(쿠키)과 앱(Bearer) 양쪽으로 돌립니다.
 describe.each(["cookie", "bearer"] as AuthMode[])("그룹 공간 (%s)", (mode) => {
-  it("공간 만들기 → 목록에 1인 공간과 함께 보임", async () => {
+  it("공간 만들기 → 목록에 보임", async () => {
     const t = createTestApp();
     const a = await login(t, "민지", mode);
     const id = await newSpace(t, a);
     const r = await call(t, a, "GET", "/v1/spaces");
-    expect(r.body.spaces.map((s: { name: string }) => s.name)).toEqual(["내 공간", "우리 둘"]);
+    expect(r.body.spaces.map((s: { name: string }) => s.name)).toEqual(["우리 둘"]);
     const one = await call(t, a, "GET", `/v1/spaces/${id}`);
     expect(one.body).toMatchObject({ id, myRole: "owner", memberCount: 1, ownerId: a.userId });
   });
@@ -271,7 +271,7 @@ describe.each(["cookie", "bearer"] as AuthMode[])("그룹 공간 (%s)", (mode) =
 
 // 공간 종류(설계: docs/space-kinds-design.md)
 describe.each(["cookie", "bearer"] as AuthMode[])("공간 종류 (%s)", (mode) => {
-  it("종류를 골라 만들고, 보내지 않으면 친구·모임, 가입 때 만든 '내 공간'도 친구·모임", async () => {
+  it("종류를 골라 만들고, 보내지 않으면 친구·모임", async () => {
     const t = createTestApp();
     const a = await login(t, "민지", mode);
     for (const kind of ["couple", "friends", "family", "public"]) {
@@ -283,7 +283,6 @@ describe.each(["cookie", "bearer"] as AuthMode[])("공간 종류 (%s)", (mode) =
     expect(old.body.kind).toBe("friends");
     const list = await call(t, a, "GET", "/v1/spaces");
     expect(list.body.spaces.map((s: { name: string; kind: string }) => [s.name, s.kind])).toEqual([
-      ["내 공간", "friends"],
       ["couple", "couple"],
       ["friends", "friends"],
       ["family", "family"],

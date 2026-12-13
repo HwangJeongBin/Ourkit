@@ -1,7 +1,7 @@
-import { DISPLAY_NAME_MAX, PERSONAL_SPACE_NAME } from "@ourkit/schema";
+import { DISPLAY_NAME_MAX } from "@ourkit/schema";
 import { and, eq } from "drizzle-orm";
 import type { Db } from "../db/client";
-import { authIdentities, spaceMembers, spaces, users } from "../db/schema";
+import { authIdentities, users } from "../db/schema";
 
 export type Provider = "kakao" | "dev" | "review";
 
@@ -18,7 +18,9 @@ class IdentityRace extends Error {}
 
 /**
  * 로그인 수단으로 사용자를 찾고, 없으면 새로 만듭니다.
- * 새 사용자는 한 트랜잭션 안에서 사용자·로그인 수단·1인 공간('내 공간')을 함께 만듭니다.
+ * 새 사용자는 한 트랜잭션 안에서 사용자·로그인 수단을 함께 만듭니다.
+ * 공간은 만들지 않습니다: 처음 온 사람은 홈에서 '누구와 쓸까요?'를 골라 첫 공간을 만듭니다
+ * (2026-12-13 전에 가입한 사람에게는 가입 때 만든 '내 공간'이 남아 있음).
  */
 export async function findOrCreateUser(
   db: Db,
@@ -59,14 +61,6 @@ export async function findOrCreateUser(
       // 동시에 같은 계정으로 첫 로그인한 경우: 이 트랜잭션은 되돌리고 먼저 만든 쪽을 씁니다.
       if (inserted.length === 0) throw new IdentityRace();
 
-      const [space] = await tx
-        .insert(spaces)
-        .values({ name: PERSONAL_SPACE_NAME, ownerId: user.id, createdAt: now })
-        .returning({ id: spaces.id });
-      if (!space) throw new Error("공간 생성 실패");
-      await tx
-        .insert(spaceMembers)
-        .values({ spaceId: space.id, userId: user.id, role: "owner", joinedAt: now });
       return user;
     });
     return { user, created: true };
