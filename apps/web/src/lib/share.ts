@@ -1,14 +1,30 @@
-/** 클립보드 복사. 지원하지 않거나 거부되면 false */
+import { native } from "./native";
+
+/** 클립보드 복사. 지원하지 않거나 거부되면 false. 앱에서는 기기 클립보드에 바로 씁니다. */
 export async function copyText(text: string): Promise<boolean> {
   try {
-    await navigator.clipboard.writeText(text);
+    const n = native();
+    if (n) await n.clipboard.write(text);
+    else await navigator.clipboard.writeText(text);
     return true;
   } catch {
     return false;
   }
 }
 
-import { native } from "./native";
+/**
+ * 클립보드 글 읽기(붙여 넣기 버튼). 읽지 못하면(권한 거부·지원 안 함) null, 비었으면 "".
+ * 앱 웹뷰는 navigator.clipboard.readText 를 막아서 앱에서는 기기 클립보드를 직접 읽습니다.
+ */
+export async function readClipboard(): Promise<string | null> {
+  try {
+    const n = native();
+    if (n) return await n.clipboard.read();
+    return await navigator.clipboard.readText();
+  } catch {
+    return null;
+  }
+}
 
 /** 이 브라우저가 휴대폰 공유 시트를 열 수 있는지(카카오톡 안드로이드 인앱 브라우저 등은 false, 앱은 true) */
 export function canNativeShare(): boolean {

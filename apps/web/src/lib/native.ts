@@ -14,6 +14,14 @@ export interface Native {
   };
   /** 휴대폰 공유 시트. 사용자가 그냥 닫아도 true, 열지 못하면 false */
   share(url: string, title: string): Promise<boolean>;
+  /**
+   * 기기 클립보드. 앱 웹뷰는 navigator.clipboard.readText 를 권한 거부로 막아서(붙여 넣기 버튼이 안 됨)
+   * 앱에서는 기기 클립보드를 직접 씁니다. read 는 비었으면 "".
+   */
+  clipboard: {
+    read(): Promise<string>;
+    write(text: string): Promise<void>;
+  };
   /** 시스템 브라우저(Android Custom Tabs·iOS SFSafariViewController)로 열기 */
   openBrowser(url: string): Promise<void>;
   /** 휴대폰 알림(4-3). Firebase 설정 없이 만든 앱이면 null */

@@ -69,6 +69,9 @@ importers:
       '@capacitor/browser':
         specifier: 8.0.5
         version: 8.0.5(@capacitor/core@8.6.1)
+      '@capacitor/clipboard':
+        specifier: 8.0.1
+        version: 8.0.1(@capacitor/core@8.6.1)
       '@capacitor/core':
         specifier: 8.6.1
         version: 8.6.1
@@ -94,6 +97,9 @@ importers:
       '@capacitor/browser':
         specifier: 8.0.5
         version: 8.0.5(@capacitor/core@8.6.1)
+      '@capacitor/clipboard':
+        specifier: 8.0.1
+        version: 8.0.1(@capacitor/core@8.6.1)
       '@capacitor/core':
         specifier: 8.6.1
         version: 8.6.1
@@ -413,6 +419,11 @@ packages:
     resolution: {integrity: sha512-ASErzlycnPGMM/vK8wYlV217RCXZ0VOP0BhKb9phW+jTE61Z4fad51WU2Yi8MbtIDcKYiXsNfmN8Nr5PV5j43g==}
     engines: {node: '>=22.0.0'}
     hasBin: true
+
+  '@capacitor/clipboard@8.0.1':
+    resolution: {integrity: sha512-iOlbTi8MojKyLnYE+M27priXid7vHd0PlDwyHohPzkuQ8Rkp6q7ykwZmPEUD+OnU/Ink7Qw/pUOfKgraKmA6Eg==}
+    peerDependencies:
+      '@capacitor/core': '>=8.0.0'
 
   '@capacitor/core@8.6.1':
     resolution: {integrity: sha512-exWuVUuAz0WPOLI/N59wEROIyrds54IKtfE+gF2yKpQPnwBU9ecfnr0dREEKbxG4zctR/uVxJXNoR7lglFXwnw==}
@@ -3260,6 +3271,10 @@ snapshots:
       xml2js: 0.6.2
     transitivePeerDependencies:
       - supports-color
+
+  '@capacitor/clipboard@8.0.1(@capacitor/core@8.6.1)':
+    dependencies:
+      '@capacitor/core': 8.6.1
 
   '@capacitor/core@8.6.1':
     dependencies:

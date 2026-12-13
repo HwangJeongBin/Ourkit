@@ -12,7 +12,7 @@ import {
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { useEffect, useRef, useState } from "react";
 import { cn } from "../../lib/cn";
-import { copyText } from "../../lib/share";
+import { copyText, readClipboard } from "../../lib/share";
 import { Button } from "../../ui/button";
 import { Textarea } from "../../ui/input";
 import { useToast } from "../../ui/toast";
@@ -47,20 +47,21 @@ export function HtmlSourceField(props: {
     props.onChange(v);
   };
   // 휴대폰에서 긴 칸을 꾹 눌러 붙여 넣기가 어려워서, 버튼 한 번으로 붙여 넣게 합니다(막힌 브라우저면 방법을 알려 줌).
+  // 앱에서는 기기 클립보드를 직접 읽어서(앱 웹뷰는 브라우저 방식 읽기를 막음) 버튼이 늘 됩니다.
   const paste = async () => {
-    try {
-      const t = await navigator.clipboard.readText();
-      if (t.trim()) {
-        change(t);
-        props.onPasted?.("button", t.length);
-        toast("붙여 넣었어요");
-        return;
-      }
-      toast("복사한 코드가 없어요. AI 화면에서 코드 상자의 '복사'를 먼저 눌러 주세요");
-    } catch {
+    const t = await readClipboard();
+    if (t === null) {
       toast("버튼으로는 붙여 넣을 수 없어요. 아래 칸을 꾹 눌러 '붙여넣기'를 골라 주세요");
       document.getElementById(props.id)?.focus();
+      return;
     }
+    if (t.trim()) {
+      change(t);
+      props.onPasted?.("button", t.length);
+      toast("붙여 넣었어요");
+      return;
+    }
+    toast("복사한 코드가 없어요. AI 화면에서 코드 상자의 '복사'를 먼저 눌러 주세요");
   };
   return (
     <div className="space-y-3">

@@ -42,9 +42,11 @@ const hex = (rgb: string) =>
     .map((n) => Number(n).toString(16).padStart(2, "0"))
     .join("")
     .toUpperCase()}`;
-const cream = THEMES.find((t) => t.id === "cream");
+const creamTheme = THEMES.find((t) => t.id === "cream");
 const coral = ACCENTS.find((a) => a.id === "coral");
-if (!cream || !coral) throw new Error("기본 테마·강조색을 찾지 못함");
+if (!creamTheme || !coral) throw new Error("기본 테마·강조색을 찾지 못함");
+// 함수 안에서도 있는 값으로 보이게 따로 담음
+const cream = creamTheme;
 const ICON_BG = hex(coral.rgb);
 const SPLASH_BG = hex(cream.bg);
 const TEXT = hex(cream.text);

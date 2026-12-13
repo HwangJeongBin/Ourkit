@@ -1,6 +1,7 @@
 import { SecureStorage } from "@aparajita/capacitor-secure-storage";
 import { App } from "@capacitor/app";
 import { Browser } from "@capacitor/browser";
+import { Clipboard } from "@capacitor/clipboard";
 import { Share } from "@capacitor/share";
 import { WEB_ORIGIN } from "../api";
 import { parseAppLink } from "../lib/app-links";
@@ -31,6 +32,19 @@ export async function startNative() {
         // 사용자가 공유 창을 그냥 닫은 경우
         return /cancel/i.test(String((e as Error)?.message ?? e));
       }
+    },
+    clipboard: {
+      async read() {
+        const r = await Clipboard.read().catch((e) => {
+          // 클립보드가 비었으면 Android 가 거절함 → 빈 글로
+          if (/no data/i.test(String((e as Error)?.message ?? e))) return null;
+          throw e;
+        });
+        if (!r) return "";
+        // 글이 아닌 것(그림 등)이 복사돼 있으면 붙여 넣을 코드가 없는 것으로
+        return r.type?.startsWith("text") === false ? "" : (r.value ?? "");
+      },
+      write: (text) => Clipboard.write({ string: text }),
     },
     openBrowser: (url) => Browser.open({ url }),
     push: await startPush(),
