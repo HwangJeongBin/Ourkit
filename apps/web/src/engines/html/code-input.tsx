@@ -11,15 +11,16 @@ import {
 } from "@phosphor-icons/react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { useEffect, useRef, useState } from "react";
+import { useAgeGroup } from "../../lib/age";
 import { cn } from "../../lib/cn";
 import { copyText, readClipboard } from "../../lib/share";
 import { Button } from "../../ui/button";
 import { Textarea } from "../../ui/input";
 import { useToast } from "../../ui/toast";
 import {
-  AI_LINKS,
   type CheckLevel,
   type HtmlCheck,
+  aiLinksFor,
   buildCheckFixPrompt,
   checkProblems,
 } from "./make";
@@ -230,7 +231,7 @@ const FIX_STEPS = {
     button: "고쳐 달라는 글 복사",
     steps: [
       "아래 버튼으로 복사해요(지금 코드도 들어가요).",
-      "ChatGPT나 Claude에 붙여 넣어 보내요.",
+      "쓰던 AI(ChatGPT 등) 대화창에 붙여 넣어 보내요.",
       "AI가 준 새 코드로 위 칸을 바꿔요.",
     ],
   },
@@ -253,6 +254,7 @@ function FixGuide(props: {
   onReport?: ReportError;
 }) {
   const blocked = props.tone === "error";
+  const aiLinks = aiLinksFor(useAgeGroup());
   const toast = useToast();
   const [copied, setCopied] = useState<boolean | null>(null);
   const guide = FIX_STEPS[props.fix.kind];
@@ -308,8 +310,8 @@ function FixGuide(props: {
           />
         </div>
       )}
-      <div className="grid grid-cols-2 gap-2">
-        {AI_LINKS.map((l) => (
+      <div className={cn("grid gap-2", aiLinks.length > 1 && "grid-cols-2")}>
+        {aiLinks.map((l) => (
           <Button key={l.name} variant="secondary" size="sm" asChild>
             <a href={l.url} target="_blank" rel="noopener noreferrer">
               {l.name} 열기 <ArrowSquareOut size={14} />
@@ -329,9 +331,12 @@ function FixGuide(props: {
  * AI 를 여는 곳마다 미리 알립니다. compact 는 다른 안내 안에 작게 넣을 때.
  */
 export function AiLoginNote(props: { compact?: boolean }) {
+  // 만 18세 미만: ChatGPT 는 보호자 허락이 있어야 쓸 수 있어요(OpenAI 이용약관).
+  const teen = useAgeGroup() !== "adult";
   const text = (
     <span>
       <b>ChatGPT는 꼭 로그인하고 써 주세요.</b> 무료 계정이면 충분해요.
+      {teen && " 만 18세 미만이면 보호자 허락을 받고 써 주세요."}
     </span>
   );
   if (props.compact) return <p className="text-xs text-muted">{text}</p>;

@@ -44,7 +44,12 @@ describe.each(["cookie", "bearer"] as const)("인증 (%s)", (mode) => {
     const a = await login(t, "민지", mode);
     const r = await call(t, a, "GET", "/v1/me");
     expect(r.status).toBe(200);
-    expect(r.body).toEqual({ id: a.userId, displayName: "민지", avatarUrl: null });
+    expect(r.body).toEqual({
+      id: a.userId,
+      displayName: "민지",
+      avatarUrl: null,
+      ageGroup: "adult",
+    });
   });
 
   it("로그아웃하면 세션이 폐기됨", async () => {

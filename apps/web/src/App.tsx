@@ -1,11 +1,14 @@
 import type { Me } from "@ourkit/schema";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "./api";
+import { AgeGroupContext } from "./lib/age";
+import { forgetOldAgeCheck } from "./lib/age-check";
 import { SESSION_EVENT, saveSessionToken } from "./lib/session";
 import { useScreenTracking } from "./lib/track";
 import { matchRoute, navigate, usePath } from "./router";
 import { AccountScreen } from "./screens/account";
 import { AppScreen } from "./screens/app";
+import { BirthDateScreen } from "./screens/birth-date";
 import { FeedbackScreen } from "./screens/feedback";
 import { HomeScreen } from "./screens/home";
 import { EditAppScreen } from "./screens/html-edit";
@@ -31,6 +34,7 @@ function useMe() {
       .catch(() => setMe(null));
   }, []);
   useEffect(reload, []);
+  useEffect(forgetOldAgeCheck, []);
   // 앱: 시스템 브라우저 로그인에서 돌아와 토큰을 받았을 때
   useEffect(() => {
     window.addEventListener(SESSION_EVENT, reload);
@@ -44,8 +48,10 @@ const OPEN_SCREENS = new Set(["link", "publicPage", "privacy", "invite", "login"
 
 /** 사용 기록에 남길 화면 이름. 로그인이 필요한 화면을 로그인 전에 열면 로그인 화면이 보이므로 login. */
 function shownScreen(route: string, me: Me | null | undefined): string | null {
-  if (OPEN_SCREENS.has(route)) return route;
+  if (route === "link" || route === "publicPage" || route === "privacy") return route;
   if (me === undefined) return null;
+  if (me && me.ageGroup === "unknown" && route !== "notFound") return "birthDate";
+  if (OPEN_SCREENS.has(route)) return route;
   return me ? route : "login";
 }
 
@@ -71,6 +77,34 @@ function Routes() {
     return <PublicPageScreen key={route.token} token={route.token} />;
   if (route.name === "privacy") return <PrivacyScreen />;
   if (me === undefined) return <Loading />;
+
+  const logout = async () => {
+    await api.auth.logout().catch(() => {});
+    await saveSessionToken(null);
+    reload();
+    navigate("/", { replace: true });
+  };
+
+  // 생년월일을 아직 안 넣었으면 다른 화면보다 먼저 받습니다(결정 2026-12-14).
+  if (me && me.ageGroup === "unknown" && route.name !== "notFound") {
+    return <BirthDateScreen onDone={reload} onLogout={logout} />;
+  }
+
+  return (
+    <AgeGroupContext.Provider value={me?.ageGroup ?? "unknown"}>
+      <LoggedRoutes route={route} path={path} me={me} reload={reload} logout={logout} />
+    </AgeGroupContext.Provider>
+  );
+}
+
+function LoggedRoutes(props: {
+  route: ReturnType<typeof matchRoute>;
+  path: string;
+  me: Me | null;
+  reload: () => void;
+  logout: () => Promise<void>;
+}) {
+  const { route, path, me, reload, logout } = props;
   if (route.name === "invite") return <InviteScreen token={route.token} me={me} onLogin={reload} />;
   if (route.name === "login") {
     return <LoginScreen next={route.next} error={route.error} onLogin={reload} />;
@@ -84,13 +118,6 @@ function Routes() {
   }
   // 여기부터는 로그인이 필요한 화면
   if (!me) return <LoginScreen next={path} error={null} onLogin={reload} />;
-
-  const logout = async () => {
-    await api.auth.logout();
-    await saveSessionToken(null);
-    reload();
-    navigate("/", { replace: true });
-  };
 
   switch (route.name) {
     case "home":

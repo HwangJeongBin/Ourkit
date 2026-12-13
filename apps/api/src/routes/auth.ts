@@ -5,13 +5,17 @@ import {
   DeleteMeInput,
   DevLoginInput,
   LOGIN_TICKET_TTL_MS,
+  MAX_AGE,
+  MIN_SIGNUP_AGE,
   PKCE_CHALLENGE_PATTERN,
   REVIEW_DISPLAY_NAME,
   ReviewLoginInput,
+  SetBirthDateInput,
   UpdateMeInput,
+  ageOn,
 } from "@ourkit/schema";
-import { eq, inArray } from "drizzle-orm";
-import { Hono } from "hono";
+import { and, eq, inArray, isNull } from "drizzle-orm";
+import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { requireUser } from "../auth/middleware";
 import {
@@ -28,10 +32,20 @@ import { deleteAccount } from "../services/account";
 import { removeSpacePhotos } from "../services/photos";
 import { removeSessionDevices } from "../services/push";
 import { consumeTicket, issueTicket } from "../services/tickets";
-import { findOrCreateUser, getUser, normalizeDisplayName, toMe } from "../services/users";
+import {
+  fillBirthDate,
+  findOrCreateUser,
+  getUser,
+  normalizeDisplayName,
+  toMe,
+} from "../services/users";
 import type { AppEnv, Deps } from "../types";
 
 const OAUTH_COOKIE = "ok_oauth_state";
+/** 개발용 로그인으로 처음 만든 사용자의 생년월일(성인) */
+const DEV_BIRTH_DATE = "2000-01-01";
+/** 스토어 심사 계정의 생년월일(성인) */
+const REVIEW_BIRTH_DATE = "1990-01-01";
 const OAUTH_COOKIE_PATH = "/v1/auth/kakao";
 
 /** 오픈 리다이렉트 방지: '/' 로 시작하는 같은 사이트 경로만 허용. */
@@ -178,7 +192,7 @@ export function authRoutes(deps: Deps) {
     const user = typeof userId === "string" ? await getUser(c.var.db, userId) : null;
     if (!user) throw loginTicketInvalid();
     const sessionToken = await createSession(c.var.db, user.id, "app", now);
-    return c.json({ user: toMe(user), sessionToken });
+    return c.json({ user: toMe(user, now), sessionToken });
   });
 
   // ── 로그아웃 ────────────────────────────────────────────
@@ -198,18 +212,24 @@ export function authRoutes(deps: Deps) {
     r.post("/auth/dev-login", async (c) => {
       const input = await parseJson(c, DevLoginInput);
       const now = deps.now();
-      const { user } = await findOrCreateUser(
+      const found = await findOrCreateUser(
         c.var.db,
         { provider: "dev", providerUserId: input.name, displayName: input.name, avatarUrl: null },
         now,
       );
+      // 처음 만들 때만 생년월일을 채웁니다(null 이면 비워 둬서 생년월일 화면을 시험).
+      const birthDate = input.birthDate === undefined ? DEV_BIRTH_DATE : input.birthDate;
+      const user =
+        found.created && birthDate
+          ? await fillBirthDate(c.var.db, found.user, birthDate, now)
+          : found.user;
       if (input.mode === "token") {
         const token = await createSession(c.var.db, user.id, "app", now);
-        return c.json({ user: toMe(user), sessionToken: token });
+        return c.json({ user: toMe(user, now), sessionToken: token });
       }
       const token = await createSession(c.var.db, user.id, "web", now);
       setSessionCookie(c, config, token);
-      return c.json({ user: toMe(user) });
+      return c.json({ user: toMe(user, now) });
     });
   }
 
@@ -226,7 +246,7 @@ export function authRoutes(deps: Deps) {
       throw new HttpError(401, "review_code_invalid", "코드가 맞지 않아요.");
     }
     const now = deps.now();
-    const { user } = await findOrCreateUser(
+    const found = await findOrCreateUser(
       c.var.db,
       {
         provider: "review",
@@ -236,41 +256,20 @@ export function authRoutes(deps: Deps) {
       },
       now,
     );
+    // 심사 계정은 성인으로 둡니다(심사자가 모든 기능을 볼 수 있게).
+    const user = await fillBirthDate(c.var.db, found.user, REVIEW_BIRTH_DATE, now);
     if (input.mode === "token") {
       const token = await createSession(c.var.db, user.id, "app", now);
-      return c.json({ user: toMe(user), sessionToken: token });
+      return c.json({ user: toMe(user, now), sessionToken: token });
     }
     const token = await createSession(c.var.db, user.id, "web", now);
     setSessionCookie(c, config, token);
-    return c.json({ user: toMe(user) });
+    return c.json({ user: toMe(user, now) });
   });
 
-  // ── 내 정보 ─────────────────────────────────────────────
-  r.get("/me", async (c) => {
-    const auth = requireUser(c);
-    const user = await getUser(c.var.db, auth.userId);
-    if (!user) throw errors.unauthorized();
-    return c.json(toMe(user));
-  });
-
-  r.patch("/me", async (c) => {
-    const auth = requireUser(c);
-    const input = await parseJson(c, UpdateMeInput);
-    const [user] = await c.var.db
-      .update(users)
-      .set({ displayName: input.displayName, updatedAt: deps.now() })
-      .where(eq(users.id, auth.userId))
-      .returning();
-    if (!user) throw errors.unauthorized();
-    return c.json(toMe(user));
-  });
-
-  // ── 회원 탈퇴 (결정 2026-12-07: 기록은 남기고 이름만 지움) ──
-  r.delete("/me", async (c) => {
-    const auth = requireUser(c);
-    await parseJson(c, DeleteMeInput);
-    const now = deps.now();
-    const { left } = await deleteAccount(c.var.db, auth.userId, now);
+  /** 회원 탈퇴 처리(내 정보 > 회원 탈퇴, 만 14세 미만 생년월일). 쿠키도 지웁니다. */
+  async function removeAccount(c: Context<AppEnv>, userId: string, now: Date) {
+    const { left } = await deleteAccount(c.var.db, userId, now);
     // 아무도 남지 않아 지워진 공간(내 공간 등)의 사진은 저장소에서도 지웁니다.
     for (const s of left) {
       if (s.spaceDeleted) await removeSpacePhotos(c.var.db, deps.photos, s.spaceId, now);
@@ -292,14 +291,63 @@ export function authRoutes(deps: Deps) {
       c,
       Promise.all(
         ids.map(({ id, spaceId }) =>
-          deps.live.disconnect(
-            id,
-            gone.has(spaceId) ? undefined : { kind: "member", who: auth.userId },
-          ),
+          deps.live.disconnect(id, gone.has(spaceId) ? undefined : { kind: "member", who: userId }),
         ),
       ).then(() => {}),
     );
     clearSessionCookie(c, config);
+  }
+
+  // ── 내 정보 ─────────────────────────────────────────────
+  r.get("/me", async (c) => {
+    const auth = requireUser(c);
+    const user = await getUser(c.var.db, auth.userId);
+    if (!user) throw errors.unauthorized();
+    return c.json(toMe(user, deps.now()));
+  });
+
+  // ── 생년월일 (결정 2026-12-14) ───────────────────────────
+  // 한 번만 받습니다. 만 14세 미만이면 저장하지 않고 바로 탈퇴 처리합니다(14세 미만 정보를 남기지 않음).
+  r.post("/me/birth-date", async (c) => {
+    const auth = requireUser(c);
+    const input = await parseJson(c, SetBirthDateInput);
+    const now = deps.now();
+    const age = ageOn(input.birthDate, now);
+    if (age === null || age < 0 || age > MAX_AGE)
+      throw errors.badRequest("생년월일을 확인해 주세요.");
+    const user = await getUser(c.var.db, auth.userId);
+    if (!user) throw errors.unauthorized();
+    if (user.birthDate) throw errors.conflict("생년월일은 이미 넣었어요.");
+    if (age < MIN_SIGNUP_AGE) {
+      await removeAccount(c, auth.userId, now);
+      throw new HttpError(403, "under_14", "만 14세 미만은 가입할 수 없어요.");
+    }
+    const [saved] = await c.var.db
+      .update(users)
+      .set({ birthDate: input.birthDate, updatedAt: now })
+      .where(and(eq(users.id, auth.userId), isNull(users.birthDate)))
+      .returning();
+    if (!saved) throw errors.conflict("생년월일은 이미 넣었어요.");
+    return c.json(toMe(saved, now));
+  });
+
+  r.patch("/me", async (c) => {
+    const auth = requireUser(c);
+    const input = await parseJson(c, UpdateMeInput);
+    const [user] = await c.var.db
+      .update(users)
+      .set({ displayName: input.displayName, updatedAt: deps.now() })
+      .where(eq(users.id, auth.userId))
+      .returning();
+    if (!user) throw errors.unauthorized();
+    return c.json(toMe(user, deps.now()));
+  });
+
+  // ── 회원 탈퇴 (결정 2026-12-07: 기록은 남기고 이름만 지움) ──
+  r.delete("/me", async (c) => {
+    const auth = requireUser(c);
+    await parseJson(c, DeleteMeInput);
+    await removeAccount(c, auth.userId, deps.now());
     return c.json({ ok: true as const });
   });
 

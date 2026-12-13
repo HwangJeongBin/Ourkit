@@ -15,6 +15,7 @@ import {
   boolean,
   check,
   customType,
+  date,
   foreignKey,
   index,
   integer,
@@ -33,6 +34,8 @@ export const users = pgTable("users", {
   id: uuid("id").primaryKey().defaultRandom(),
   displayName: text("display_name").notNull(),
   avatarUrl: text("avatar_url"),
+  /** 생년월일 'YYYY-MM-DD'(결정 2026-12-14: 첫 로그인 때 직접 입력, 한 번 넣으면 앱에서 못 바꿈). 비어 있으면 아직 안 넣음. */
+  birthDate: date("birth_date", { mode: "string" }),
   createdAt: createdAt(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 });

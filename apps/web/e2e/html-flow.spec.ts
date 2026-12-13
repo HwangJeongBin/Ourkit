@@ -53,7 +53,7 @@ test("HTML 앱: 붙여 넣기 → 검사 → 미리보기 → 올리기 → 실�
   await owner.getByRole("button", { name: "AI에게 보낼 부탁 글 복사" }).click();
   const dialog = owner.getByRole("alertdialog");
   await expect(dialog).toContainText("복사했어요");
-  await expect(dialog).toContainText("ChatGPT");
+  await expect(dialog).toContainText("②에서 AI를 열고");
   expect(await owner.evaluate(() => navigator.clipboard.readText())).toContain(
     "[만들 앱] 우리 메모",
   );

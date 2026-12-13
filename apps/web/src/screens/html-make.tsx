@@ -23,9 +23,9 @@ import {
 } from "../engines/html/code-input";
 import {
   AI_IDEA_MAX,
-  AI_LINKS,
   ASK_CUT_CODE,
   ASK_WHOLE_CODE,
+  aiLinksFor,
   buildPrompt,
   checkHtml,
   checkProblems,
@@ -36,6 +36,7 @@ import {
 import type { RunError } from "../engines/html/messages";
 import { PreviewSheet } from "../engines/html/preview";
 import { AskReport, ReportErrorButton, toReportErrors } from "../engines/html/report-error";
+import { useAgeGroup } from "../lib/age";
 import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
 import { useExitReasonAsk, useMakeSession } from "../lib/make-track";
@@ -123,6 +124,7 @@ export function HtmlMakeScreen(props: { spaceId: string; myName: string }) {
 
 function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind }) {
   const toast = useToast();
+  const aiLinks = aiLinksFor(useAgeGroup());
   const log = useMakeSession(props.spaceId, props.kind);
   const storeKey = `ourkit:ai-draft:${props.spaceId}`;
   const [draft, setDraft] = useState<Draft>(() => loadDraft(storeKey));
@@ -338,8 +340,8 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
             먼저 ①에서 부탁 글을 복사해 주세요.
           </p>
         )}
-        <div className="grid grid-cols-2 gap-2">
-          {AI_LINKS.map((l) => (
+        <div className={cn("grid gap-2", aiLinks.length > 1 && "grid-cols-2")}>
+          {aiLinks.map((l) => (
             <Button key={l.name} variant={draft.copied ? "default" : "secondary"} asChild>
               <a
                 href={l.url}
@@ -563,7 +565,7 @@ function ReportAsk(props: {
 /** 만드는 순서대로(① 생각 → ② AI → ③ 코드 넣기·검사 → 미리보기), 막힌 게 아니면 맨 끝 */
 const EXIT_REASONS: { reason: ExitReason; label: string }[] = [
   { reason: "idea_hard", label: "뭘 만들지 막막했어요" },
-  { reason: "ai_hard", label: "ChatGPT·Claude 쓰기가 어려웠어요" },
+  { reason: "ai_hard", label: "AI 쓰기가 어려웠어요" },
   { reason: "no_code", label: "AI가 코드를 안 줬어요" },
   { reason: "copy_hard", label: "복사·붙여넣기가 어려웠어요" },
   { reason: "error_stuck", label: "오류가 안 고쳐졌어요" },
@@ -682,8 +684,7 @@ function CopiedDialog(props: {
                 <>
                   <p>AI에게 보낼 부탁 글이 복사됐어요.</p>
                   <p className="text-ink">
-                    다음 할 일: ②에서 <b>ChatGPT</b>나 <b>Claude</b>를 열고, 대화창에 붙여 넣어
-                    보내요.
+                    다음 할 일: ②에서 AI를 열고, 대화창에 붙여 넣어 보내요.
                   </p>
                 </>
               ) : (

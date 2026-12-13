@@ -129,11 +129,17 @@ export function cookieFrom(res: Response, name: string): string | null {
   return null;
 }
 
-export async function login(t: TestApp, name: string, mode: AuthMode = "cookie"): Promise<Agent> {
+/** 개발용 로그인. birthDate 를 빼면 성인으로 만들고, null 이면 생년월일을 비워 둡니다. */
+export async function login(
+  t: TestApp,
+  name: string,
+  mode: AuthMode = "cookie",
+  birthDate?: string | null,
+): Promise<Agent> {
   const res = await t.app.request("/v1/auth/dev-login", {
     method: "POST",
     headers: { "content-type": "application/json", origin: WEB },
-    body: JSON.stringify({ name, mode: mode === "cookie" ? "cookie" : "token" }),
+    body: JSON.stringify({ name, mode: mode === "cookie" ? "cookie" : "token", birthDate }),
   });
   if (res.status !== 200) throw new Error(`dev-login 실패 ${res.status} ${await res.text()}`);
   const body = (await res.json()) as { user: { id: string }; sessionToken?: string };

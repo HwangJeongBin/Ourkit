@@ -10,3 +10,4 @@ export * from "./push";
 export * from "./events";
 export * from "./error-reports";
 export * from "./feedback";
+export * from "./age";

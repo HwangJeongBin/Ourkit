@@ -13,6 +13,7 @@ export const ErrorCode = z.enum([
   "public_space",
   "ticket_invalid",
   "review_code_invalid",
+  "under_14",
   "conflict",
   "payload_too_large",
   "quota_exceeded",
@@ -35,12 +36,27 @@ const displayName = z.string().trim().min(1).max(DISPLAY_NAME_MAX);
 const spaceName = z.string().trim().min(1).max(SPACE_NAME_MAX);
 
 // ── 사용자 ──────────────────────────────────────────────
+/**
+ * 나이 구간(결정 2026-12-14). 생년월일은 첫 로그인 때 직접 넣고, 서버가 한국 시간 기준 만 나이로 나눕니다.
+ * unknown: 아직 안 넣음(넣기 전에는 다른 화면을 쓸 수 없음), teen: 만 14~17세, adult: 만 18세 이상.
+ * 만 14세 미만은 넣는 순간 계정을 지우므로 이 값이 없습니다.
+ */
+export const AgeGroup = z.enum(["unknown", "teen", "adult"]);
+export type AgeGroup = z.infer<typeof AgeGroup>;
+
 export const Me = z.object({
   id: z.string().uuid(),
   displayName: z.string(),
   avatarUrl: z.string().nullable(),
+  ageGroup: AgeGroup,
 });
 export type Me = z.infer<typeof Me>;
+
+/** 생년월일 넣기. 한 번만 받습니다(이미 있으면 conflict). */
+export const SetBirthDateInput = z
+  .object({ birthDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) })
+  .strict();
+export type SetBirthDateInput = z.infer<typeof SetBirthDateInput>;
 
 export const UpdateMeInput = z.object({ displayName }).strict();
 export type UpdateMeInput = z.infer<typeof UpdateMeInput>;
@@ -56,6 +72,12 @@ export const DevLoginInput = z
     name: displayName,
     /** cookie: 웹처럼 쿠키를 받음, token: 앱처럼 응답 본문으로 토큰을 받음 */
     mode: z.enum(["cookie", "token"]).default("cookie"),
+    /** 처음 만들 때 넣을 생년월일. 빼면 성인(2000-01-01), null 이면 비워 둠(생년월일 화면 시험용). */
+    birthDate: z
+      .string()
+      .regex(/^\d{4}-\d{2}-\d{2}$/)
+      .nullable()
+      .optional(),
   })
   .strict();
 export type DevLoginInput = z.input<typeof DevLoginInput>;

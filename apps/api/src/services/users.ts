@@ -1,12 +1,36 @@
-import { DISPLAY_NAME_MAX } from "@ourkit/schema";
-import { and, eq } from "drizzle-orm";
+import { DISPLAY_NAME_MAX, ageGroupOf } from "@ourkit/schema";
+import { and, eq, isNull } from "drizzle-orm";
 import type { Db } from "../db/client";
 import { authIdentities, users } from "../db/schema";
 
 export type Provider = "kakao" | "dev" | "review";
 
-export function toMe(u: typeof users.$inferSelect) {
-  return { id: u.id, displayName: u.displayName, avatarUrl: u.avatarUrl };
+export function toMe(u: typeof users.$inferSelect, now: Date) {
+  return {
+    id: u.id,
+    displayName: u.displayName,
+    avatarUrl: u.avatarUrl,
+    ageGroup: ageGroupOf(u.birthDate, now),
+  };
+}
+
+/**
+ * 생년월일이 비어 있으면 채웁니다(개발용·심사용 계정: 사람이 넣지 않아도 다른 화면을 볼 수 있게).
+ * 이미 있으면 그대로 둡니다.
+ */
+export async function fillBirthDate(
+  db: Db,
+  user: typeof users.$inferSelect,
+  birthDate: string,
+  now: Date,
+) {
+  if (user.birthDate) return user;
+  const [u] = await db
+    .update(users)
+    .set({ birthDate, updatedAt: now })
+    .where(and(eq(users.id, user.id), isNull(users.birthDate)))
+    .returning();
+  return u ?? (await getUser(db, user.id)) ?? user;
 }
 
 export function normalizeDisplayName(name: string | null | undefined, fallback: string) {

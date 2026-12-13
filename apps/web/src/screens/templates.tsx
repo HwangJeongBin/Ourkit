@@ -50,7 +50,7 @@ export function TemplatesScreen(props: { spaceId: string }) {
         <AiCard
           hint={
             group
-              ? "ChatGPT나 Claude에게 부탁해 원하는 앱을 직접 만들어요."
+              ? "ChatGPT 같은 AI에게 부탁해 원하는 앱을 직접 만들어요."
               : "직접 만든 앱도 링크로 누구나 쓰게 할 수 있어요."
           }
         />

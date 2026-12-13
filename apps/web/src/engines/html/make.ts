@@ -1,5 +1,6 @@
 import {
   APP_TITLE_MAX,
+  type AgeGroup,
   HTML_MAX_BYTES,
   type HtmlSecrets,
   extractSecrets,
@@ -21,6 +22,14 @@ export const AI_LINKS = [
   { name: "ChatGPT", url: "https://chatgpt.com/" },
   { name: "Claude", url: "https://claude.ai/new" },
 ] as const;
+
+/**
+ * 나이에 맞는 AI 링크(결정 2026-12-14). Claude 는 만 18세 이상만 쓸 수 있고(보호자 동의 길이 없음),
+ * ChatGPT 는 만 13세 이상이면 보호자 허락을 받고 쓸 수 있어서, 만 18세 미만에게는 ChatGPT 만 보여 줍니다.
+ */
+export function aiLinksFor(ageGroup: AgeGroup) {
+  return ageGroup === "adult" ? AI_LINKS : AI_LINKS.filter((l) => l.name === "ChatGPT");
+}
 
 /** 한 줄 설명 최대 길이 */
 export const AI_IDEA_MAX = 300;

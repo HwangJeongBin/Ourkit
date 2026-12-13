@@ -21,6 +21,7 @@ describe("스토어 심사용 로그인", () => {
     const a = await call(t, null, "POST", PATH, { code: CODE, mode: "token" }, { origin: WEB });
     expect(a.status).toBe(200);
     expect(a.body.user.displayName).toBe("스토어 심사");
+    expect(a.body.user.ageGroup).toBe("adult");
     expect(typeof a.body.sessionToken).toBe("string");
 
     const b = await call(t, null, "POST", PATH, { code: CODE }, { origin: WEB });

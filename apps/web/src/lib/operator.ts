@@ -5,4 +5,4 @@
 export const OPERATOR_EMAIL: string | null = "ourkit.app@gmail.com";
 
 /** 개인정보처리방침 시행일. 받는 항목·보관 기간을 바꾸면 함께 고칩니다. */
-export const PRIVACY_EFFECTIVE_DATE = "2026년 12월 13일";
+export const PRIVACY_EFFECTIVE_DATE = "2026년 12월 14일";

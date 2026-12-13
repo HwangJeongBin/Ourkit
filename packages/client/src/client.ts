@@ -383,6 +383,8 @@ export function createOurkitClient(options: OurkitClientOptions) {
     me: {
       get: () => request("GET", "/me", Me),
       update: (input: UpdateMeInput) => request("PATCH", "/me", Me, input),
+      /** 생년월일 넣기(한 번만). 만 14세 미만이면 under_14 오류와 함께 계정이 지워집니다. */
+      setBirthDate: (birthDate: string) => request("POST", "/me/birth-date", Me, { birthDate }),
       /** 회원 탈퇴. 공간을 모두 나가고 로그인 수단·세션을 지웁니다(남긴 기록은 '탈퇴한 사용자'로). */
       remove: () => request("DELETE", "/me", Ok, { confirm: true }),
     },
