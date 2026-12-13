@@ -25,6 +25,23 @@ describe.each(["cookie", "bearer"] as AuthMode[])("앱 권한 (%s)", (mode) => {
     expect(others.body.apps[0].myRole).toBe("member");
   });
 
+  it("공간 목록·공간 정보에 지우지 않은 앱 수가 보임", async () => {
+    const { t, owner, friend, spaceId } = await setup();
+    const appCount = async () => {
+      const list = await call(t, friend, "GET", "/v1/spaces");
+      const one = list.body.spaces.find((s: { id: string }) => s.id === spaceId);
+      const got = await call(t, friend, "GET", `/v1/spaces/${spaceId}`);
+      expect(got.body.appCount).toBe(one.appCount);
+      return one.appCount;
+    };
+    expect(await appCount()).toBe(0);
+    const first = await newApp(t, owner, spaceId);
+    await newApp(t, friend, spaceId);
+    expect(await appCount()).toBe(2);
+    expect((await call(t, owner, "DELETE", `/v1/apps/${first}`)).status).toBe(200);
+    expect(await appCount()).toBe(1);
+  });
+
   it("수정은 만든 사람·편집자만, 삭제는 만든 사람만", async () => {
     const { t, owner, friend, third, spaceId } = await setup();
     const appId = await newApp(t, owner, spaceId);

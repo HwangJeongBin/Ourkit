@@ -126,6 +126,8 @@ export const Space = z.object({
   kind: SpaceKind,
   myRole: SpaceRole,
   memberCount: z.number().int(),
+  /** 지우지 않은 앱 수. 예전 서버 응답에는 없어서 0 */
+  appCount: z.number().int().default(0),
   createdAt: isoDate,
 });
 export type Space = z.infer<typeof Space>;

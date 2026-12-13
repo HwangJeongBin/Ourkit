@@ -7,7 +7,7 @@ import {
 } from "@ourkit/schema";
 import { and, asc, count, eq, gt, inArray, isNull } from "drizzle-orm";
 import type { Db, DbOrTx } from "../db/client";
-import { spaceInvites, spaceMembers, spaces, users } from "../db/schema";
+import { apps, spaceInvites, spaceMembers, spaces, users } from "../db/schema";
 import { HttpError, errors, iso } from "../lib/http";
 import { hashToken, isUuid, randomToken } from "../lib/tokens";
 import { onMemberLeft } from "./apps";
@@ -53,7 +53,23 @@ export async function requireMembership(db: DbOrTx, spaceId: string, userId: str
   return row;
 }
 
-function toSpaceDto(s: typeof spaces.$inferSelect, role: "owner" | "member", memberCount: number) {
+/** 공간 안에 지우지 않은 앱 수(홈 화면 공간 타일의 "앱 N개"). */
+async function countApps(db: DbOrTx, spaceIds: string[]) {
+  if (spaceIds.length === 0) return new Map<string, number>();
+  const rows = await db
+    .select({ spaceId: apps.spaceId, n: count() })
+    .from(apps)
+    .where(and(inArray(apps.spaceId, spaceIds), isNull(apps.deletedAt)))
+    .groupBy(apps.spaceId);
+  return new Map(rows.map((r) => [r.spaceId, r.n]));
+}
+
+function toSpaceDto(
+  s: typeof spaces.$inferSelect,
+  role: "owner" | "member",
+  memberCount: number,
+  appCount: number,
+) {
   return {
     id: s.id,
     name: s.name,
@@ -61,6 +77,7 @@ function toSpaceDto(s: typeof spaces.$inferSelect, role: "owner" | "member", mem
     ownerId: s.ownerId,
     myRole: role,
     memberCount,
+    appCount,
     createdAt: iso(s.createdAt),
   };
 }
@@ -90,12 +107,19 @@ export async function listSpaces(db: Db, userId: string) {
     )
     .groupBy(spaceMembers.spaceId);
   const byId = new Map(counts.map((c) => [c.spaceId, c.n]));
-  return rows.map((r) => toSpaceDto(r.space, r.role, byId.get(r.space.id) ?? 0));
+  const appsById = await countApps(
+    db,
+    rows.map((r) => r.space.id),
+  );
+  return rows.map((r) =>
+    toSpaceDto(r.space, r.role, byId.get(r.space.id) ?? 0, appsById.get(r.space.id) ?? 0),
+  );
 }
 
 export async function getSpace(db: Db, spaceId: string, userId: string) {
   const { space, role } = await requireMembership(db, spaceId, userId);
-  return toSpaceDto(space, role, await countActiveMembers(db, spaceId));
+  const appCount = (await countApps(db, [spaceId])).get(spaceId) ?? 0;
+  return toSpaceDto(space, role, await countActiveMembers(db, spaceId), appCount);
 }
 
 export async function createSpace(
@@ -113,7 +137,7 @@ export async function createSpace(
     await tx
       .insert(spaceMembers)
       .values({ spaceId: space.id, userId, role: "owner", joinedAt: now });
-    return toSpaceDto(space, "owner", 1);
+    return toSpaceDto(space, "owner", 1, 0);
   });
 }
 

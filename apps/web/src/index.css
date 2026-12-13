@@ -20,3 +20,21 @@
     @apply font-display font-normal;
   }
 }
+
+/* 아래에서 올라오는 창(새 공간 만들기). 움직임 줄이기 설정이면 motion-safe 로 꺼집니다. */
+@keyframes ok-sheet-up {
+  from {
+    transform: translateY(100%);
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes ok-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}

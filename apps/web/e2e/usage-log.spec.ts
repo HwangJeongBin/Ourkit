@@ -35,7 +35,7 @@ test("화면 이동을 기록하고, 끄면 보내지 않음", async ({ page }) 
   const sent = collectEvents(page);
   await devLogin(page, "기록민지");
   await page.getByRole("button", { name: "새 공간 만들기" }).click();
-  await page.getByRole("button", { name: "취소" }).click();
+  await page.getByRole("button", { name: "닫기" }).click();
   await page
     .getByRole("link", { name: /내 공간/ })
     .first()
