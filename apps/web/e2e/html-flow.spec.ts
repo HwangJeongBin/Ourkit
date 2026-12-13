@@ -78,6 +78,11 @@ test("HTML 앱: 붙여 넣기 → 검사 → 미리보기 → 올리기 → 실�
   await expect(checks).toContainText("올릴 수 있어요");
   await expect(checks).toContainText("비밀 정답 1개를 따로 보관했어요");
   await expect(owner.getByLabel("앱 이름")).toHaveAttribute("placeholder", "우리 메모");
+  // 아이콘: 이름(메모)으로 고른 첫 아이콘을 직접 바꿈
+  await expect(owner.getByTestId("app-icon-preview")).toHaveText("📝");
+  await owner.getByRole("button", { name: "아이콘 🎮" }).click();
+  await owner.getByRole("button", { name: "벚꽃 색" }).click();
+  await expect(owner.getByTestId("app-icon-preview")).toHaveText("🎮");
   await shot(owner, "h01-make");
 
   // ③ 미리보기: 운영과 같은 연결 다리(메모리)로 동작, 비밀 정답 확인도 됨
@@ -107,9 +112,18 @@ test("HTML 앱: 붙여 넣기 → 검사 → 미리보기 → 올리기 → 실�
   await expect(owner.getByLabel("정답 · q1")).toHaveValue("사과");
   await expect(owner.getByText("지금 버전", { exact: true })).toBeVisible();
   await shot(owner, "h03-edit");
+  // 고른 아이콘이 저장됐고, 고치기 화면에서 바꿀 수 있음
+  await expect(owner.getByRole("button", { name: "아이콘 🎮" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await owner.getByRole("button", { name: "아이콘 🎲" }).click();
+  await owner.getByRole("button", { name: "아이콘 저장" }).click();
+  await expect(owner.getByText("아이콘을 바꿨어요")).toBeVisible();
 
   // 다른 멤버: 초대로 들어와 같은 앱에서 메모가 보임
   await owner.goto(spaceUrl);
+  await expect(owner.locator("li", { hasText: "우리 메모" })).toContainText("🎲");
   await owner.getByRole("button", { name: "초대 링크 만들기" }).click();
   const invite = (await owner.getByTestId("invite-url").textContent())?.trim() ?? "";
   expect(invite).toContain("/i/");

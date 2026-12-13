@@ -543,10 +543,8 @@ function AppRow(props: { app: AppSummary; pub: boolean; onRemoved: () => void })
     >
       <span
         aria-hidden
-        className={cn(
-          "flex size-[52px] shrink-0 items-center justify-center rounded-[17px] text-[27px]",
-          tint.bg,
-        )}
+        className="flex size-[52px] shrink-0 items-center justify-center rounded-[17px] text-[27px]"
+        style={{ background: tint.bg }}
       >
         {tint.emoji}
       </span>
@@ -597,7 +595,8 @@ function AppTile(props: { app: AppSummary; pub: boolean; onRemoved: () => void }
   const forMe = !!app.surprise?.forMe;
   return (
     <div
-      className={cn("relative flex h-full min-h-[138px] flex-col rounded-[22px] p-3.5", tint.bg)}
+      className="relative flex h-full min-h-[138px] flex-col rounded-[22px] p-3.5"
+      style={{ background: tint.bg }}
       data-testid={pub ? "public-link-row" : undefined}
       aria-disabled={forMe || undefined}
     >

@@ -1,6 +1,7 @@
 import { OurkitApiError } from "@ourkit/client";
 import {
   APP_TITLE_MAX,
+  AppTheme,
   type ErrorReportCategory,
   type ErrorReportInput,
   type ErrorReportStep,
@@ -12,6 +13,7 @@ import { ArrowSquareOut, Check, CheckCircle, Copy, Eye, X } from "@phosphor-icon
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { type ReactNode, useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
+import { AppIconPicker, guessAppIcon } from "../engines/app-icon-picker";
 import {
   AiLoginNote,
   CheckList,
@@ -63,8 +65,10 @@ interface Draft {
   copied: boolean;
   /** AI 를 열러 갔는지 */
   opened: boolean;
+  /** 고른 아이콘(이모지·색). 안 골랐으면 null → 이름·설명으로 고른 아이콘 */
+  theme: AppTheme | null;
 }
-const EMPTY: Draft = { idea: "", code: "", title: "", copied: false, opened: false };
+const EMPTY: Draft = { idea: "", code: "", title: "", copied: false, opened: false, theme: null };
 
 /**
  * AI 앱에 다녀오는 사이 휴대폰이 탭을 닫거나 새로 불러와도 적은 내용과 진행 단계가 남도록(localStorage).
@@ -80,6 +84,7 @@ function loadDraft(key: string): Draft {
       title: v?.title ?? "",
       copied: v?.copied === true,
       opened: v?.opened === true,
+      theme: AppTheme.safeParse(v?.theme).data ?? null,
     };
   } catch {
     return EMPTY;
@@ -92,7 +97,7 @@ const scrollToStep = (id: string) =>
 /**
  * AI로 만들기(설계 2장). 비개발자가 "무엇을 누르고 어디로 가야 하는지" 헤매지 않도록 단계를 나눕니다(2-8 검증).
  * ① 무엇을 만들지 적고 부탁 글 복사(복사됐다는 창) → ② AI 열기와 그곳에서 할 일 → ③ 받은 코드 넣기·검사
- * → ④ 이름 정하고 올리기. 올리기 전에는 서버에 아무것도 보내지 않습니다.
+ * → ④ 이름·아이콘 정하고 올리기. 올리기 전에는 서버에 아무것도 보내지 않습니다.
  */
 /** 공간 종류는 사용 기록에만 씁니다. 공개 공간에서 올린 앱은 링크가 켜진 채 만들어집니다(4-4). */
 export function HtmlMakeScreen(props: { spaceId: string; myName: string }) {
@@ -164,6 +169,7 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
   // 제목을 직접 적지 않았으면 HTML 의 <title> 이나 한 줄 설명을 씁니다.
   const title = (draft.title || guessTitle(source) || draft.idea.slice(0, APP_TITLE_MAX)).trim();
   const canUpload = !!check?.ok && title.length > 0 && !busy;
+  const icon = draft.theme ?? guessAppIcon(`${title} ${draft.idea}`);
   const ask = buildPrompt(draft.idea);
 
   // 사용 기록: 지금 단계(① 적기 ② AI 열기 ③ 코드 넣기 ④ 올리기), 코드가 있었는지, 검사 결과
@@ -264,7 +270,12 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
     setErr(null);
     setFailCode(null);
     try {
-      const app = await api.apps.create(props.spaceId, { engine: "html", title, html: source });
+      const app = await api.apps.create(props.spaceId, {
+        engine: "html",
+        title,
+        html: source,
+        config: { theme: icon },
+      });
       log.upload(true);
       try {
         localStorage.removeItem(storeKey);
@@ -381,7 +392,7 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
       </Step>
 
       {check?.ok && (
-        <Step n={4} id="step-upload" title="이름 정하고 올리기" done={false}>
+        <Step n={4} id="step-upload" title="이름·아이콘 정하고 올리기" done={false}>
           <div>
             <Label htmlFor="ai-title">앱 이름</Label>
             <Input
@@ -392,6 +403,7 @@ function HtmlMakeForm(props: { spaceId: string; myName: string; kind: SpaceKind 
               onChange={(e) => set({ title: e.target.value })}
             />
           </div>
+          <AppIconPicker value={icon} onChange={(theme) => set({ theme })} />
           <Button variant="secondary" className="w-full" onClick={() => setPreview(true)}>
             <Eye size={18} /> 미리보기
           </Button>

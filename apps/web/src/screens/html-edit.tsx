@@ -1,6 +1,8 @@
 import {
   APP_TITLE_MAX,
   type AppDetail,
+  AppTheme,
+  DEFAULT_THEME,
   HtmlSecrets,
   type HtmlVersionList,
   type Me,
@@ -9,6 +11,7 @@ import {
 import { ArrowCounterClockwise, Copy, Eye } from "@phosphor-icons/react";
 import { type ReactNode, useCallback, useEffect, useMemo, useState } from "react";
 import { api } from "../api";
+import { AppIconPicker } from "../engines/app-icon-picker";
 import {
   AiLoginNote,
   CheckList,
@@ -115,6 +118,7 @@ function HtmlEditScreen(props: { app: AppDetail; me: Me }) {
     <Page>
       <TopBar back={`/a/${app.id}`} title="앱 고치기" />
       <TitleSection app={app} onSaved={setApp} />
+      <IconSection app={app} onSaved={setApp} />
       <CodeSection app={app} me={props.me} onSaved={setApp} />
       <SecretsSection app={app} onSaved={setApp} />
       <SurpriseSection app={app} me={props.me} onSaved={setApp} />
@@ -153,6 +157,37 @@ function TitleSection(props: { app: AppDetail; onSaved: (a: AppDetail) => void }
           저장
         </Button>
       </div>
+      {r.err && <ErrorNote>{r.err}</ErrorNote>}
+    </Section>
+  );
+}
+
+/** 아이콘(이모지·색): 공간에서 앱 이름 옆에 보이는 것 */
+function IconSection(props: { app: AppDetail; onSaved: (a: AppDetail) => void }) {
+  const saved = AppTheme.safeParse(props.app.config.theme).data ?? DEFAULT_THEME;
+  const [theme, setTheme] = useState(saved);
+  const r = useRunner();
+  const changed = theme.emoji !== saved.emoji || theme.preset !== saved.preset;
+  return (
+    <Section title="아이콘">
+      <AppIconPicker value={theme} onChange={setTheme} />
+      <Button
+        variant="secondary"
+        className="w-full"
+        disabled={!changed || r.busy}
+        onClick={() =>
+          r.run(async () => {
+            props.onSaved(
+              await api.apps.update(props.app.id, {
+                version: props.app.version,
+                config: { theme },
+              }),
+            );
+          }, "아이콘을 바꿨어요")
+        }
+      >
+        아이콘 저장
+      </Button>
       {r.err && <ErrorNote>{r.err}</ErrorNote>}
     </Section>
   );
