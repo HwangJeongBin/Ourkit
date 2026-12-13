@@ -1,5 +1,6 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { DEV_LOGIN, api } from "../api";
+import { ageConfirmed, setAgeConfirmed } from "../lib/age-check";
 import { startAppLogin } from "../lib/app-login";
 import { shouldTryAutoLogin } from "../lib/auto-login";
 import { errorText } from "../lib/errors";
@@ -19,6 +20,7 @@ const QUIET_ERRORS = new Set(["auto_login_failed", "account_deleted"]);
 export function LoginScreen(props: { next: string; error: string | null; onLogin: () => void }) {
   const [name, setName] = useState("");
   const [err, setErr] = useState<string | null>(null);
+  const [age14, setAge14] = useState(ageConfirmed);
   // 스토어 심사용 로그인: 바구니를 5번 누르면 코드 칸이 나옵니다(심사 안내에 적음).
   const [taps, setTaps] = useState(0);
   const [reviewCode, setReviewCode] = useState("");
@@ -66,6 +68,7 @@ export function LoginScreen(props: { next: string; error: string | null; onLogin
   return (
     <Page className="flex min-h-dvh flex-col justify-center">
       <div className="text-center">
+        {/* biome-ignore lint/a11y/useKeyWithClickEvents: 심사자에게만 알려 주는 숨은 입구라 키보드 입구는 두지 않음 */}
         <div
           className="select-none text-6xl"
           aria-hidden
@@ -91,7 +94,28 @@ export function LoginScreen(props: { next: string; error: string | null; onLogin
         {props.error && !QUIET_ERRORS.has(props.error) && (
           <ErrorNote>로그인하지 못했어요. 다시 시도해 주세요.</ErrorNote>
         )}
-        {IS_APP ? (
+        <label className="flex items-center justify-center gap-2 py-1 text-sm">
+          <input
+            type="checkbox"
+            className="size-5 accent-accent"
+            checked={age14}
+            onChange={(e) => {
+              setAge14(e.target.checked);
+              setAgeConfirmed(e.target.checked);
+            }}
+          />
+          만 14세 이상이에요
+        </label>
+        {!age14 ? (
+          <>
+            <Button size="lg" className={KAKAO_BUTTON} disabled>
+              카카오로 시작하기
+            </Button>
+            <p className="text-center text-xs text-muted">
+              Ourkit 은 만 14세 이상만 가입할 수 있어요. 받은 링크는 로그인 없이 열 수 있어요.
+            </p>
+          </>
+        ) : IS_APP ? (
           <Button
             size="lg"
             className={KAKAO_BUTTON}

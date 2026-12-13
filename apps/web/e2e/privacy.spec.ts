@@ -47,3 +47,20 @@ test("심사용 로그인은 숨어 있다가 코드로 들어감", async ({ pag
   await page.getByRole("button", { name: "로그인" }).last().click();
   await expect(page.getByRole("link", { name: /내 공간/ }).first()).toBeVisible();
 });
+
+test("만 14세 이상에 체크해야 카카오 로그인이 되고, 체크는 이 기기에 남음", async ({ page }) => {
+  await page.goto("/login");
+  const kakao = page.getByRole("button", { name: "카카오로 시작하기" });
+  await expect(kakao).toBeDisabled();
+  await expect(page.getByText("만 14세 이상만 가입할 수 있어요", { exact: false })).toBeVisible();
+
+  await page.getByLabel("만 14세 이상이에요").check();
+  await expect(
+    page
+      .getByRole("button", { name: "카카오로 시작하기" })
+      .or(page.getByRole("link", { name: "카카오로 시작하기" })),
+  ).toBeEnabled();
+
+  await page.reload();
+  await expect(page.getByLabel("만 14세 이상이에요")).toBeChecked();
+});
