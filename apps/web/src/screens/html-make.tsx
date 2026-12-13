@@ -560,11 +560,15 @@ function ReportAsk(props: {
   );
 }
 
+/** 만드는 순서대로(① 생각 → ② AI → ③ 코드 넣기·검사 → 미리보기), 막힌 게 아니면 맨 끝 */
 const EXIT_REASONS: { reason: ExitReason; label: string }[] = [
+  { reason: "idea_hard", label: "뭘 만들지 막막했어요" },
+  { reason: "ai_hard", label: "ChatGPT·Claude 쓰기가 어려웠어요" },
   { reason: "no_code", label: "AI가 코드를 안 줬어요" },
   { reason: "copy_hard", label: "복사·붙여넣기가 어려웠어요" },
   { reason: "error_stuck", label: "오류가 안 고쳐졌어요" },
-  { reason: "browsing", label: "그냥 둘러봤어요" },
+  { reason: "not_wanted", label: "생각한 앱이 아니었어요" },
+  { reason: "too_long", label: "너무 오래 걸렸어요" },
 ];
 
 /**
@@ -604,6 +608,18 @@ function ExitReasonAsk(props: { kind: SpaceKind }) {
               {r.label}
             </Button>
           ))}
+        </div>
+        <div className="border-t border-line pt-3">
+          <Button
+            variant="secondary"
+            size="sm"
+            onClick={() => {
+              answer("later");
+              toast("좋아요, 이어서 만들어 보세요");
+            }}
+          >
+            막힌 건 없어요, 이어서 할게요
+          </Button>
         </div>
       </Card>
     </section>

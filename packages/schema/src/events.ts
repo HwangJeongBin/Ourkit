@@ -102,8 +102,20 @@ export const TrackedEvent = z.discriminatedUnion("name", [
     had_code: z.boolean(),
   }),
   // 올리지 않고 나간 사람이 다시 왔을 때 "지난번엔 어디서 막혔나요?"(설계 7장). skip: 닫기
+  // browsing 은 예전 선택지(앱을 아직 새로 받지 않은 사람이 보낼 수 있어 받기만 함)
   ev("make_exit_reason", {
-    reason: z.enum(["no_code", "copy_hard", "error_stuck", "browsing", "skip"]),
+    reason: z.enum([
+      "idea_hard",
+      "ai_hard",
+      "no_code",
+      "copy_hard",
+      "error_stuck",
+      "not_wanted",
+      "too_long",
+      "later",
+      "browsing",
+      "skip",
+    ]),
   }),
   // Ourkit에 오류 알리기(설계 7장·12장). 보낸 내용은 기록에 넣지 않고 어디서 보냈는지만
   ev("error_report", {
