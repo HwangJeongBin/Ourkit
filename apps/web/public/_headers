@@ -5,3 +5,7 @@
 # 공유 미리보기 이미지. 주소에 ?v= 가 붙어 디자인을 바꾸면 주소가 바뀝니다.
 /og/*
   Cache-Control: public, max-age=604800
+
+# 스토어 앱 첫 화면 썸네일. 주소에 ?v= 가 붙어 다시 찍으면 주소가 바뀝니다.
+/thumbs/*
+  Cache-Control: public, max-age=604800

@@ -12,7 +12,7 @@ import {
   LockSimple,
   UsersThree,
 } from "@phosphor-icons/react";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { APP_TINT } from "../lib/app-tint";
 import { cn } from "../lib/cn";
 import { SPACE_KIND_TINT } from "../lib/space-kind-style";
@@ -88,7 +88,47 @@ export function MemberOnlyBadge(props: { className?: string }) {
   );
 }
 
-/** 2칸 격자에 놓는 앱 카드: 위는 테마 색 바탕의 큰 이모지, 아래는 이름·설명·분류 */
+/**
+ * 앱 첫 화면 썸네일(결정 2026-12-14): 정적 파일 /thumbs/<id>.jpg, 360×520. DB 는 쓰지 않아요.
+ * e2e/store-thumbs.spec.ts 로 다시 찍으면 THUMB_VER 를 올려 브라우저 캐시를 넘깁니다.
+ */
+export const THUMB_VER = 1;
+export const THUMB_W = 360;
+export const THUMB_H = 520;
+export function thumbUrl(id: string): string {
+  return `/thumbs/${id}.jpg?v=${THUMB_VER}`;
+}
+
+/** 썸네일 그림. 없거나 못 불러오면 fallback 을 보여 주고 onFail 을 불러요(새 템플릿을 아직 안 찍었을 때). */
+export function AppThumb(props: {
+  id: string;
+  className?: string;
+  fallback?: ReactNode;
+  onFail?: () => void;
+}) {
+  const [failed, setFailed] = useState(false);
+  if (failed) return <>{props.fallback ?? null}</>;
+  return (
+    <img
+      src={thumbUrl(props.id)}
+      alt=""
+      width={THUMB_W}
+      height={THUMB_H}
+      loading="lazy"
+      decoding="async"
+      onError={() => {
+        setFailed(true);
+        props.onFail?.();
+      }}
+      className={props.className}
+    />
+  );
+}
+
+/**
+ * 2칸 격자에 놓는 앱 카드: 위는 테마 색 바탕에 앱 첫 화면이 살짝 올라온 모습과 이모지 아이콘,
+ * 아래는 이름·설명·분류. 썸네일이 없으면 예전처럼 큰 이모지.
+ */
 export function StoreCard(props: {
   template: TemplateSummary;
   to: string;
@@ -98,22 +138,47 @@ export function StoreCard(props: {
 }) {
   const t = props.template;
   const uses = usesText(t.uses);
+  const [thumb, setThumb] = useState(true);
   return (
     <Link
       to={props.to}
       onClick={props.onClick}
-      className="flex h-full flex-col overflow-hidden rounded-[20px] border border-line bg-surface shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 motion-reduce:hover:translate-y-0"
+      className="group flex h-full flex-col overflow-hidden rounded-[20px] border border-line bg-surface shadow-sm transition hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 motion-reduce:hover:translate-y-0"
     >
       <span
-        className="relative flex h-[92px] items-center justify-center"
+        className={cn(
+          "relative flex items-end justify-center overflow-hidden",
+          thumb ? "h-[128px] px-4 pt-4" : "h-[92px] items-center",
+        )}
         style={{ background: templateTint(t) }}
       >
-        <span aria-hidden className="text-[44px] leading-none drop-shadow-sm">
-          {t.emoji}
-        </span>
+        {thumb ? (
+          <img
+            src={thumbUrl(t.id)}
+            alt=""
+            width={THUMB_W}
+            height={THUMB_H}
+            loading="lazy"
+            decoding="async"
+            onError={() => setThumb(false)}
+            className="h-full w-full rounded-t-[12px] border-x-[3px] border-t-[3px] border-white object-cover object-top shadow-[0_2px_10px_rgb(41_37_36/0.14)] transition-transform duration-300 group-hover:-translate-y-1 motion-reduce:transition-none"
+          />
+        ) : (
+          <span aria-hidden className="text-[44px] leading-none drop-shadow-sm">
+            {t.emoji}
+          </span>
+        )}
         {!templateLinkShareable(t) && <MemberOnlyBadge className="absolute left-2 top-2" />}
       </span>
-      <span className="flex flex-1 flex-col p-3">
+      <span className={cn("relative flex flex-1 flex-col p-3", thumb && "pt-6")}>
+        {thumb && (
+          <span
+            aria-hidden
+            className="absolute -top-5 left-3 flex size-10 items-center justify-center rounded-[13px] border border-line bg-white text-[22px] shadow-sm"
+          >
+            {t.emoji}
+          </span>
+        )}
         <span className="line-clamp-1 text-[15px] font-bold">{t.name}</span>
         <span className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-muted">
           {t.description}
@@ -126,6 +191,35 @@ export function StoreCard(props: {
         )}
       </span>
     </Link>
+  );
+}
+
+/** 불러오는 동안 카드 자리(결정 2026-12-14). 화면 읽기 도구에는 '불러오는 중'만 읽혀요. */
+export function StoreGridSkeleton(props: { count?: number }) {
+  return (
+    <output aria-label="앱을 불러오는 중" className="block">
+      <ul aria-hidden className="grid grid-cols-2 gap-3">
+        {Array.from({ length: props.count ?? 6 }, (_, i) => (
+          // biome-ignore lint/suspicious/noArrayIndexKey: 모양만 같은 빈 자리
+          <li key={i}>
+            <CardSkeleton />
+          </li>
+        ))}
+      </ul>
+    </output>
+  );
+}
+
+export function CardSkeleton() {
+  return (
+    <span className="flex h-full flex-col overflow-hidden rounded-[20px] border border-line bg-surface">
+      <span className="block h-[128px] bg-[#F1EAE2] motion-safe:animate-pulse" />
+      <span className="flex flex-col gap-2 p-3 pt-6">
+        <span className="h-4 w-3/4 rounded-full bg-[#F1EAE2] motion-safe:animate-pulse" />
+        <span className="h-3 w-full rounded-full bg-[#F5EFE8] motion-safe:animate-pulse" />
+        <span className="h-3 w-2/3 rounded-full bg-[#F5EFE8] motion-safe:animate-pulse" />
+      </span>
+    </span>
   );
 }
 

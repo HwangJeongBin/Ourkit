@@ -56,7 +56,28 @@ test("로그인 없이 스토어를 구경하고, 가져오려면 로그인", as
   await expect(page).toHaveURL(/\/store\/couple-questions$/);
   await expect(page.getByRole("heading", { name: "커플 질문 기록", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "이런 앱이에요" })).toBeVisible();
+  // 첫 화면 썸네일(정적 파일)이 실제로 불러와짐
+  await expect
+    .poll(() =>
+      page
+        .locator('figure img[src^="/thumbs/couple-questions.jpg"]')
+        .evaluate((el) => (el as HTMLImageElement).naturalWidth),
+    )
+    .toBeGreaterThan(0);
   await shot(page, "store-item");
+
+  // 비슷한 앱: 같은 분류(커플) 인기순이 먼저, 4개. 누르면 그 앱 소개로
+  const similar = page.getByRole("region", { name: "비슷한 앱" });
+  await expect(similar.getByRole("link")).toHaveCount(4);
+  await expect(similar.getByRole("link").first()).toContainText("커플");
+  // 어느 앱이 먼저인지는 쓰인 수(앞 테스트들)에 따라 달라져요
+  const next = similar.getByRole("link").first();
+  const nextName = (await next.locator("span.font-bold").textContent()) ?? "";
+  await next.click();
+  await expect(page).toHaveURL(/\/store\/(?!couple-questions)[a-z-]+$/);
+  await expect(page.getByRole("heading", { name: nextName, level: 1 })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole("heading", { name: "커플 질문 기록", level: 1 })).toBeVisible();
 
   // 가져오기 → 로그인, 로그인하면 이 화면으로 돌아옴
   await page.getByRole("button", { name: "공간에 가져오기" }).click();

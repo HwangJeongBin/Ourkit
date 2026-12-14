@@ -16,8 +16,10 @@ import { HTML_TEMPLATES } from "./html-templates.gen";
 import {
   HTML_MEMBER_ONLY_TEMPLATES,
   TEMPLATES,
+  type TemplateCategory,
   htmlLinkShareable,
   isUserMadeHtml,
+  similarTemplates,
   sortTemplates,
   templateLinkShareable,
   templatesForSpace,
@@ -189,5 +191,21 @@ describe("스토어 정렬", () => {
 
   it("모든 템플릿 요약에 들어온 날이 있음", () => {
     for (const x of TEMPLATES) expect(toTemplateSummary(x).addedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  });
+});
+
+describe("비슷한 앱", () => {
+  const t = (id: string, category: TemplateCategory, uses: number) => ({ id, category, uses });
+  const list = [
+    t("a", "couple", 1),
+    t("b", "couple", 9),
+    t("c", "friends", 50),
+    t("d", "all", 2),
+    t("e", "couple", 3),
+    t("f", "family", 7),
+  ];
+  it("같은 분류 인기순 → 기타 → 나머지 인기순, 자기는 빼고", () => {
+    expect(similarTemplates(list, list[0]).map((x) => x.id)).toEqual(["b", "e", "d", "c"]);
+    expect(similarTemplates(list, list[3], 3).map((x) => x.id)).toEqual(["c", "b", "f"]);
   });
 });

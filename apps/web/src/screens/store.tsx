@@ -22,15 +22,17 @@ import { SPACE_KIND_TINT } from "../lib/space-kind-style";
 import { track } from "../lib/track";
 import { Link, navigate } from "../router";
 import { Card } from "../ui/card";
-import { ErrorNote, Loading, Page, TopBar } from "../ui/page";
+import { ErrorNote, Page, TopBar } from "../ui/page";
 import { TabBar } from "../ui/tab-bar";
 import {
+  AppThumb,
   CATEGORY_ABOUT,
   CATEGORY_ICON,
   CATEGORY_TINT,
   CardGrid,
   CategoryTag,
   StoreCard,
+  StoreGridSkeleton,
   templateTint,
 } from "./store-parts";
 
@@ -137,14 +139,14 @@ export function StoreScreen(props: {
           <ErrorNote>{err}</ErrorNote>
         </div>
       )}
-      {list === null && !err && <Loading />}
-
-      {list !== null && (
+      {!err && (
         <>
           {category ? (
             <CategoryBanner category={category} />
+          ) : today ? (
+            <TodayPick template={today} to={itemUrl(today)} />
           ) : (
-            today && <TodayPick template={today} to={itemUrl(today)} />
+            list === null && <TodayPickSkeleton />
           )}
           <section aria-labelledby="store-list" className="mt-7">
             <div className="mb-3 flex items-center justify-between gap-2">
@@ -153,6 +155,7 @@ export function StoreScreen(props: {
               </h2>
               <SortControl current={sort} onPick={(x) => go({ sort: x })} />
             </div>
+            {list === null && <StoreGridSkeleton />}
             <CardGrid>
               {shown.map((t) => (
                 <li key={t.id}>
@@ -221,12 +224,11 @@ function StoreHero(props: { picks: TemplateSummary[] }) {
         <HeroPill icon={PencilSimple}>우리에게 맞게 바꿔요</HeroPill>
         <HeroPill icon={LinkSimple}>링크로 함께</HeroPill>
       </ul>
-      {props.picks.map((t, i) => {
-        const c = COLLAGE[i];
-        if (!c) return null;
+      {COLLAGE.map((c, i) => {
+        const t = props.picks[i];
         return (
           <span
-            key={t.id}
+            key={c.delay}
             aria-hidden
             className="absolute"
             style={{ top: c.top, right: c.right, transform: `rotate(${c.rotate}deg)` }}
@@ -237,11 +239,11 @@ function StoreHero(props: { picks: TemplateSummary[] }) {
                 width: c.size,
                 height: c.size,
                 fontSize: Math.round(c.size * 0.52),
-                background: templateTint(t),
+                background: t ? templateTint(t) : "rgb(255 255 255 / 0.55)",
                 animationDelay: c.delay,
               }}
             >
-              {t.emoji}
+              {t?.emoji}
             </span>
           </span>
         );
@@ -261,6 +263,15 @@ function HeroPill(props: { icon: Icon; children: ReactNode }) {
 }
 
 /** 전체 보기 맨 위: 날마다 바뀌는 앱 하나를 크게 */
+function TodayPickSkeleton() {
+  return (
+    <div aria-hidden className="mt-5">
+      <span className="mb-3 block h-6 w-28 rounded-full bg-[#F1EAE2] motion-safe:animate-pulse" />
+      <span className="block h-[168px] rounded-[24px] bg-[#F1EAE2] motion-safe:animate-pulse" />
+    </div>
+  );
+}
+
 function TodayPick(props: { template: TemplateSummary; to: string }) {
   const t = props.template;
   return (
@@ -271,29 +282,38 @@ function TodayPick(props: { template: TemplateSummary; to: string }) {
       </h2>
       <Link
         to={props.to}
-        className="relative flex items-center gap-4 overflow-hidden rounded-[24px] p-4 transition hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+        className="group relative flex min-h-[168px] overflow-hidden rounded-[24px] transition hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
         style={{ background: templateTint(t) }}
       >
-        <span
-          aria-hidden
-          className="pointer-events-none absolute -bottom-10 -right-8 rotate-12 text-[120px] leading-none opacity-[0.1]"
-        >
-          {t.emoji}
-        </span>
-        <span
-          aria-hidden
-          className="relative flex size-[72px] shrink-0 items-center justify-center rounded-[22px] bg-white/85 text-[40px] shadow-sm"
-        >
-          {t.emoji}
-        </span>
-        <span className="relative min-w-0 flex-1">
-          <CategoryTag category={t.category} className="rounded-full bg-white/80 px-2 py-0.5" />
-          <span className="mt-1.5 line-clamp-1 block text-[18px] font-bold">{t.name}</span>
+        <span className="relative flex min-w-0 flex-1 flex-col p-4 pr-2">
+          <span className="flex items-center gap-2">
+            <span
+              aria-hidden
+              className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-white/90 text-[26px] shadow-sm"
+            >
+              {t.emoji}
+            </span>
+            <CategoryTag category={t.category} className="rounded-full bg-white/80 px-2 py-0.5" />
+          </span>
+          <span className="mt-2.5 line-clamp-1 block text-[18px] font-bold">{t.name}</span>
           <span className="mt-0.5 line-clamp-2 block text-[13px] leading-snug text-[#5F5752]">
             {t.description}
           </span>
+          <span className="mt-auto inline-flex items-center gap-0.5 pt-3 text-[13px] font-semibold text-ink">
+            자세히 보기 <CaretRight size={14} weight="bold" aria-hidden />
+          </span>
         </span>
-        <CaretRight size={18} weight="bold" className="relative shrink-0 text-[#5F5752]" />
+        <span aria-hidden className="relative w-[112px] shrink-0">
+          <AppThumb
+            id={t.id}
+            className="absolute -bottom-6 left-0 w-[104px] rotate-[5deg] rounded-[14px] border-[3px] border-white shadow-[0_6px_18px_rgb(41_37_36/0.16)] transition-transform duration-300 group-hover:rotate-[3deg] motion-reduce:transition-none"
+            fallback={
+              <span className="absolute -bottom-6 -right-4 rotate-12 text-[110px] leading-none opacity-[0.14]">
+                {t.emoji}
+              </span>
+            }
+          />
+        </span>
       </Link>
     </section>
   );

@@ -6,6 +6,8 @@ import {
   type SpaceKind,
   TEMPLATE_CATEGORY_LABEL,
   type Template,
+  type TemplateSummary,
+  similarTemplates,
   templateFitsSpace,
   templateLinkShareable,
 } from "@ourkit/schema";
@@ -21,7 +23,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
-import { useEffect, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { api } from "../api";
 import { PreviewSheet } from "../engines/html/preview";
 import { cn } from "../lib/cn";
@@ -33,8 +35,16 @@ import { navigate } from "../router";
 import { Button } from "../ui/button";
 import { BottomBar, ErrorNote, Loading, Page, TopBar } from "../ui/page";
 import { NewSpaceSheet } from "./new-space-sheet";
-import { storeUrl } from "./store";
-import { CATEGORY_ICON, CATEGORY_TINT, templateTint } from "./store-parts";
+import { storeItemUrl, storeUrl } from "./store";
+import {
+  AppThumb,
+  CATEGORY_ICON,
+  CATEGORY_TINT,
+  CardGrid,
+  CardSkeleton,
+  StoreCard,
+  templateTint,
+} from "./store-parts";
 
 /**
  * 스토어의 앱 하나(결정 2026-12-14): 큰 소개 → 이런 앱이에요(예시·미리 써 보기) → 가져오면 → 공간에 가져오기.
@@ -51,9 +61,13 @@ export function StoreItemScreen(props: {
   const [preview, setPreview] = useState(false);
   const [picking, setPicking] = useState(false);
   const [newSpace, setNewSpace] = useState(false);
+  const [all, setAll] = useState<TemplateSummary[] | null>(null);
   const { spaceId, me } = props;
 
   useEffect(() => {
+    // 비슷한 앱을 눌러 옮겨 오면 앞 앱을 잠깐이라도 보여 주지 않게
+    setTpl(null);
+    setPreview(false);
     api.templates
       .get(props.templateId)
       .then((t) => {
@@ -62,6 +76,12 @@ export function StoreItemScreen(props: {
       })
       .catch((e) => setErr(errorText(e)));
   }, [props.templateId]);
+  useEffect(() => {
+    api.templates
+      .list()
+      .then((r) => setAll(r.templates))
+      .catch(() => {});
+  }, []);
   useEffect(() => {
     if (!spaceId || !me) return;
     api.spaces
@@ -79,11 +99,24 @@ export function StoreItemScreen(props: {
       </Page>
     );
   }
-  if (!tpl) return <Loading />;
+  if (!tpl) {
+    return (
+      <Page>
+        <TopBar back={back} />
+        <ItemSkeleton />
+      </Page>
+    );
+  }
 
   const shareable = templateLinkShareable(tpl);
   const blocked = space !== null && !templateFitsSpace(tpl, space.kind);
   const target = (id: string) => `/s/${id}/new/${tpl.id}`;
+  const similar = all
+    ? similarTemplates(
+        all.filter((t) => !space || templateFitsSpace(t, space.kind)),
+        tpl,
+      )
+    : [];
 
   const importIt = () => {
     if (!me) {
@@ -107,7 +140,7 @@ export function StoreItemScreen(props: {
       <Hero template={tpl} />
 
       <Section title="이런 앱이에요">
-        <Sample template={tpl} />
+        <Screen template={tpl} />
         {tpl.html && (
           <Button variant="secondary" className="mt-3 w-full" onClick={() => setPreview(true)}>
             <Eye size={18} /> 미리 써 보기
@@ -132,6 +165,18 @@ export function StoreItemScreen(props: {
           </Point>
         </ul>
       </Section>
+
+      {similar.length > 0 && (
+        <Section title="비슷한 앱">
+          <CardGrid>
+            {similar.map((t) => (
+              <li key={t.id}>
+                <StoreCard template={t} to={storeItemUrl(t.id, spaceId)} />
+              </li>
+            ))}
+          </CardGrid>
+        </Section>
+      )}
 
       {blocked && (
         <p className="mt-4 rounded-md bg-[#FFF3C4] px-3 py-2 text-sm">
@@ -238,10 +283,71 @@ function Hero(props: { template: Template }) {
   );
 }
 
-function Section(props: { title: string; children: React.ReactNode }) {
+/** 불러오는 동안: 머리와 첫 칸 모양만 */
+function ItemSkeleton() {
   return (
-    <section className="mt-7">
-      <h2 className="mb-3 text-[19px]">{props.title}</h2>
+    <output aria-label="앱을 불러오는 중" className="block">
+      <div aria-hidden>
+        <div className="flex flex-col items-center rounded-[28px] bg-[#F1EAE2] px-5 pb-6 pt-7 motion-safe:animate-pulse">
+          <span className="size-24 rounded-[30px] bg-white/70" />
+          <span className="mt-4 h-7 w-40 rounded-full bg-white/70" />
+          <span className="mt-3 h-4 w-56 rounded-full bg-white/60" />
+          <span className="mt-4 h-6 w-36 rounded-full bg-white/60" />
+        </div>
+        <span className="mt-7 block h-6 w-28 rounded-full bg-[#F1EAE2] motion-safe:animate-pulse" />
+        <div className="mt-3 grid grid-cols-2 gap-3">
+          <CardSkeleton />
+          <CardSkeleton />
+        </div>
+      </div>
+    </output>
+  );
+}
+
+/**
+ * 앱 첫 화면(썸네일)을 휴대폰 틀에 담아 보여 줍니다. 썸네일이 없으면 엔진별 예시(Sample).
+ * HTML 앱은 아래 '미리 써 보기'로 직접 눌러 봐요.
+ */
+function Screen(props: { template: Template }) {
+  const t = props.template;
+  return (
+    <AppThumbFrame template={t} fallback={<Sample template={t} />}>
+      {t.engine === "html"
+        ? "앱을 열면 처음 보이는 화면이에요. 아래에서 직접 눌러 볼 수 있어요."
+        : "공간에 막 가져왔을 때 화면이에요. 내용은 가져오면서 바꿀 수 있어요."}
+    </AppThumbFrame>
+  );
+}
+
+function AppThumbFrame(props: { template: Template; fallback: ReactNode; children: ReactNode }) {
+  const t = props.template;
+  const [ok, setOk] = useState(true);
+  if (!ok) return <>{props.fallback}</>;
+  return (
+    <figure
+      className="overflow-hidden rounded-[24px] px-5 pt-5"
+      style={{ background: templateTint(t) }}
+    >
+      <div className="mx-auto w-[220px] overflow-hidden rounded-t-[26px] border-x-[6px] border-t-[6px] border-[#2B2522] bg-white shadow-[0_10px_30px_rgb(41_37_36/0.18)]">
+        <div aria-hidden className="flex h-5 items-center justify-center bg-[#2B2522]">
+          <span className="h-1.5 w-12 rounded-full bg-white/25" />
+        </div>
+        <AppThumb id={t.id} className="block h-auto w-full" onFail={() => setOk(false)} />
+      </div>
+      <figcaption className="-mx-5 bg-white/70 px-5 py-2.5 text-center text-[13px] text-[#5F5752]">
+        {props.children}
+      </figcaption>
+    </figure>
+  );
+}
+
+function Section(props: { title: string; children: React.ReactNode }) {
+  const id = useId();
+  return (
+    <section aria-labelledby={id} className="mt-7">
+      <h2 id={id} className="mb-3 text-[19px]">
+        {props.title}
+      </h2>
       {props.children}
     </section>
   );

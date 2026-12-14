@@ -426,6 +426,24 @@ export function sortTemplates<T extends Pick<TemplateSummary, "uses" | "addedAt"
 }
 
 /**
+ * 앱 소개 아래 '비슷한 앱'(결정 2026-12-14): 같은 분류(인기순) → 모자라면 어느 공간에나 맞는 '기타' → 그래도 모자라면 나머지 인기순.
+ * 자기 자신은 빼고 n개까지.
+ */
+export function similarTemplates<T extends Pick<TemplateSummary, "id" | "category" | "uses">>(
+  list: readonly T[],
+  of: Pick<TemplateSummary, "id" | "category">,
+  n = 4,
+): T[] {
+  const rest = byUses(list.filter((t) => t.id !== of.id));
+  const rank = (t: T) => (t.category === of.category ? 0 : t.category === "all" ? 1 : 2);
+  return rest
+    .map((t, i) => ({ t, i }))
+    .sort((a, b) => rank(a.t) - rank(b.t) || a.i - b.i)
+    .slice(0, n)
+    .map((x) => x.t);
+}
+
+/**
  * 공간 종류에 맞춰 템플릿을 나눕니다(설계: docs/space-kinds-design.md 3장).
  * 함께 쓰는 공간은 그 종류 템플릿과 공통(all) 템플릿을 먼저(`fit`, 종류 것이 앞), 나머지는 아래(`others`).
  * 공개 공간은 링크로 공유할 수 있는 템플릿만 `fit` 에 두고 멤버 전용은 뺍니다.
