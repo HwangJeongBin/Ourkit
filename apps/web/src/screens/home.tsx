@@ -5,8 +5,10 @@ import {
   type Me,
   type Space,
   type SpaceKind,
+  type StoreResult,
+  storeTemplateId,
 } from "@ourkit/schema";
-import { CaretRight, ChatCircleText, CheckCircle } from "@phosphor-icons/react";
+import { CaretRight, ChatCircleText, CheckCircle, Storefront } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { errorText } from "../lib/errors";
@@ -36,6 +38,7 @@ export function HomeScreen(props: { me: Me }) {
       </header>
       <FixedReports />
       <FeedbackReplies />
+      <StoreResults />
       {/* 불러오는 동안 '내 공간' 제목을 먼저 띄우면 공간이 없는 사람에게 온보딩으로 바뀌며 깜빡임 */}
       {spaces === null && !err ? (
         <Loading />
@@ -186,6 +189,68 @@ function FeedbackReplies() {
           확인
           {items.length > 1 && <span className="text-muted">({items.length - 1}개 더)</span>}
         </Button>
+      </Card>
+    </section>
+  );
+}
+
+const STORE_RESULT_TITLE: Record<StoreResult["outcome"], string> = {
+  approved: "스토어에 올라갔어요",
+  rejected: "스토어 검수에서 돌아왔어요",
+  removed: "스토어에서 내려갔어요",
+};
+
+/** 스토어에 올린 앱의 검수 결과를 한 번 보여 드립니다(스토어 2단계). 못 불러와도 홈은 그대로. */
+function StoreResults() {
+  const [items, setItems] = useState<StoreResult[]>([]);
+  useEffect(() => {
+    api.store
+      .results()
+      .then((r) => setItems(r.items))
+      .catch(() => {});
+  }, []);
+  const x = items[0];
+  if (!x) return null;
+  const done = () => {
+    setItems((xs) => xs.slice(1));
+    void api.store.seen(x.id).catch(() => {});
+  };
+  const go = (to: string) => {
+    done();
+    navigate(to);
+  };
+  return (
+    <section aria-label={STORE_RESULT_TITLE[x.outcome]} className="mt-4">
+      <Card className="space-y-2">
+        <div className="flex items-start gap-2">
+          <Storefront size={22} weight="fill" className="mt-0.5 shrink-0 text-accent" />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">{STORE_RESULT_TITLE[x.outcome]}</p>
+            <p className="mt-0.5 text-sm text-muted">
+              {x.emoji} {x.name}
+            </p>
+            {x.outcome === "approved" ? (
+              <p className="mt-1 text-[15px]">이제 누구나 스토어에서 보고 가져갈 수 있어요.</p>
+            ) : (
+              x.reason && <p className="mt-1 whitespace-pre-wrap text-[15px]">{x.reason}</p>
+            )}
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <Button size="sm" variant="secondary" className="flex-1" onClick={done}>
+            확인
+            {items.length > 1 && <span className="text-muted">({items.length - 1}개 더)</span>}
+          </Button>
+          <Button
+            size="sm"
+            className="flex-1"
+            onClick={() =>
+              go(x.outcome === "approved" ? `/store/${storeTemplateId(x.id)}` : "/me/store")
+            }
+          >
+            {x.outcome === "approved" ? "스토어에서 보기" : "자세히 보기"}
+          </Button>
+        </div>
       </Card>
     </section>
   );

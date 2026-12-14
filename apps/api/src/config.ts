@@ -21,6 +21,8 @@ const Env = z.object({
   FCM_SERVICE_ACCOUNT: z.string().optional(),
   /** 스토어 심사용 로그인 코드(비밀 값, 24자 이상). 비우면 심사용 로그인은 없습니다(404). */
   REVIEW_LOGIN_CODE: z.string().optional(),
+  /** 운영자 계정 id(쉼표로 여럿). 스토어 검수함(/v1/admin)을 씀. 개발·테스트에서만 "*"(모두) */
+  ADMIN_USER_IDS: z.string().optional(),
 });
 
 export interface Config {
@@ -46,6 +48,8 @@ export interface Config {
   fcmServiceAccount: string | null;
   /** 심사용 로그인 코드. 없으면 null */
   reviewLoginCode: string | null;
+  /** 운영자 계정 id. "*" 는 개발·테스트에서 모두 운영자 */
+  adminUserIds: readonly string[];
 }
 
 export { APP_ORIGINS };
@@ -76,6 +80,14 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
     throw new Error("REVIEW_LOGIN_CODE 는 24자 이상이어야 합니다.");
   }
 
+  const adminUserIds = (emptyToUndef(env.ADMIN_USER_IDS) ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  if (env.NODE_ENV === "production" && adminUserIds.includes("*")) {
+    throw new Error('운영 환경에서는 ADMIN_USER_IDS 에 "*" 를 쓸 수 없습니다.');
+  }
+
   const kakaoKey = emptyToUndef(env.KAKAO_REST_API_KEY);
   return {
     env: env.NODE_ENV,
@@ -100,5 +112,6 @@ export function loadConfig(source: Record<string, string | undefined>): Config {
     reportWebhookUrl: emptyToUndef(env.REPORT_WEBHOOK_URL) ?? null,
     fcmServiceAccount: emptyToUndef(env.FCM_SERVICE_ACCOUNT) ?? null,
     reviewLoginCode,
+    adminUserIds,
   };
 }

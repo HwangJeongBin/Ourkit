@@ -1,5 +1,8 @@
 import {
   AcceptInviteResult,
+  AdminStoreDetail,
+  type AdminStoreFilter,
+  AdminStoreList,
   ApiErrorBody,
   AppDetail,
   AppEditorList,
@@ -39,6 +42,7 @@ import {
   LoginResult,
   ManittoResult,
   Me,
+  MyStoreItemList,
   Ok,
   PARTICIPANT_HEADER,
   PhotoList,
@@ -61,6 +65,10 @@ import {
   SpaceList,
   SpaceMemberList,
   SpacePage,
+  StoreCandidateList,
+  StoreResultList,
+  type StoreSubmitInput,
+  StoreSubmitResult,
   type SubmitScoreInput,
   Template,
   TemplateList,
@@ -535,6 +543,35 @@ export function createOurkitClient(options: OurkitClientOptions) {
       send: (input: FeedbackInput) => request("POST", "/feedback", FeedbackCreated, input),
       replies: () => request("GET", "/me/feedback/replies", FeedbackReplyList),
       seen: (id: string) => request("POST", `/me/feedback/${seg(id)}/seen`, Ok, {}),
+    },
+    /** 스토어 2단계: 직접 만든 앱 올리기(docs/store-stage2-design.md) */
+    store: {
+      /** 앱 메뉴 '스토어에 올리기'. 이미 올린 앱이면 새 버전 신청 */
+      submit: (appId: string, input: StoreSubmitInput) =>
+        request("POST", `/apps/${seg(appId)}/store`, StoreSubmitResult, input),
+      /** 스토어 '내 앱 올리기'에서 고를 내 앱 */
+      candidates: () => request("GET", "/me/store-candidates", StoreCandidateList),
+      mine: () => request("GET", "/me/store", MyStoreItemList),
+      remove: (id: string) => request("DELETE", `/me/store/${seg(id)}`, Ok),
+      results: () => request("GET", "/me/store/results", StoreResultList),
+      seen: (id: string) => request("POST", `/me/store/results/${seg(id)}/seen`, Ok, {}),
+      report: (id: string, input: ReportInput) =>
+        request("POST", `/store/${seg(id)}/report`, Ok, input),
+    },
+    /** 운영자 검수함(ADMIN_USER_IDS). 운영자가 아니면 모두 not_found */
+    admin: {
+      me: () => request("GET", "/admin/me", Ok),
+      list: (filter: AdminStoreFilter) =>
+        request("GET", `/admin/store?filter=${seg(filter)}`, AdminStoreList),
+      get: (id: string) => request("GET", `/admin/store/${seg(id)}`, AdminStoreDetail),
+      approve: (id: string) => request("POST", `/admin/store/${seg(id)}/approve`, Ok, {}),
+      reject: (id: string, reason: string) =>
+        request("POST", `/admin/store/${seg(id)}/reject`, Ok, { reason }),
+      hide: (id: string) => request("POST", `/admin/store/${seg(id)}/hide`, Ok, {}),
+      restore: (id: string) => request("POST", `/admin/store/${seg(id)}/restore`, Ok, {}),
+      remove: (id: string, reason: string) =>
+        request("POST", `/admin/store/${seg(id)}/remove`, Ok, { reason }),
+      retakeThumb: (id: string) => request("POST", `/admin/store/${seg(id)}/thumb`, Ok, {}),
     },
     /** 사용 기록 보내기. 화면을 떠날 때는 keepalive 로 보내 끝까지 가게 합니다. */
     events: {

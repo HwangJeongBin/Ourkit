@@ -1,10 +1,11 @@
-import { TEMPLATES, findTemplate, toTemplateSummary } from "@ourkit/schema";
+import { TEMPLATES, findTemplate, storeItemIdOf, toTemplateSummary } from "@ourkit/schema";
 import { HTML_TEMPLATES } from "@ourkit/schema/html-templates";
 import { Hono } from "hono";
 import { errors } from "../lib/http";
 import { findOpenLink } from "../services/app-access";
 import { linkPreviewOf } from "../services/link-preview";
 import { getPublicPage } from "../services/space-page";
+import { getPublicTemplate, listPublicItems } from "../services/store";
 import { templateUses } from "../services/template-uses";
 import type { AppEnv, Deps } from "../types";
 
@@ -12,15 +13,26 @@ import type { AppEnv, Deps } from "../types";
 export function publicRoutes(deps: Deps) {
   const r = new Hono<AppEnv>();
 
-  /** 스토어 목록: 템플릿 요약 + 만든 앱 수(uses). */
+  /** 스토어 목록: 기본 앱 + 운영자가 승인한 사용자 앱(u-…), 만든 앱 수(uses) */
   r.get("/templates", async (c) => {
     const uses = await templateUses(c.var.db);
+    const users = await listPublicItems(c.var.db, deps.config.apiOrigin, uses);
     return c.json({
-      templates: TEMPLATES.map((t) => ({ ...toTemplateSummary(t), uses: uses.get(t.id) ?? 0 })),
+      templates: [
+        ...TEMPLATES.map((t) => ({ ...toTemplateSummary(t), uses: uses.get(t.id) ?? 0 })),
+        ...users,
+      ],
     });
   });
-  r.get("/templates/:id", (c) => {
-    const t = findTemplate(c.req.param("id"));
+  r.get("/templates/:id", async (c) => {
+    const id = c.req.param("id");
+    const itemId = storeItemIdOf(id);
+    if (itemId) {
+      // 내리거나 숨기면 바로 닫히도록 짧게만 둡니다.
+      c.header("cache-control", "no-store");
+      return c.json(await getPublicTemplate(c.var.db, itemId, deps.config.apiOrigin));
+    }
+    const t = findTemplate(id);
     if (!t) throw errors.notFound();
     // HTML 템플릿은 코드를 함께 줍니다(미리보기용). 앱을 만들 때는 서버가 같은 코드를 씁니다.
     const html = t.engine === "html" ? HTML_TEMPLATES[t.id] : undefined;

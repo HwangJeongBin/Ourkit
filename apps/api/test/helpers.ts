@@ -85,6 +85,7 @@ export function createTestApp(
     photos: createMemoryPhotoStore(),
     opsAlert: null,
     push: null,
+    shooter: null,
     ...opts.deps,
   });
   const request = app.request;

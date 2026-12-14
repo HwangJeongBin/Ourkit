@@ -43,6 +43,7 @@ const config = loadConfig({
   DEV_LOGIN: "1",
   // 심사용 로그인 e2e 에서 씀(테스트 전용 값)
   REVIEW_LOGIN_CODE: "e2e-review-code-0123456789abcdef",
+  ADMIN_USER_IDS: "*",
 });
 const { deps, handleUpgrade } = createNodeDeps(config);
 const app = createApp({ ...deps, kakao: null });

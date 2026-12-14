@@ -1,7 +1,7 @@
 import {
   APP_CONFIG_MAX_BYTES,
-  AppTheme,
   type AppRole,
+  AppTheme,
   type CreateAppInput,
   type CreateAppInput as CreateAppInputSchema,
   ENGINES,
@@ -15,6 +15,7 @@ import {
   htmlLinkShareable,
   isGroupSpace,
   linkWriteNeedsNickname,
+  storeItemIdOf,
   webUrls,
 } from "@ourkit/schema";
 import { HTML_TEMPLATES } from "@ourkit/schema/html-templates";
@@ -43,6 +44,7 @@ import {
 import { EMPTY_SECRETS, insertHtmlVersion, prepareHtml } from "./html";
 import { seedRecords } from "./records";
 import { requireMembership } from "./spaces";
+import { loadLiveForImport } from "./store";
 
 type Access = AppAccess<MemberPrincipal>;
 
@@ -207,7 +209,21 @@ export async function createApp(
   now: Date,
 ) {
   const { space } = await requireMembership(db, spaceId, userId);
-  if (input.templateId !== undefined && findTemplate(input.templateId)?.engine !== input.engine) {
+  // 스토어에서 가져온 사용자 앱(u-…): 게시 중인 코드 사본으로 만들고, 기록은 직접 만든 앱(source user)처럼 둡니다.
+  const storeId = input.templateId === undefined ? null : storeItemIdOf(input.templateId);
+  const stored = storeId ? await loadLiveForImport(db, storeId) : null;
+  if (storeId && (!stored || input.engine !== "html")) {
+    throw new HttpError(
+      404,
+      "store_gone",
+      "스토어에서 내려간 앱이에요. 스토어를 새로 불러와 주세요.",
+    );
+  }
+  if (
+    !stored &&
+    input.templateId !== undefined &&
+    findTemplate(input.templateId)?.engine !== input.engine
+  ) {
     throw errors.badRequest("없는 템플릿이거나 엔진이 다릅니다.");
   }
   const publicSpace = !isGroupSpace(space.kind);
@@ -223,7 +239,11 @@ export async function createApp(
         : "html 은 HTML 앱에만, HTML 앱에는 꼭 넣어 주세요.",
     );
   }
-  const source = fromTemplate ? HTML_TEMPLATES[input.templateId ?? ""] : input.html;
+  const source = stored
+    ? stored.html
+    : fromTemplate
+      ? HTML_TEMPLATES[input.templateId ?? ""]
+      : input.html;
   if (input.engine === "html" && source === undefined) {
     throw errors.badRequest("템플릿 코드를 찾을 수 없습니다.");
   }
@@ -240,9 +260,13 @@ export async function createApp(
           // 테마를 안 보내면 기본 템플릿의 테마(링크 미리보기 이모지·색)
           theme:
             input.config.theme ??
-            (fromTemplate ? findTemplate(input.templateId ?? "")?.config.theme : undefined),
+            (stored
+              ? stored.theme
+              : fromTemplate
+                ? findTemplate(input.templateId ?? "")?.config.theme
+                : undefined),
           versionId,
-          source: input.templateId ? `template:${input.templateId}` : "user",
+          source: input.templateId && !stored ? `template:${input.templateId}` : "user",
           usesLocalStorage: html.usesLocalStorage,
         },
         html.secrets ?? EMPTY_SECRETS,

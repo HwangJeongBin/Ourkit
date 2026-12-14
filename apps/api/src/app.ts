@@ -11,6 +11,7 @@ import { liveRoutes } from "./routes/live";
 import { publicRoutes } from "./routes/public";
 import { pushCryptoFor, pushRoutes } from "./routes/push";
 import { spaceRoutes } from "./routes/spaces";
+import { storeRoutes } from "./routes/store";
 import type { AppEnv, Deps } from "./types";
 
 export function createApp(deps: Deps) {
@@ -70,6 +71,7 @@ export function createApp(deps: Deps) {
   v1.route("/", eventRoutes(deps));
   v1.route("/", errorReportRoutes(deps));
   v1.route("/", feedbackRoutes(deps));
+  v1.route("/", storeRoutes(deps));
   app.route("/v1", v1);
 
   return app;

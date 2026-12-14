@@ -1,4 +1,4 @@
-import { FeedbackKind, StoreSort, TemplateCategory } from "@ourkit/schema";
+import { AdminStoreFilter, FeedbackKind, StoreSort, TemplateCategory } from "@ourkit/schema";
 import { type AnchorHTMLAttributes, createElement, useEffect, useState } from "react";
 
 /**
@@ -63,6 +63,15 @@ export type Route =
       spaceId: string | null;
     }
   | { name: "storeItem"; templateId: string; spaceId: string | null }
+  /** 내 정보 > 스토어에 올린 앱(스토어 2단계) */
+  | { name: "myStore" }
+  /** 스토어에 올리기 신청(app 이 없으면 내 앱 고르기부터) */
+  | { name: "storeSubmit"; appId: string | null }
+  /** 운영자 스토어 검수함(서버가 운영자만 들여보냄) */
+  | { name: "adminStore"; filter: AdminStoreFilter }
+  | { name: "adminStoreItem"; id: string }
+  /** 스토어 썸네일 찍기용(머리 없이 앱 첫 화면만) */
+  | { name: "shot"; templateId: string }
   | { name: "notFound" };
 
 export function matchRoute(pathWithSearch: string): Route {
@@ -80,7 +89,19 @@ export function matchRoute(pathWithSearch: string): Route {
       spaceId: url.searchParams.get("space") || null,
     };
   }
+  if (a === "me" && b === "store" && n === 2) return { name: "myStore" };
+  if (a === "me" && b === "store" && c === "new" && n === 3) {
+    return { name: "storeSubmit", appId: url.searchParams.get("app") || null };
+  }
   if (a === "privacy" && n === 1) return { name: "privacy" };
+  if (a === "shot" && b && n === 2) return { name: "shot", templateId: b };
+  if (a === "admin" && b === "store") {
+    if (n === 2) {
+      const f = AdminStoreFilter.safeParse(url.searchParams.get("filter"));
+      return { name: "adminStore", filter: f.success ? f.data : "review" };
+    }
+    if (c && n === 3) return { name: "adminStoreItem", id: c };
+  }
   if (a === "store") {
     const spaceId = url.searchParams.get("space") || null;
     if (n === 1) {

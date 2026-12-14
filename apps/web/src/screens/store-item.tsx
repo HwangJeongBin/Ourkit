@@ -8,6 +8,7 @@ import {
   type Template,
   type TemplateSummary,
   similarTemplates,
+  storeItemIdOf,
   templateFitsSpace,
   templateLinkShareable,
 } from "@ourkit/schema";
@@ -23,7 +24,7 @@ import {
   X,
 } from "@phosphor-icons/react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
-import { type ReactNode, useEffect, useId, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useId, useState } from "react";
 import { api } from "../api";
 import { PreviewSheet } from "../engines/html/preview";
 import { cn } from "../lib/cn";
@@ -35,6 +36,7 @@ import { navigate } from "../router";
 import { Button } from "../ui/button";
 import { BottomBar, ErrorNote, Loading, Page, TopBar } from "../ui/page";
 import { NewSpaceSheet } from "./new-space-sheet";
+import { ReportButton } from "./report";
 import { storeItemUrl, storeUrl } from "./store";
 import {
   AppThumb,
@@ -43,6 +45,7 @@ import {
   CardGrid,
   CardSkeleton,
   StoreCard,
+  creatorText,
   templateTint,
 } from "./store-parts";
 
@@ -109,6 +112,7 @@ export function StoreItemScreen(props: {
   }
 
   const shareable = templateLinkShareable(tpl);
+  const storeId = storeItemIdOf(tpl.id);
   const blocked = space !== null && !templateFitsSpace(tpl, space.kind);
   const target = (id: string) => `/s/${id}/new/${tpl.id}`;
   const similar = all
@@ -178,6 +182,15 @@ export function StoreItemScreen(props: {
         </Section>
       )}
 
+      {storeId && (
+        <div className="mt-6 text-center">
+          <ReportButton
+            about="사용자가 만들어 올린 앱이에요. Ourkit 운영자가 확인하고, 여러 사람이 신고하면 확인할 때까지 스토어에서 잠시 내려요."
+            onReport={(input) => api.store.report(storeId, input)}
+          />
+        </div>
+      )}
+
       {blocked && (
         <p className="mt-4 rounded-md bg-[#FFF3C4] px-3 py-2 text-sm">
           ‘{space?.name}’은 공개 공간이라 이 앱을 넣을 수 없어요.
@@ -244,6 +257,7 @@ export function StoreItemScreen(props: {
 function Hero(props: { template: Template }) {
   const t = props.template;
   const I = CATEGORY_ICON[t.category];
+  const by = creatorText(t);
   return (
     <header
       className="rounded-[28px] px-5 pb-6 pt-7 text-center"
@@ -257,6 +271,7 @@ function Hero(props: { template: Template }) {
       </span>
       <h1 className="mt-4 text-[26px] leading-tight">{t.name}</h1>
       <p className="mx-auto mt-2 max-w-[30ch] text-[15px] text-[#5F5752]">{t.description}</p>
+      {by && <p className="mt-1.5 text-[13px] font-semibold text-[#6B5E54]">{by}</p>}
       <div className="mt-4 flex flex-wrap justify-center gap-1.5">
         <span
           className={cn(
@@ -322,6 +337,7 @@ function Screen(props: { template: Template }) {
 function AppThumbFrame(props: { template: Template; fallback: ReactNode; children: ReactNode }) {
   const t = props.template;
   const [ok, setOk] = useState(true);
+  const fail = useCallback(() => setOk(false), []);
   if (!ok) return <>{props.fallback}</>;
   return (
     <figure
@@ -332,7 +348,7 @@ function AppThumbFrame(props: { template: Template; fallback: ReactNode; childre
         <div aria-hidden className="flex h-5 items-center justify-center bg-[#2B2522]">
           <span className="h-1.5 w-12 rounded-full bg-white/25" />
         </div>
-        <AppThumb id={t.id} className="block h-auto w-full" onFail={() => setOk(false)} />
+        <AppThumb template={t} className="block h-auto w-full" onFail={fail} />
       </div>
       <figcaption className="-mx-5 bg-white/70 px-5 py-2.5 text-center text-[13px] text-[#5F5752]">
         {props.children}
@@ -463,7 +479,8 @@ function Sample(props: { template: Template }) {
   }
   return (
     <p className={cn(box, "text-[15px] text-muted")}>
-      {t.description} 아래 ‘미리 써 보기’로 직접 눌러 볼 수 있어요. 여기서 한 일은 저장되지 않아요.
+      {withPeriod(t.description)} 아래 ‘미리 써 보기’로 직접 눌러 볼 수 있어요. 여기서 한 일은
+      저장되지 않아요.
     </p>
   );
 }
@@ -585,4 +602,9 @@ function KindBadge(props: { kind: SpaceKind }) {
       <I size={20} weight="fill" />
     </span>
   );
+}
+
+/** 사용자가 쓴 한 줄 소개는 마침표 없이 끝나기도 해서, 뒤 문장과 붙지 않게 마침표를 채워요. */
+function withPeriod(s: string) {
+  return /[.!?。…~)]$/.test(s.trim()) ? s : `${s.trim()}.`;
 }

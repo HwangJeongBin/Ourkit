@@ -1,4 +1,5 @@
 import type {
+  AppTheme,
   EngineId,
   ErrorReportCategory,
   ErrorReportStep,
@@ -8,6 +9,8 @@ import type {
   LinkVisibility,
   NicknameMode,
   SpaceKind,
+  StoreItemStatus,
+  TemplateCategory,
 } from "@ourkit/schema";
 import { sql } from "drizzle-orm";
 import {
@@ -498,4 +501,87 @@ export const feedback = pgTable(
     index("feedback_user_idx").on(t.userId, t.createdAt),
     index("feedback_created_idx").on(t.createdAt),
   ],
+);
+
+/** 스토어에 올린 앱의 보이는 정보(신청할 때 적음) */
+export interface StoreMeta {
+  name: string;
+  description: string;
+  emoji: string;
+  category: TemplateCategory;
+  nick: string;
+  /** 카드 색·이모지(원본 앱의 테마에 고른 이모지를 넣은 것) */
+  theme: AppTheme;
+}
+
+/**
+ * 스토어 2단계: 사용자가 올린 HTML 앱(설계 docs/store-stage2-design.md).
+ * 게시 중인 사본(html, 메타)과 검수 중인 새 버전(pending_*)을 한 행에 둡니다.
+ * 원본 앱과는 독립된 사본이라 원본을 고치거나 지워도 바뀌지 않습니다.
+ */
+export const storeItems = pgTable(
+  "store_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    creatorId: uuid("creator_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    /** 원본 앱(새 버전을 올릴 곳). 원본을 아주 지우면 null */
+    sourceAppId: uuid("source_app_id").references(() => apps.id, { onDelete: "set null" }),
+    status: text("status").$type<StoreItemStatus>().notNull(),
+    /** 게시 중인 정보. 첫 검수 중에는 신청한 정보 */
+    name: text("name").notNull(),
+    description: text("description").notNull(),
+    emoji: text("emoji").notNull(),
+    category: text("category").$type<TemplateCategory>().notNull(),
+    nick: text("nick").notNull(),
+    theme: jsonb("theme").$type<AppTheme>().notNull(),
+    /** 게시 중인 HTML(gzip). 한 번도 승인되지 않았으면 null */
+    html: bytea("html"),
+    size: integer("size"),
+    sha256: text("sha256"),
+    /** 승인할 때마다 1씩 올라감(썸네일 주소에 씀) */
+    version: integer("version").notNull().default(0),
+    /** 검수 중인 버전. 없으면 null */
+    pendingHtml: bytea("pending_html"),
+    pendingSize: integer("pending_size"),
+    pendingSha256: text("pending_sha256"),
+    pendingMeta: jsonb("pending_meta").$type<StoreMeta>(),
+    pendingAt: timestamp("pending_at", { withTimezone: true }),
+    /** 썸네일 저장 키(PhotoStore). 없으면 이모지 카드 */
+    thumbKey: text("thumb_key"),
+    /** 마지막 검수 결과(홈에서 한 번 보여 줌) */
+    result: text("result").$type<"approved" | "rejected" | "removed">(),
+    resultReason: text("result_reason"),
+    resultAt: timestamp("result_at", { withTimezone: true }),
+    resultSeenAt: timestamp("result_seen_at", { withTimezone: true }),
+    /** 운영자가 신고를 마지막으로 확인한 때. 그 뒤 신고만 셉니다. */
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    createdAt: createdAt(),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("store_items_creator_idx").on(t.creatorId),
+    index("store_items_status_idx").on(t.status),
+    index("store_items_source_idx").on(t.sourceAppId),
+  ],
+);
+
+/** 스토어 앱 신고. 로그인한 사람만 숨기기 수에 셉니다(익명은 남기기만). */
+export const storeReports = pgTable(
+  "store_reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => storeItems.id, { onDelete: "cascade" }),
+    reason: text("reason").notNull(),
+    detail: text("detail"),
+    reporterKind: text("reporter_kind").$type<"user" | "anon">().notNull(),
+    /** 사용자 id. 익명은 null */
+    reporterId: text("reporter_id"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("store_reports_item_idx").on(t.itemId, t.createdAt)],
 );

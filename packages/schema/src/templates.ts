@@ -46,6 +46,10 @@ export const TemplateSummary = z.object({
   addedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   /** 이 템플릿으로 만든 앱 수(지운 앱 제외). 스토어 정렬·표시용, 목록 응답에만 */
   uses: z.number().int().min(0).optional(),
+  /** 사용자가 올린 앱(id `u-…`)이면 만든 사람 별명. 기본 앱은 없음 */
+  creatorNick: z.string().optional(),
+  /** 사용자가 올린 앱의 첫 화면 사진 주소(없으면 이모지 카드). 기본 앱은 정적 파일(/thumbs)을 씀 */
+  thumb: z.string().optional(),
 });
 export type TemplateSummary = z.infer<typeof TemplateSummary>;
 

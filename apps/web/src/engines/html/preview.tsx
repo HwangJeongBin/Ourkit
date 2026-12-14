@@ -21,6 +21,8 @@ export function HtmlPreview(props: {
   onFixCopy?: () => void;
   /** 있으면 오류 배너에 "Ourkit에 이 오류 알리기" */
   onReport?: (errors: RunError[]) => Promise<void>;
+  /** 실행 칸이 연결 코드를 불러왔을 때(스토어 썸네일 찍기) */
+  onLoaded?: () => void;
 }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [errors, setErrors] = useState<RunError[]>([]);
@@ -40,6 +42,8 @@ export function HtmlPreview(props: {
 
   const onRunError = useRef(props.onRunError);
   onRunError.current = props.onRunError;
+  const onLoaded = useRef(props.onLoaded);
+  onLoaded.current = props.onLoaded;
   useEffect(() => {
     setErrors([]);
     const onMessage = (e: MessageEvent) => {
@@ -49,6 +53,7 @@ export function HtmlPreview(props: {
         // 방: 미리보기는 나 혼자 있는 방
         const people = [{ name: props.me, isMe: true }];
         (e.source as Window).postMessage({ __ourkit: 1, type: "people", people }, "*");
+        onLoaded.current?.();
       } else if (m.type === "call") {
         const win = e.source as Window;
         void bridge(m.method, m.args).then((r) => {

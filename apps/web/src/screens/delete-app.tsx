@@ -1,5 +1,11 @@
 import type { AppRole } from "@ourkit/schema";
-import { DotsThreeVertical, PencilSimple, ShareNetwork, Trash } from "@phosphor-icons/react";
+import {
+  DotsThreeVertical,
+  PencilSimple,
+  ShareNetwork,
+  Storefront,
+  Trash,
+} from "@phosphor-icons/react";
 import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { useState } from "react";
 import { api } from "../api";
@@ -9,8 +15,21 @@ import { Button } from "../ui/button";
 import { Confirm } from "../ui/confirm";
 import { ErrorNote } from "../ui/page";
 import { useToast } from "../ui/toast";
+import { storeSubmitUrl } from "./store-mine";
 
-type AppRef = { id: string; spaceId: string; title?: string; myRole: AppRole | string };
+type AppRef = {
+  id: string;
+  spaceId: string;
+  title?: string;
+  myRole: AppRole | string;
+  engine?: string;
+  templateId?: string | null;
+};
+
+/** 직접 만든 HTML 앱(템플릿·스토어에서 가져온 앱이 아님)을 만든 사람이면 스토어에 올릴 수 있어요. */
+function canSubmitToStore(app: AppRef) {
+  return app.myRole === "creator" && app.engine === "html" && !app.templateId;
+}
 
 const CONFIRM_TITLE = "앱을 지울까요?";
 const CONFIRM_TEXT =
@@ -157,6 +176,11 @@ export function AppMenuButton(props: { app: AppRef; onRemoved: () => void }) {
               <Link to={`/a/${props.app.id}/share`} className={item}>
                 <ShareNetwork size={20} /> 공유하기
               </Link>
+              {canSubmitToStore(props.app) && (
+                <Link to={storeSubmitUrl(props.app.id)} className={item}>
+                  <Storefront size={20} /> 스토어에 올리기
+                </Link>
+              )}
               {isCreator ? (
                 <button
                   type="button"

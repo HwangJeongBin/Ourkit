@@ -25,6 +25,7 @@ export function createNodeDeps(config: Config, opts: { now?: () => Date } = {}) 
     photos: createMemoryPhotoStore(),
     opsAlert: config.reportWebhookUrl ? discordWebhook(config.reportWebhookUrl) : null,
     push: config.fcmServiceAccount ? fcmSender(config.fcmServiceAccount) : null,
+    shooter: null,
   };
   return { deps, close, handleUpgrade: live.handleUpgrade };
 }

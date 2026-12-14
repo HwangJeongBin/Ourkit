@@ -5,6 +5,7 @@ import {
   TEMPLATE_CATEGORY_LABEL,
   type TemplateCategory,
   type TemplateSummary,
+  storeItemIdOf,
   templateLinkShareable,
 } from "@ourkit/schema";
 import {
@@ -15,7 +16,7 @@ import {
   LockSimple,
   UsersThree,
 } from "@phosphor-icons/react";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useState } from "react";
 import { APP_TINT } from "../lib/app-tint";
 import { cn } from "../lib/cn";
 import { SPACE_KIND_TINT } from "../lib/space-kind-style";
@@ -102,18 +103,36 @@ export function thumbUrl(id: string): string {
   return `/thumbs/${id}.jpg?v=${THUMB_VER}`;
 }
 
+/**
+ * 썸네일 주소. 사용자가 올린 앱(u-…)은 승인할 때 서버가 찍은 사진(t.thumb)만 쓰고,
+ * 아직 없으면 null(이모지 카드). 기본 앱은 정적 파일.
+ */
+export function thumbSrc(t: Pick<TemplateSummary, "id" | "thumb">): string | null {
+  if (t.thumb) return t.thumb;
+  return storeItemIdOf(t.id) ? null : thumbUrl(t.id);
+}
+
+/** '민지 님이 만든 앱'. 기본 앱은 null */
+export function creatorText(t: Pick<TemplateSummary, "creatorNick">): string | null {
+  return t.creatorNick ? `${t.creatorNick} 님이 만든 앱` : null;
+}
+
 /** 썸네일 그림. 없거나 못 불러오면 fallback 을 보여 주고 onFail 을 불러요(새 템플릿을 아직 안 찍었을 때). */
 export function AppThumb(props: {
-  id: string;
+  template: Pick<TemplateSummary, "id" | "thumb">;
   className?: string;
   fallback?: ReactNode;
   onFail?: () => void;
 }) {
+  const src = thumbSrc(props.template);
   const [failed, setFailed] = useState(false);
-  if (failed) return <>{props.fallback ?? null}</>;
+  useEffect(() => {
+    if (!src) props.onFail?.();
+  }, [src, props.onFail]);
+  if (failed || !src) return <>{props.fallback ?? null}</>;
   return (
     <img
-      src={thumbUrl(props.id)}
+      src={src}
       alt=""
       width={THUMB_W}
       height={THUMB_H}
@@ -141,7 +160,10 @@ export function StoreCard(props: {
 }) {
   const t = props.template;
   const uses = usesText(t.uses);
-  const [thumb, setThumb] = useState(true);
+  const by = creatorText(t);
+  const src = thumbSrc(t);
+  const [failed, setFailed] = useState(false);
+  const thumb = src !== null && !failed;
   return (
     <Link
       to={props.to}
@@ -157,13 +179,13 @@ export function StoreCard(props: {
       >
         {thumb ? (
           <img
-            src={thumbUrl(t.id)}
+            src={src}
             alt=""
             width={THUMB_W}
             height={THUMB_H}
             loading="lazy"
             decoding="async"
-            onError={() => setThumb(false)}
+            onError={() => setFailed(true)}
             className="h-full w-full rounded-t-[12px] border-x-[3px] border-t-[3px] border-white object-cover object-top shadow-[0_2px_10px_rgb(41_37_36/0.14)] transition-transform duration-300 group-hover:-translate-y-1 motion-reduce:transition-none"
           />
         ) : (
@@ -186,6 +208,7 @@ export function StoreCard(props: {
         <span className="mt-0.5 line-clamp-2 text-[13px] leading-snug text-muted">
           {t.description}
         </span>
+        {by && <span className="mt-1 line-clamp-1 text-[12px] text-muted">{by}</span>}
         {(!props.hideCategory || uses) && (
           <span className="mt-auto flex items-center gap-2 pt-2">
             {!props.hideCategory && <CategoryTag category={t.category} />}

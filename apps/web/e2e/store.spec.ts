@@ -74,7 +74,7 @@ test("로그인 없이 스토어를 구경하고, 가져오려면 로그인", as
   const next = similar.getByRole("link").first();
   const nextName = (await next.locator("span.font-bold").textContent()) ?? "";
   await next.click();
-  await expect(page).toHaveURL(/\/store\/(?!couple-questions)[a-z-]+$/);
+  await expect(page).toHaveURL(/\/store\/(?!couple-questions)[a-z0-9-]+$/);
   await expect(page.getByRole("heading", { name: nextName, level: 1 })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole("heading", { name: "커플 질문 기록", level: 1 })).toBeVisible();

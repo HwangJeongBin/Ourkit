@@ -172,10 +172,29 @@ export function StoreScreen(props: {
         </>
       )}
 
+      {!spaceId && list !== null && (
+        <Link
+          to={loggedIn ? "/me/store/new" : `/login?next=${encodeURIComponent("/me/store/new")}`}
+          className="mt-8 block"
+        >
+          <Card className="flex items-center gap-3 hover:bg-bg">
+            <span className="text-3xl" aria-hidden>
+              🛠️
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="font-semibold">내 앱 올리기</span>
+              <span className="mt-0.5 block text-sm text-muted">
+                직접 만든 앱을 스토어에 올려 다른 사람과 나눠요.
+              </span>
+            </span>
+            <CaretRight size={18} className="text-muted" />
+          </Card>
+        </Link>
+      )}
       {loggedIn && list !== null && (
         <Link
           to={`/me/feedback?type=template${spaceId ? `&space=${spaceId}` : ""}`}
-          className="mt-8 block"
+          className={cn("block", spaceId ? "mt-8" : "mt-3")}
         >
           <Card className="flex items-center gap-3 border-dashed hover:bg-bg">
             <span className="text-3xl" aria-hidden>
@@ -310,7 +329,7 @@ function TodayPick(props: { template: TemplateSummary; to: string }) {
         </span>
         <span aria-hidden className="relative w-[112px] shrink-0">
           <AppThumb
-            id={t.id}
+            template={t}
             className="absolute -bottom-6 left-0 w-[104px] rotate-[5deg] rounded-[14px] border-[3px] border-white shadow-[0_6px_18px_rgb(41_37_36/0.16)] transition-transform duration-300 group-hover:rotate-[3deg] motion-reduce:transition-none"
             fallback={
               <span className="absolute -bottom-6 -right-4 rotate-12 text-[110px] leading-none opacity-[0.14]">

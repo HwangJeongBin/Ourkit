@@ -61,6 +61,10 @@
   "durable_objects": { "bindings": [{ "name": "APP_LIVE", "class_name": "AppLive" }] },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AppLive"] }],
 
+  // 스토어 앱 첫 화면 찍기(docs/store-stage2-design.md 6장). Browser Run Quick Actions, 무료 플랜 하루 10분.
+  // 한도를 넘거나 실패하면 썸네일 없이 게시합니다. 로컬 wrangler dev 는 쓰지 않습니다(운영자 승인 때만 부름).
+  "browser": { "binding": "BROWSER" },
+
   // 화면과 API 가 같은 주소라 쿠키 도메인은 비워 둡니다(호스트 전용 쿠키).
   // RUN_ORIGIN: 직접 만든 앱 실행 칸(/run/h)만 내는 별도 주소 — 피싱 등으로 막혀도 본 주소는 안전(결정 2026-12-13).
   // workers.dev 는 하위 주소마다 별개 사이트로 다뤄져(공개 접미사 목록) 별도 도메인과 같은 효과입니다.

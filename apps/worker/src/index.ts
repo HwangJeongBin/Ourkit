@@ -1,4 +1,5 @@
 import {
+  browserRunShooter,
   createApp,
   createKakaoClient,
   discordWebhook,
@@ -48,6 +49,7 @@ function apiFor(env: Env) {
     REPORT_WEBHOOK_URL: env.REPORT_WEBHOOK_URL,
     FCM_SERVICE_ACCOUNT: env.FCM_SERVICE_ACCOUNT,
     REVIEW_LOGIN_CODE: env.REVIEW_LOGIN_CODE,
+    ADMIN_USER_IDS: env.ADMIN_USER_IDS,
   });
   const now = () => new Date();
   const api = createApp({
@@ -61,6 +63,7 @@ function apiFor(env: Env) {
     photos: kvPhotoStore(env.PHOTOS),
     opsAlert: config.reportWebhookUrl ? discordWebhook(config.reportWebhookUrl) : null,
     push: config.fcmServiceAccount ? fcmSender(config.fcmServiceAccount) : null,
+    shooter: env.BROWSER ? browserRunShooter(env.BROWSER) : null,
   });
   cached = { env, api, origin: config.apiOrigin.replace(/\/$/, "") };
   return cached;

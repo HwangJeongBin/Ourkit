@@ -269,7 +269,9 @@ export function authRoutes(deps: Deps) {
 
   /** 회원 탈퇴 처리(내 정보 > 회원 탈퇴, 만 14세 미만 생년월일). 쿠키도 지웁니다. */
   async function removeAccount(c: Context<AppEnv>, userId: string, now: Date) {
-    const { left } = await deleteAccount(c.var.db, userId, now);
+    const { left, thumbKeys } = await deleteAccount(c.var.db, userId, now);
+    // 내린 스토어 앱의 썸네일
+    for (const key of thumbKeys) await deps.photos?.delete(key);
     // 아무도 남지 않아 지워진 공간(내 공간 등)의 사진은 저장소에서도 지웁니다.
     for (const s of left) {
       if (s.spaceDeleted) await removeSpacePhotos(c.var.db, deps.photos, s.spaceId, now);

@@ -7,6 +7,7 @@ import type { OpsAlert } from "./lib/ops-alert";
 import type { PhotoStore } from "./lib/photo-store";
 import type { PushSender } from "./lib/push";
 import type { RateLimiter } from "./lib/rate-limit";
+import type { Shooter } from "./lib/shooter";
 
 /**
  * 요청 하나 동안 쓸 DB 연결. 런타임마다 연결을 다루는 방법이 달라 어댑터가 채웁니다.
@@ -43,6 +44,8 @@ export interface Deps {
   opsAlert: OpsAlert | null;
   /** 휴대폰 알림 보내기(4-3). 없으면 기기 등록·설정은 되고 보내지만 않습니다. */
   push: PushSender | null;
+  /** 스토어 앱 첫 화면 찍기(Browser Run). 없으면 썸네일 없이 이모지 카드로 게시합니다. */
+  shooter: Shooter | null;
 }
 
 export interface AuthInfo {

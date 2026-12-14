@@ -7,6 +7,7 @@ import { SESSION_EVENT, saveSessionToken } from "./lib/session";
 import { useScreenTracking } from "./lib/track";
 import { matchRoute, navigate, usePath } from "./router";
 import { AccountScreen } from "./screens/account";
+import { AdminStoreItemScreen, AdminStoreScreen } from "./screens/admin-store";
 import { AppScreen } from "./screens/app";
 import { BirthDateScreen } from "./screens/birth-date";
 import { FeedbackScreen } from "./screens/feedback";
@@ -20,9 +21,11 @@ import { NewAppScreen } from "./screens/new-app";
 import { PrivacyScreen } from "./screens/privacy";
 import { PublicPageScreen } from "./screens/public-page";
 import { ShareScreen } from "./screens/share";
+import { ShotScreen } from "./screens/shot";
 import { SpaceScreen } from "./screens/space";
 import { StoreScreen } from "./screens/store";
 import { StoreItemScreen } from "./screens/store-item";
+import { MyStoreScreen, StoreSubmitScreen } from "./screens/store-mine";
 import { TemplatesScreen } from "./screens/templates";
 import { Loading, Page } from "./ui/page";
 import { ToastProvider } from "./ui/toast";
@@ -56,10 +59,12 @@ const OPEN_SCREENS = new Set([
   // 스토어는 로그인 없이 둘러보고 가져오기만 로그인(결정 2026-12-14)
   "store",
   "storeItem",
+  "shot",
 ]);
 
 /** 사용 기록에 남길 화면 이름. 로그인이 필요한 화면을 로그인 전에 열면 로그인 화면이 보이므로 login. */
 function shownScreen(route: string, me: Me | null | undefined): string | null {
+  if (route === "shot") return null; // 서버가 썸네일 찍으러 연 화면
   if (route === "link" || route === "publicPage" || route === "privacy") return route;
   if (me === undefined) return null;
   if (me && me.ageGroup === "unknown" && route !== "notFound") return "birthDate";
@@ -88,6 +93,7 @@ function Routes() {
   if (route.name === "publicPage")
     return <PublicPageScreen key={route.token} token={route.token} />;
   if (route.name === "privacy") return <PrivacyScreen />;
+  if (route.name === "shot") return <ShotScreen templateId={route.templateId} />;
   if (me === undefined) return <Loading />;
 
   const logout = async () => {
@@ -179,5 +185,13 @@ function LoggedRoutes(props: {
       return <AppScreen key={route.appId} appId={route.appId} standalone={route.standalone} />;
     case "share":
       return <ShareScreen key={route.appId} appId={route.appId} />;
+    case "myStore":
+      return <MyStoreScreen />;
+    case "storeSubmit":
+      return <StoreSubmitScreen key={path} appId={route.appId} />;
+    case "adminStore":
+      return <AdminStoreScreen filter={route.filter} />;
+    case "adminStoreItem":
+      return <AdminStoreItemScreen key={route.id} id={route.id} />;
   }
 }

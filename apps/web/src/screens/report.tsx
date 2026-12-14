@@ -21,6 +21,8 @@ const OPTIONS = REPORT_REASONS.map((value) => ({ value, label: REPORT_REASON_LAB
 export function ReportButton(props: {
   onReport: (input: ReportInput) => Promise<unknown>;
   className?: string;
+  /** 창 안내 문구(기본: 공개 링크 앱) */
+  about?: string;
 }) {
   const toast = useToast();
   const [open, setOpen] = useState(false);
@@ -76,7 +78,8 @@ export function ReportButton(props: {
           <form onSubmit={submit}>
             <AlertDialog.Title className="font-display text-xl">이 앱 신고하기</AlertDialog.Title>
             <AlertDialog.Description className="mt-2 text-sm text-muted">
-              Ourkit 운영자가 확인해요. 여러 사람이 신고하면 확인할 때까지 링크를 잠시 닫아요.
+              {props.about ??
+                "Ourkit 운영자가 확인해요. 여러 사람이 신고하면 확인할 때까지 링크를 잠시 닫아요."}
             </AlertDialog.Description>
             <div className="mt-4">
               <Choice

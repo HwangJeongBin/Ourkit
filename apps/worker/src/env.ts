@@ -1,3 +1,5 @@
+import type { BrowserRunLike } from "@ourkit/api";
+
 /** wrangler.jsonc 의 바인딩·변수와 맞춥니다. 비밀 값(KAKAO_*, RUN_TICKET_SECRET, REPORT_WEBHOOK_URL, FCM_SERVICE_ACCOUNT, REVIEW_LOGIN_CODE)은 `wrangler secret put` 으로 넣습니다. */
 export interface Env {
   ASSETS: Fetcher;
@@ -14,6 +16,8 @@ export interface Env {
   PHOTOS?: KVNamespace;
   /** 실시간 방(⑫). 앱마다 하나, 이름 = appId. 없으면 실시간 없이 돌아갑니다. */
   APP_LIVE?: DurableObjectNamespace;
+  /** 스토어 앱 첫 화면 찍기(Browser Run, 무료 하루 10분). 없으면 썸네일 없이 게시 */
+  BROWSER?: BrowserRunLike;
 
   NODE_ENV: string;
   API_ORIGIN: string;
@@ -32,4 +36,6 @@ export interface Env {
   FCM_SERVICE_ACCOUNT?: string;
   /** 스토어 심사용 로그인 코드(비밀 값, 24자 이상, 없으면 심사용 로그인 없음) */
   REVIEW_LOGIN_CODE?: string;
+  /** 운영자 계정 id(쉼표로 여럿, 비밀 값 아님). 스토어 검수함을 씀 */
+  ADMIN_USER_IDS?: string;
 }

@@ -8,13 +8,15 @@ import {
   LinkBreak,
   LockKey,
   ShieldCheck,
+  ShieldStar,
   SignOut,
+  Storefront,
   Trash,
   UserMinus,
   UsersThree,
   WarningCircle,
 } from "@phosphor-icons/react";
-import { type ReactNode, useId, useState } from "react";
+import { type ReactNode, useEffect, useId, useState } from "react";
 import { api } from "../api";
 import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
@@ -37,6 +39,10 @@ const DELETE_STEPS: readonly { icon: Icon; text: string }[] = [
   },
   { icon: Trash, text: "혼자 쓰던 공간(내 공간 포함)은 안의 앱·기록·사진까지 모두 지워져요." },
   { icon: LockKey, text: "나만 보는 저장 값은 지워져요." },
+  {
+    icon: Storefront,
+    text: "스토어에 올린 앱은 모두 내려가고 별명도 지워져요. 이미 가져간 공간의 앱은 그대로 남아요.",
+  },
   { icon: LinkBreak, text: "카카오 연결이 끊겨요. 다시 로그인하면 새 계정으로 시작해요." },
 ];
 
@@ -89,6 +95,8 @@ export function AccountScreen(props: { me: Me; onLogout: () => void; onDeleted: 
           <SignOut size={16} /> 로그아웃
         </button>
       </section>
+
+      <StoreSection />
 
       <Group title="도움과 의견">
         <Link to="/me/feedback" className={ROW}>
@@ -220,6 +228,36 @@ function UsageLogSection() {
           }}
         />
       </div>
+    </Group>
+  );
+}
+
+/** 스토어에 올린 앱(스토어 2단계). 운영자에게만 검수함 입구가 더 보여요(서버가 판단). */
+function StoreSection() {
+  const [admin, setAdmin] = useState(false);
+  useEffect(() => {
+    api.admin
+      .me()
+      .then(() => setAdmin(true))
+      .catch(() => {});
+  }, []);
+  return (
+    <Group title="스토어">
+      <Link to="/me/store" className={ROW}>
+        <RowIcon icon={Storefront} tint="bg-[#FFF0E0] text-[#C2570C]" />
+        <span className="min-w-0 flex-1">
+          <span className="block text-[15px] font-semibold">스토어에 올린 앱</span>
+          <span className={cn("block", META)}>직접 만든 앱을 올리고, 검수 결과를 봐요</span>
+        </span>
+        <CaretRight size={18} className="shrink-0 text-muted" />
+      </Link>
+      {admin && (
+        <Link to="/admin/store" className={ROW}>
+          <RowIcon icon={ShieldStar} tint="bg-[#EDE7FF] text-[#5B3FD1]" />
+          <span className="min-w-0 flex-1 text-[15px] font-semibold">스토어 검수함(운영자)</span>
+          <CaretRight size={18} className="shrink-0 text-muted" />
+        </Link>
+      )}
     </Group>
   );
 }
