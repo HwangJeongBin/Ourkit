@@ -45,7 +45,8 @@ export type Route =
   | { name: "login"; next: string; error: string | null }
   | { name: "invite"; token: string }
   | { name: "space"; spaceId: string }
-  | { name: "templates"; spaceId: string }
+  /** 새 앱 만들기. sort 는 스토어와 같은 정렬(결정 2026-12-14) */
+  | { name: "templates"; spaceId: string; sort: StoreSort }
   | { name: "newApp"; spaceId: string; templateId: string }
   | { name: "makeApp"; spaceId: string }
   | { name: "app"; appId: string; standalone: boolean }
@@ -104,7 +105,10 @@ export function matchRoute(pathWithSearch: string): Route {
   if (a === "i" && b && n === 2) return { name: "invite", token: b };
   if (a === "s" && b) {
     if (n === 2) return { name: "space", spaceId: b };
-    if (c === "new" && n === 3) return { name: "templates", spaceId: b };
+    if (c === "new" && n === 3) {
+      const sort = StoreSort.safeParse(url.searchParams.get("sort"));
+      return { name: "templates", spaceId: b, sort: sort.success ? sort.data : "popular" };
+    }
     if (c === "ai" && n === 3) return { name: "makeApp", spaceId: b };
     if (c === "new" && d && n === 4) return { name: "newApp", spaceId: b, templateId: d };
   }

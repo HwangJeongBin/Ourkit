@@ -1,4 +1,7 @@
 import {
+  STORE_SORTS,
+  STORE_SORT_LABEL,
+  type StoreSort,
   TEMPLATE_CATEGORY_LABEL,
   type TemplateCategory,
   type TemplateSummary,
@@ -19,7 +22,7 @@ import { SPACE_KIND_TINT } from "../lib/space-kind-style";
 import { Link } from "../router";
 
 /**
- * 스토어 공통 부품(결정 2026-12-14): 분류 칩 색·아이콘, 앱 카드.
+ * 스토어 공통 부품(결정 2026-12-14): 분류 칩 색·아이콘, 앱 카드, 정렬.
  * 앱 카드는 스토어, 공간의 '새 앱 만들기', 홈 추천이 같이 씁니다.
  */
 export const CATEGORY_ICON: Record<TemplateCategory, Icon> = {
@@ -227,6 +230,32 @@ export function CardGrid(props: { children: ReactNode; label?: string }) {
   return (
     <ul aria-label={props.label} className="grid grid-cols-2 gap-3">
       {props.children}
+    </ul>
+  );
+}
+
+/** 인기순·최신순·이름순: 작은 알약 묶음 */
+export function SortControl(props: { current: StoreSort; onPick: (s: StoreSort) => void }) {
+  return (
+    <ul aria-label="정렬" className="flex shrink-0 gap-0.5 rounded-full bg-ink/[0.06] p-1">
+      {STORE_SORTS.map((x) => {
+        const on = x === props.current;
+        return (
+          <li key={x}>
+            <button
+              type="button"
+              aria-pressed={on}
+              onClick={() => props.onPick(x)}
+              className={cn(
+                "h-8 rounded-full px-3 text-[13px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
+                on ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink",
+              )}
+            >
+              {STORE_SORT_LABEL[x]}
+            </button>
+          </li>
+        );
+      })}
     </ul>
   );
 }

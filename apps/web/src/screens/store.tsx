@@ -1,8 +1,6 @@
 import {
   type Me,
   STORE_CATEGORIES,
-  STORE_SORTS,
-  STORE_SORT_LABEL,
   type Space,
   type StoreSort,
   TEMPLATE_CATEGORY_LABEL,
@@ -31,6 +29,7 @@ import {
   CATEGORY_TINT,
   CardGrid,
   CategoryTag,
+  SortControl,
   StoreCard,
   StoreGridSkeleton,
   templateTint,
@@ -343,32 +342,6 @@ function CategoryBanner(props: { category: TemplateCategory }) {
         </span>
       </span>
     </div>
-  );
-}
-
-/** 인기순·최신순·이름순: 작은 알약 묶음 */
-function SortControl(props: { current: StoreSort; onPick: (s: StoreSort) => void }) {
-  return (
-    <ul aria-label="정렬" className="flex shrink-0 gap-0.5 rounded-full bg-ink/[0.06] p-1">
-      {STORE_SORTS.map((x) => {
-        const on = x === props.current;
-        return (
-          <li key={x}>
-            <button
-              type="button"
-              aria-pressed={on}
-              onClick={() => props.onPick(x)}
-              className={cn(
-                "h-8 rounded-full px-3 text-[13px] font-semibold transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40",
-                on ? "bg-surface text-ink shadow-sm" : "text-muted hover:text-ink",
-              )}
-            >
-              {STORE_SORT_LABEL[x]}
-            </button>
-          </li>
-        );
-      })}
-    </ul>
   );
 }
 

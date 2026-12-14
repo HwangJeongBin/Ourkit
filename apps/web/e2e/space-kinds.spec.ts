@@ -29,6 +29,21 @@ test("공간 종류를 골라 만들고, 종류에 맞는 템플릿을 먼저 �
   await expect(picks.locator('a[href*="/new/"]')).toHaveCount(4);
   await expect(picks.getByRole("link", { name: /장보기 리스트/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /AI로 만들기/ })).toBeVisible();
+  // 정렬: 스토어와 같이 인기순이 기본, 바꾸면 주소에 남음
+  const sorts = picks.getByRole("list", { name: "정렬" });
+  await expect(sorts.getByRole("button", { name: "인기순" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await sorts.getByRole("button", { name: "이름순" }).click();
+  await expect(page).toHaveURL(/\/new\?sort=name$/);
+  await expect(sorts.getByRole("button", { name: "이름순" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(picks.locator('a[href*="/new/"]')).toHaveCount(4);
+  await sorts.getByRole("button", { name: "인기순" }).click();
+  await expect(page).toHaveURL(/\/new$/);
   // 스토어에서 더 보기: 커플 분류가 골라진 채, 이 공간에 넣을 앱으로
   await page.getByRole("link", { name: "스토어에서 더 보기" }).click();
   await expect(page).toHaveURL(/\/store\?cat=couple&space=[0-9a-f-]{36}$/);

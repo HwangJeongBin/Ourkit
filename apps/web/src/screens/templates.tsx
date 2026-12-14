@@ -1,9 +1,10 @@
 import {
   SPACE_KIND_LABEL,
   type SpaceKind,
+  type StoreSort,
   type TemplateSummary,
-  byUses,
   isGroupSpace,
+  sortTemplates,
   templatesForSpace,
 } from "@ourkit/schema";
 import { CaretRight, Storefront } from "@phosphor-icons/react";
@@ -11,16 +12,16 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { errorText } from "../lib/errors";
 import { track } from "../lib/track";
-import { Link } from "../router";
+import { Link, navigate } from "../router";
 import { Card } from "../ui/card";
 import { ErrorNote, Loading, Page, TopBar } from "../ui/page";
 import { storeUrl } from "./store";
-import { CardGrid, StoreCard } from "./store-parts";
+import { CardGrid, SortControl, StoreCard } from "./store-parts";
 
 /** 새 앱 만들기에서 먼저 보여 줄 추천 수 */
 const PICKS = 4;
 
-export function TemplatesScreen(props: { spaceId: string }) {
+export function TemplatesScreen(props: { spaceId: string; sort: StoreSort }) {
   const [list, setList] = useState<TemplateSummary[] | null>(null);
   const [kind, setKind] = useState<SpaceKind | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -40,8 +41,13 @@ export function TemplatesScreen(props: { spaceId: string }) {
   }, [props.spaceId]);
 
   const loaded = list !== null && kind !== null;
-  // 이 공간에 어울리는 앱 몇 개만 먼저, 나머지는 스토어에서(결정 2026-12-14)
-  const picks = loaded ? byUses(templatesForSpace(list, kind).fit).slice(0, PICKS) : [];
+  // 이 공간에 어울리는 앱 몇 개만 먼저, 나머지는 스토어에서(결정 2026-12-14).
+  // 정렬은 스토어와 같이 인기순(기본)·최신순·이름순, 주소에 남김
+  const picks = loaded
+    ? sortTemplates(templatesForSpace(list, kind).fit, props.sort).slice(0, PICKS)
+    : [];
+  const pickSort = (x: StoreSort) =>
+    navigate(`/s/${props.spaceId}/new${x === "popular" ? "" : `?sort=${x}`}`, { replace: true });
   const group = kind === null || isGroupSpace(kind);
 
   return (
@@ -67,9 +73,12 @@ export function TemplatesScreen(props: { spaceId: string }) {
       ) : (
         loaded && (
           <section aria-labelledby="picks-title">
-            <h2 id="picks-title" className="mb-3 mt-7 text-[19px]">
-              {group ? `${SPACE_KIND_LABEL[kind]}에 어울리는 앱` : "링크로 누구나 쓰는 앱"}
-            </h2>
+            <div className="mb-3 mt-7 flex flex-wrap items-center justify-between gap-x-2 gap-y-2">
+              <h2 id="picks-title" className="text-[19px]">
+                {group ? `${SPACE_KIND_LABEL[kind]}에 어울리는 앱` : "링크로 누구나 쓰는 앱"}
+              </h2>
+              <SortControl current={props.sort} onPick={pickSort} />
+            </div>
             <CardGrid>
               {picks.map((t) => (
                 <li key={t.id}>
@@ -85,7 +94,11 @@ export function TemplatesScreen(props: { spaceId: string }) {
               ))}
             </CardGrid>
             <Link
-              to={storeUrl({ category: group ? kind : null, spaceId: props.spaceId })}
+              to={storeUrl({
+                category: group ? kind : null,
+                sort: props.sort,
+                spaceId: props.spaceId,
+              })}
               className="mt-3 flex h-12 items-center justify-center gap-1.5 rounded-[16px] border border-line bg-surface text-[15px] font-semibold shadow-sm transition hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               <Storefront size={19} weight="fill" className="text-accent" aria-hidden />

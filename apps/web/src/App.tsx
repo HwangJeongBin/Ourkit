@@ -161,7 +161,7 @@ function LoggedRoutes(props: {
     case "space":
       return <SpaceScreen key={route.spaceId} spaceId={route.spaceId} me={me} />;
     case "templates":
-      return <TemplatesScreen spaceId={route.spaceId} />;
+      return <TemplatesScreen spaceId={route.spaceId} sort={route.sort} />;
     case "newApp":
       return (
         <NewAppScreen
