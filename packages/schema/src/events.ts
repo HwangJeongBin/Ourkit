@@ -130,6 +130,9 @@ export const TrackedEvent = z.discriminatedUnion("name", [
   ev("tpl_list_view", { category: Code }),
   ev("tpl_open", {}),
   ev("tpl_create", {}),
+  // 스토어(결정 2026-12-14): 분류를 볼 때, 가져오기를 누를 때(어디로 넣었는지)
+  ev("store_view", { category: Code }),
+  ev("store_import", { to: z.enum(["space", "new_space", "login"]) }),
   ev("app_open", { engine: EngineId, via: z.enum(["space", "link", "push"]), load_ms: Ms }),
   ev("app_run_error", { kind: Code, sig: Sig }),
   ev("sdk_fail", { method: z.string().regex(/^[a-z][a-zA-Z.]{0,39}$/), code: Code }),

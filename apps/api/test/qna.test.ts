@@ -12,9 +12,33 @@ describe("템플릿·공개 미리보기", () => {
       TEMPLATES.map((x) => x.id),
     );
     expect(list.body.templates[0].config).toBeUndefined();
+    expect(list.body.templates[0].theme).toMatchObject({ emoji: "💞" });
     const one = await call(t, null, "GET", "/v1/templates/about-me");
     expect(one.body).toMatchObject({ engine: "qna", name: "나에 대해 답해줘" });
     expect((await call(t, null, "GET", "/v1/templates/nope")).status).toBe(404);
+  });
+
+  it("템플릿 목록의 uses 는 그 템플릿으로 만든 앱 수(지운 앱 제외)", async () => {
+    const t = createTestApp();
+    const usesOf = async () => {
+      const list = await call(t, null, "GET", "/v1/templates");
+      return list.body.templates.find((x: { id: string }) => x.id === "about-me").uses as number;
+    };
+    const before = await usesOf();
+    expect(before).toBeGreaterThanOrEqual(0);
+    const u = await login(t, "스토어");
+    const spaceId = await newSpace(t, u);
+    const tpl = TEMPLATES.find((x) => x.id === "about-me");
+    const made = await call(t, u, "POST", `/v1/spaces/${spaceId}/apps`, {
+      engine: "qna",
+      templateId: "about-me",
+      title: tpl?.title,
+      config: tpl?.config,
+    });
+    expect(made.status).toBe(201);
+    expect(await usesOf()).toBe(before + 1);
+    await call(t, u, "DELETE", `/v1/apps/${made.body.id}`);
+    expect(await usesOf()).toBe(before);
   });
 
   it("템플릿으로 앱 만들기: 없는 템플릿이나 엔진이 다르면 400", async () => {

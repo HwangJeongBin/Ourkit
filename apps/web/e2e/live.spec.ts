@@ -1,5 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
-import { devLogin, joinAsGuest, openTemplate, turnOnLink } from "./helpers";
+import { devLogin, joinAsGuest, openTemplate, pickTemplate, turnOnLink } from "./helpers";
 
 /**
  * 즉시 반영(⑫ 3-2)과 방(3-3): 두 사람이 같은 앱을 열고 한쪽이 쓰면 2초 안에 다른 쪽에 보입니다.
@@ -69,8 +69,7 @@ test("HTML 앱(가족 여행 일정표): 참여자가 남긴 일정이 만든 �
     .getByRole("link", { name: /내 공간/ })
     .first()
     .click();
-  await page.getByRole("link", { name: /새 앱 만들기/ }).click();
-  await page.getByRole("link", { name: /가족 여행 일정표/ }).click();
+  await pickTemplate(page, /가족 여행 일정표/);
   await page.getByRole("button", { name: "공간에 올리기" }).click();
   await expect(page).toHaveURL(/\/a\/[0-9a-f-]{36}$/);
   const appUrl = page.url();
@@ -167,8 +166,7 @@ test("방: 링크 참여자는 방을 쓸 수 없음(room_members_only)", async 
     .getByRole("link", { name: /내 공간/ })
     .first()
     .click();
-  await page.getByRole("link", { name: /새 앱 만들기/ }).click();
-  await page.getByRole("link", { name: /가족 여행 일정표/ }).click();
+  await pickTemplate(page, /가족 여행 일정표/);
   await page.getByRole("button", { name: "공간에 올리기" }).click();
   await expect(page).toHaveURL(/\/a\/[0-9a-f-]{36}$/);
   const url = await turnOnLink(page);
@@ -206,8 +204,7 @@ test("기본 템플릿(같이 보며 하트): 멤버끼리 지금 보는 사람�
     .click();
   await o.getByRole("button", { name: "초대 링크 만들기" }).click();
   const invite = (await o.getByTestId("invite-url").textContent())?.trim() ?? "";
-  await o.getByRole("link", { name: /새 앱 만들기/ }).click();
-  await o.getByRole("link", { name: /같이 보며 하트/ }).click();
+  await pickTemplate(o, /같이 보며 하트/);
   await o.getByRole("button", { name: "공간에 올리기" }).click();
   await expect(o).toHaveURL(/\/a\/[0-9a-f-]{36}$/);
   const appUrl = o.url();

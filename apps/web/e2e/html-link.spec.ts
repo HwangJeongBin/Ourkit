@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { devLogin, joinAsGuest, shot, turnOnLink } from "./helpers";
+import { devLogin, joinAsGuest, pickTemplate, shot, turnOnLink } from "./helpers";
 
 /**
  * 기본 템플릿 HTML 앱을 링크로 공유: 비회원이 닉네임으로 참여 → 같은 앱을 실행 칸에서 씀.
@@ -14,8 +14,7 @@ test("HTML 템플릿 링크 참여: 가족 여행 일정표(360px)", async ({ pa
     .getByRole("link", { name: /내 공간/ })
     .first()
     .click();
-  await page.getByRole("link", { name: /새 앱 만들기/ }).click();
-  await page.getByRole("link", { name: /가족 여행 일정표/ }).click();
+  await pickTemplate(page, /가족 여행 일정표/);
   await page.getByRole("button", { name: "공간에 올리기" }).click();
   await expect(page).toHaveURL(/\/a\/[0-9a-f-]{36}$/);
   const appUrl = page.url();

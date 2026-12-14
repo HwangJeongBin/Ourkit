@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { devLogin, joinAsGuest, shot } from "./helpers";
+import { devLogin, joinAsGuest, pickTemplate, shot } from "./helpers";
 
 test.use({ viewport: { width: 360, height: 740 } });
 
@@ -23,20 +23,22 @@ test("공간 종류를 골라 만들고, 종류에 맞는 템플릿을 먼저 �
   await expect(page.getByTestId("space-kind")).toHaveText("커플 공간");
 
   await page.getByRole("link", { name: /새 앱 만들기/ }).click();
-  await expect(page.getByRole("heading", { name: "커플 템플릿" })).toBeVisible();
-  await expect(page.getByRole("heading", { name: "다른 템플릿" })).toBeVisible();
-  // 커플 템플릿이 다른 템플릿보다 위에
-  const names = await page.getByRole("listitem").allTextContents();
-  const couple = names.findIndex((t) => t.includes("커플 질문 기록"));
-  const grocery = names.findIndex((t) => t.includes("장보기 리스트"));
-  expect(couple).toBeGreaterThanOrEqual(0);
-  expect(couple).toBeLessThan(grocery);
-  // 공통 템플릿(저녁 메뉴 정하기)은 커플 템플릿 묶음 끝에 '공통' 표시와 함께
-  const dinner = names.findIndex((t) => t.includes("저녁 메뉴 정하기"));
-  expect(dinner).toBeGreaterThan(couple);
-  expect(dinner).toBeLessThan(grocery);
-  expect(names[dinner]).toContain("공통");
+  await expect(page.getByText("새 앱 만들기", { exact: true })).toBeVisible();
+  // 새 앱 만들기: AI 카드 + 커플에 어울리는 앱 몇 개 + 스토어에서 더 보기(결정 2026-12-14)
+  const picks = page.getByRole("region", { name: "커플에 어울리는 앱" });
+  await expect(picks.locator('a[href*="/new/"]')).toHaveCount(4);
+  await expect(picks.getByRole("link", { name: /장보기 리스트/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /AI로 만들기/ })).toBeVisible();
+  // 스토어에서 더 보기: 커플 분류가 골라진 채, 이 공간에 넣을 앱으로
+  await page.getByRole("link", { name: "스토어에서 더 보기" }).click();
+  await expect(page).toHaveURL(/\/store\?cat=couple&space=[0-9a-f-]{36}$/);
+  await expect(page.getByRole("button", { name: "커플", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await expect(page.getByText("우리 둘에 넣을 앱을 골라요")).toBeVisible();
+  await expect(page.getByRole("link", { name: /커플 질문 기록/ })).toBeVisible();
+  await page.goBack();
   await shot(page, "space-kinds-couple-templates");
 
   // 소유자는 함께 쓰는 공간끼리 종류를 바꿈
@@ -65,16 +67,20 @@ test("공간 종류를 골라 만들고, 종류에 맞는 템플릿을 먼저 �
   await page.getByRole("button", { name: "닫기" }).click();
 
   await page.getByRole("link", { name: /새 앱 만들기/ }).click();
-  await expect(page.getByText("링크로 누구나 참여할 수 있는 템플릿이에요.")).toBeVisible();
-  await expect(page.getByRole("link", { name: /나에 대해 답해줘/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /밸런스 게임/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /저녁 메뉴 정하기/ })).toBeVisible();
-  for (const memberOnly of [/마니또/, /같이 보며 하트/, /기념일 D-day/]) {
-    await expect(page.getByRole("link", { name: memberOnly })).toHaveCount(0);
-  }
+  await expect(page.getByText("링크로 누구나 참여할 수 있는 앱이에요.")).toBeVisible();
+  await expect(
+    page.getByRole("region", { name: "링크로 누구나 쓰는 앱" }).locator('a[href*="/new/"]'),
+  ).toHaveCount(4);
   // 직접 만든 앱도 공개 공간에서 만들 수 있음(4-4)
   await expect(page.getByRole("link", { name: /AI로 만들기/ })).toBeVisible();
   await shot(page, "space-kinds-public-templates");
+  // 스토어(이 공간에 넣기)에는 멤버끼리만 쓰는 앱이 없음
+  await page.getByRole("link", { name: "스토어에서 더 보기" }).click();
+  await page.getByRole("button", { name: "커플", exact: true }).click();
+  await expect(page.getByRole("link", { name: /커플 질문 기록/ })).toBeVisible();
+  for (const memberOnly of [/마니또/, /같이 보며 하트/, /기념일 D-day/]) {
+    await expect(page.getByRole("link", { name: memberOnly })).toHaveCount(0);
+  }
 
   // 홈: 두 묶음에 나뉘어 보임
   await page.goto("/");
@@ -100,8 +106,7 @@ test("공개 공간 앱은 바로 링크로 참여할 수 있음", async ({ page
   const spaceUrl = page.url();
 
   await page.goto(spaceUrl);
-  await page.getByRole("link", { name: /새 앱 만들기/ }).click();
-  await page.getByRole("link", { name: /나에 대해 답해줘/ }).click();
+  await pickTemplate(page, /나에 대해 답해줘/);
   await page.getByLabel("제목", { exact: true }).fill("내 첫인상 알려줘");
   await page.getByRole("button", { name: "저장하고 공간에 올리기" }).click();
   await expect(page).toHaveURL(/\/a\/[0-9a-f-]{36}$/);

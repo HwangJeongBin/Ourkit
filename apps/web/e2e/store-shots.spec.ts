@@ -69,7 +69,7 @@ test("스토어 스크린샷", async ({ page, browser }) => {
     .click();
   await snap(page, "01-space");
 
-  // 템플릿 고르기
+  // 새 앱 만들기
   await page.getByRole("link", { name: /새 앱 만들기/ }).click();
   await snap(page, "02-templates");
 

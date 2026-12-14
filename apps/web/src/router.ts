@@ -1,4 +1,4 @@
-import { FeedbackKind } from "@ourkit/schema";
+import { FeedbackKind, TemplateCategory } from "@ourkit/schema";
 import { type AnchorHTMLAttributes, createElement, useEffect, useState } from "react";
 
 /**
@@ -54,6 +54,9 @@ export type Route =
   | { name: "link"; token: string; standalone: boolean }
   | { name: "publicPage"; token: string }
   | { name: "privacy" }
+  /** 스토어(결정 2026-12-14). space 가 있으면 그 공간에 넣을 앱을 고르는 중 */
+  | { name: "store"; category: TemplateCategory | null; spaceId: string | null }
+  | { name: "storeItem"; templateId: string; spaceId: string | null }
   | { name: "notFound" };
 
 export function matchRoute(pathWithSearch: string): Route {
@@ -72,6 +75,14 @@ export function matchRoute(pathWithSearch: string): Route {
     };
   }
   if (a === "privacy" && n === 1) return { name: "privacy" };
+  if (a === "store") {
+    const spaceId = url.searchParams.get("space") || null;
+    if (n === 1) {
+      const cat = TemplateCategory.safeParse(url.searchParams.get("cat"));
+      return { name: "store", category: cat.success ? cat.data : null, spaceId };
+    }
+    if (b && n === 2) return { name: "storeItem", templateId: b, spaceId };
+  }
   if (a === "login" && n === 1) {
     return {
       name: "login",

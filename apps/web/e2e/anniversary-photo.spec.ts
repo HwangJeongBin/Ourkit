@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { devLogin, shot } from "./helpers";
+import { devLogin, pickTemplate, shot } from "./helpers";
 
 /** 2×2 빨간 PNG: 부모 화면이 JPEG 로 줄여 올리는지까지 거칩니다. */
 const PNG = Buffer.from(
@@ -18,8 +18,7 @@ test("기념일 템플릿: 추억에 사진 올리기 → 다른 멤버도 봄 �
     .first()
     .click();
   const spaceUrl = owner.url();
-  await owner.getByRole("link", { name: /새 앱 만들기/ }).click();
-  await owner.getByRole("link", { name: /기념일 D-day/ }).click();
+  await pickTemplate(owner, /기념일 D-day/);
   await owner.getByRole("button", { name: "공간에 올리기" }).click();
   await expect(owner).toHaveURL(/\/a\/[0-9a-f-]{36}$/);
   const appUrl = owner.url();

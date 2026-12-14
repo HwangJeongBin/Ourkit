@@ -1,0 +1,482 @@
+import {
+  type Me,
+  type QuizConfig,
+  SPACE_KIND_LABEL,
+  type Space,
+  type SpaceKind,
+  TEMPLATE_CATEGORY_LABEL,
+  type Template,
+  templateFitsSpace,
+  templateLinkShareable,
+} from "@ourkit/schema";
+import {
+  CaretRight,
+  Copy,
+  Eye,
+  type Icon,
+  LinkSimple,
+  LockSimple,
+  PencilSimple,
+  Plus,
+  X,
+} from "@phosphor-icons/react";
+import * as AlertDialog from "@radix-ui/react-alert-dialog";
+import { useEffect, useState } from "react";
+import { api } from "../api";
+import { PreviewSheet } from "../engines/html/preview";
+import { cn } from "../lib/cn";
+import { errorText } from "../lib/errors";
+import { SPACE_KIND_ICON } from "../lib/space-kind";
+import { SPACE_KIND_TINT } from "../lib/space-kind-style";
+import { track } from "../lib/track";
+import { navigate } from "../router";
+import { Button } from "../ui/button";
+import { BottomBar, ErrorNote, Loading, Page, TopBar } from "../ui/page";
+import { NewSpaceSheet } from "./new-space-sheet";
+import { storeUrl } from "./store";
+import { CATEGORY_ICON, CATEGORY_TINT, templateTint } from "./store-parts";
+
+/**
+ * 스토어의 앱 하나(결정 2026-12-14): 큰 소개 → 이런 앱이에요(예시·미리 써 보기) → 가져오면 → 공간에 가져오기.
+ * 가져오기는 그 공간에 새 앱을 만드는 기존 흐름(/s/:id/new/:tpl)으로 보냅니다. 기록은 따라가지 않아요.
+ */
+export function StoreItemScreen(props: {
+  templateId: string;
+  spaceId: string | null;
+  me: Me | null;
+}) {
+  const [tpl, setTpl] = useState<Template | null>(null);
+  const [space, setSpace] = useState<Space | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [preview, setPreview] = useState(false);
+  const [picking, setPicking] = useState(false);
+  const [newSpace, setNewSpace] = useState(false);
+  const { spaceId, me } = props;
+
+  useEffect(() => {
+    api.templates
+      .get(props.templateId)
+      .then((t) => {
+        setTpl(t);
+        track({ name: "tpl_open", props: {} }, { template: t.id });
+      })
+      .catch((e) => setErr(errorText(e)));
+  }, [props.templateId]);
+  useEffect(() => {
+    if (!spaceId || !me) return;
+    api.spaces
+      .get(spaceId)
+      .then(setSpace)
+      .catch(() => {});
+  }, [spaceId, me]);
+
+  const back = storeUrl({ spaceId });
+  if (err) {
+    return (
+      <Page>
+        <TopBar back={back} />
+        <ErrorNote>{err}</ErrorNote>
+      </Page>
+    );
+  }
+  if (!tpl) return <Loading />;
+
+  const shareable = templateLinkShareable(tpl);
+  const blocked = space !== null && !templateFitsSpace(tpl, space.kind);
+  const target = (id: string) => `/s/${id}/new/${tpl.id}`;
+
+  const importIt = () => {
+    if (!me) {
+      track({ name: "store_import", props: { to: "login" } }, { template: tpl.id });
+      navigate(
+        `/login?next=${encodeURIComponent(window.location.pathname + window.location.search)}`,
+      );
+      return;
+    }
+    if (spaceId) {
+      track({ name: "store_import", props: { to: "space" } }, { template: tpl.id });
+      navigate(target(spaceId));
+      return;
+    }
+    setPicking(true);
+  };
+
+  return (
+    <Page>
+      <TopBar back={back} />
+      <Hero template={tpl} />
+
+      <Section title="이런 앱이에요">
+        <Sample template={tpl} />
+        {tpl.html && (
+          <Button variant="secondary" className="mt-3 w-full" onClick={() => setPreview(true)}>
+            <Eye size={18} /> 미리 써 보기
+          </Button>
+        )}
+      </Section>
+
+      <Section title="가져오면">
+        <ul className="space-y-3 rounded-[20px] border border-line bg-surface p-4">
+          <Point icon={Copy}>
+            우리 공간에 새로 하나 생겨요. 다른 사람이 남긴 기록은 따라오지 않아요.
+          </Point>
+          <Point icon={PencilSimple}>
+            {tpl.engine === "html"
+              ? "날짜·주인공 같은 설정은 가져온 뒤 앱 오른쪽 위 ⚙️에서 정해요."
+              : "이름과 문구는 가져오면서 우리에게 맞게 바꿔요."}
+          </Point>
+          <Point icon={shareable ? LinkSimple : LockSimple}>
+            {shareable
+              ? "링크로 가입하지 않은 사람도 부를 수 있어요."
+              : "기록은 공간 멤버끼리만 봐요. 링크로 공유하거나 공개 공간에 넣을 수 없어요."}
+          </Point>
+        </ul>
+      </Section>
+
+      {blocked && (
+        <p className="mt-4 rounded-md bg-[#FFF3C4] px-3 py-2 text-sm">
+          ‘{space?.name}’은 공개 공간이라 이 앱을 넣을 수 없어요.
+        </p>
+      )}
+
+      {!preview && (
+        <BottomBar>
+          <Button size="lg" onClick={importIt} disabled={blocked}>
+            {space ? `‘${space.name}’에 가져오기` : "공간에 가져오기"}
+          </Button>
+        </BottomBar>
+      )}
+
+      {preview && tpl.html && (
+        <PreviewSheet
+          html={tpl.html}
+          secrets={null}
+          title={tpl.title}
+          me={me?.displayName || "나"}
+          onClose={() => setPreview(false)}
+        >
+          <Button
+            size="lg"
+            disabled={blocked}
+            onClick={() => {
+              setPreview(false);
+              importIt();
+            }}
+          >
+            공간에 가져오기
+          </Button>
+        </PreviewSheet>
+      )}
+
+      {me && (
+        <PickSpaceSheet
+          open={picking}
+          onOpenChange={setPicking}
+          template={tpl}
+          onPick={(s) => {
+            track({ name: "store_import", props: { to: "space" } }, { template: tpl.id });
+            navigate(target(s.id));
+          }}
+          onNew={() => {
+            setPicking(false);
+            setNewSpace(true);
+          }}
+        />
+      )}
+      <NewSpaceSheet
+        open={newSpace}
+        onOpenChange={setNewSpace}
+        kind={tpl.category === "all" ? null : tpl.category}
+        next={(s) => {
+          track({ name: "store_import", props: { to: "new_space" } }, { template: tpl.id });
+          return target(s.id);
+        }}
+      />
+    </Page>
+  );
+}
+
+function Hero(props: { template: Template }) {
+  const t = props.template;
+  const I = CATEGORY_ICON[t.category];
+  return (
+    <header
+      className="rounded-[28px] px-5 pb-6 pt-7 text-center"
+      style={{ background: templateTint(t) }}
+    >
+      <span
+        aria-hidden
+        className="mx-auto flex size-24 items-center justify-center rounded-[30px] bg-white/85 text-[56px] shadow-sm"
+      >
+        {t.emoji}
+      </span>
+      <h1 className="mt-4 text-[26px] leading-tight">{t.name}</h1>
+      <p className="mx-auto mt-2 max-w-[30ch] text-[15px] text-[#5F5752]">{t.description}</p>
+      <div className="mt-4 flex flex-wrap justify-center gap-1.5">
+        <span
+          className={cn(
+            "inline-flex items-center gap-1 rounded-full bg-white/85 px-3 py-1 text-[13px] font-semibold",
+            CATEGORY_TINT[t.category].fg,
+          )}
+        >
+          <I size={14} weight="fill" aria-hidden />
+          {TEMPLATE_CATEGORY_LABEL[t.category]}
+        </span>
+        <span className="inline-flex items-center gap-1 rounded-full bg-white/85 px-3 py-1 text-[13px] font-semibold text-[#5F5752]">
+          {templateLinkShareable(t) ? (
+            <>
+              <LinkSimple size={14} weight="bold" aria-hidden /> 링크로 함께
+            </>
+          ) : (
+            <>
+              <LockSimple size={14} weight="bold" aria-hidden /> 멤버끼리
+            </>
+          )}
+        </span>
+      </div>
+    </header>
+  );
+}
+
+function Section(props: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="mt-7">
+      <h2 className="mb-3 text-[19px]">{props.title}</h2>
+      {props.children}
+    </section>
+  );
+}
+
+function Point(props: { icon: Icon; children: React.ReactNode }) {
+  const I = props.icon;
+  return (
+    <li className="flex gap-3 text-[15px]">
+      <span
+        aria-hidden
+        className="flex size-8 shrink-0 items-center justify-center rounded-full bg-[#F3EBE1] text-[#6B5E54]"
+      >
+        <I size={17} weight="bold" />
+      </span>
+      <span className="pt-1">{props.children}</span>
+    </li>
+  );
+}
+
+/** 엔진마다 실제 내용 일부를 보여 줍니다. HTML 앱은 '미리 써 보기'로 직접 눌러 봐요. */
+function Sample(props: { template: Template }) {
+  const t = props.template;
+  const cfg = t.config as Record<string, unknown>;
+  const intro = typeof cfg.intro === "string" ? cfg.intro : null;
+  const box = "rounded-[20px] border border-line bg-surface p-4";
+
+  if (t.engine === "qna") {
+    const qs = (cfg.questions as { text: string }[] | undefined) ?? [];
+    return (
+      <div className={box}>
+        {intro && <p className="text-[15px] text-muted">{intro}</p>}
+        <ol className="mt-3 space-y-2">
+          {qs.slice(0, 4).map((q, i) => (
+            <li key={q.text} className="flex gap-2.5 rounded-[14px] bg-bg px-3 py-2.5 text-[15px]">
+              <span className="font-bold text-accent">Q{i + 1}</span>
+              {q.text}
+            </li>
+          ))}
+        </ol>
+        {qs.length > 4 && <p className="mt-2 text-[13px] text-muted">외 {qs.length - 4}개 질문</p>}
+      </div>
+    );
+  }
+  if (t.engine === "quiz") {
+    const qs = (cfg as QuizConfig).questions ?? [];
+    const q = qs[0];
+    return (
+      <div className={box}>
+        {intro && <p className="text-[15px] text-muted">{intro}</p>}
+        {q && (
+          <div className="mt-3 rounded-[14px] bg-bg p-3">
+            <p className="text-[15px] font-semibold">Q1. {q.text}</p>
+            <ul className="mt-2 grid grid-cols-2 gap-1.5">
+              {q.choices.map((c) => (
+                <li
+                  key={c}
+                  className="rounded-[10px] border border-line bg-surface px-2.5 py-1.5 text-sm"
+                >
+                  {c}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        <p className="mt-2 text-[13px] text-muted">문제 {qs.length}개 · 다 풀면 점수와 순위</p>
+      </div>
+    );
+  }
+  if (t.engine === "checklist") {
+    const items = (t.seed?.items as { text: string }[] | undefined) ?? [];
+    return (
+      <div className={box}>
+        {intro && <p className="text-[15px] text-muted">{intro}</p>}
+        <ul className="mt-3 space-y-1.5">
+          {items.slice(0, 4).map((x, i) => (
+            <li key={x.text} className="flex items-center gap-2.5 text-[15px]">
+              <span
+                aria-hidden
+                className={cn(
+                  "flex size-5 items-center justify-center rounded-full border-2",
+                  i === 0 ? "border-accent bg-accent text-[11px] text-white" : "border-line",
+                )}
+              >
+                {i === 0 ? "✓" : ""}
+              </span>
+              <span className={i === 0 ? "text-muted line-through" : undefined}>{x.text}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    );
+  }
+  if (t.engine === "message") {
+    return (
+      <div className={box}>
+        {intro && <p className="text-[15px] text-muted">{intro}</p>}
+        <div className="mt-3 grid grid-cols-2 gap-2" aria-hidden>
+          {["생일 축하해! 🎉", "늘 고마워요 💛"].map((m, i) => (
+            <span
+              key={m}
+              className={cn(
+                "rounded-[14px] p-3 text-sm shadow-sm",
+                i === 0 ? "-rotate-1 bg-[#FFE6DA]" : "rotate-1 bg-[#FFF3C4]",
+              )}
+            >
+              {m}
+            </span>
+          ))}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <p className={cn(box, "text-[15px] text-muted")}>
+      {t.description} 아래 ‘미리 써 보기’로 직접 눌러 볼 수 있어요. 여기서 한 일은 저장되지 않아요.
+    </p>
+  );
+}
+
+/** 어느 공간에 넣을지: 이 앱과 같은 종류의 공간을 위로, 넣을 수 없는 공개 공간은 흐리게. 맨 아래 새 공간. */
+function PickSpaceSheet(props: {
+  open: boolean;
+  onOpenChange: (o: boolean) => void;
+  template: Template;
+  onPick: (s: Space) => void;
+  onNew: () => void;
+}) {
+  const [spaces, setSpaces] = useState<Space[] | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    if (!props.open || spaces) return;
+    api.spaces
+      .list()
+      .then((r) => setSpaces(r.spaces))
+      .catch((e) => setErr(errorText(e)));
+  }, [props.open, spaces]);
+
+  const cat = props.template.category;
+  const sorted = spaces
+    ? [...spaces].sort((a, b) => Number(b.kind === cat) - Number(a.kind === cat))
+    : [];
+
+  return (
+    <AlertDialog.Root open={props.open} onOpenChange={props.onOpenChange}>
+      <AlertDialog.Portal>
+        <AlertDialog.Overlay
+          className="fixed inset-0 z-40 bg-[rgb(41_37_36/0.45)] motion-safe:animate-[ok-fade-in_.18s_ease-out]"
+          onClick={() => props.onOpenChange(false)}
+        />
+        <AlertDialog.Content className="fixed inset-x-0 bottom-0 z-50 mx-auto max-h-[88dvh] w-full max-w-md overflow-y-auto rounded-t-[28px] bg-surface px-5 pb-[calc(20px+env(safe-area-inset-bottom))] pt-2.5 text-ink shadow-[0_-8px_32px_rgb(41_37_36/0.18)] motion-safe:animate-[ok-sheet-up_.24s_cubic-bezier(.2,.8,.2,1)]">
+          <div aria-hidden className="mx-auto h-1.5 w-10 rounded-full bg-line" />
+          <div className="mt-3 flex items-center">
+            <AlertDialog.Title className="flex-1 font-display text-[25px] leading-tight">
+              어느 공간에 넣을까요?
+            </AlertDialog.Title>
+            <AlertDialog.Cancel asChild>
+              <button
+                type="button"
+                aria-label="닫기"
+                className="flex size-10 items-center justify-center rounded-full bg-[#F3EBE1] text-ink hover:bg-[#EADFD2] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+              >
+                <X size={20} weight="bold" />
+              </button>
+            </AlertDialog.Cancel>
+          </div>
+          <AlertDialog.Description className="mt-1 text-[15px] text-muted">
+            ‘{props.template.name}’을 넣을 공간을 골라요.
+          </AlertDialog.Description>
+          {err && (
+            <div className="mt-3">
+              <ErrorNote>{err}</ErrorNote>
+            </div>
+          )}
+          {spaces === null && !err ? (
+            <Loading />
+          ) : (
+            <ul className="mt-4 space-y-2">
+              {sorted.map((s) => {
+                const ok = templateFitsSpace(props.template, s.kind);
+                return (
+                  <li key={s.id}>
+                    <button
+                      type="button"
+                      disabled={!ok}
+                      onClick={() => props.onPick(s)}
+                      className="flex w-full items-center gap-3 rounded-[18px] border border-line p-3 text-left transition hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40 disabled:opacity-50"
+                    >
+                      <KindBadge kind={s.kind} />
+                      <span className="min-w-0 flex-1">
+                        <span className="block truncate font-semibold">{s.name}</span>
+                        <span className="block text-[13px] text-muted">
+                          {ok
+                            ? `${SPACE_KIND_LABEL[s.kind]} · 앱 ${s.appCount}개`
+                            : "공개 공간에는 넣을 수 없는 앱이에요"}
+                        </span>
+                      </span>
+                      {ok && <CaretRight size={18} className="text-muted" />}
+                    </button>
+                  </li>
+                );
+              })}
+              <li>
+                <button
+                  type="button"
+                  onClick={props.onNew}
+                  className="flex w-full items-center gap-3 rounded-[18px] border-2 border-dashed border-[#E2D5C5] p-3 text-left text-[15px] font-semibold transition hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+                >
+                  <span className="flex size-10 items-center justify-center rounded-full bg-accent text-white">
+                    <Plus size={20} weight="bold" />
+                  </span>
+                  새 공간 만들어 넣기
+                </button>
+              </li>
+            </ul>
+          )}
+        </AlertDialog.Content>
+      </AlertDialog.Portal>
+    </AlertDialog.Root>
+  );
+}
+
+function KindBadge(props: { kind: SpaceKind }) {
+  const I = SPACE_KIND_ICON[props.kind];
+  const tint = SPACE_KIND_TINT[props.kind];
+  return (
+    <span
+      aria-hidden
+      className={cn(
+        "flex size-10 shrink-0 items-center justify-center rounded-full",
+        tint.bg,
+        tint.fg,
+      )}
+    >
+      <I size={20} weight="fill" />
+    </span>
+  );
+}

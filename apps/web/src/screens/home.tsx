@@ -6,16 +6,17 @@ import {
   type Space,
   type SpaceKind,
 } from "@ourkit/schema";
-import { CaretRight, ChatCircleText, CheckCircle, UserCircle } from "@phosphor-icons/react";
+import { CaretRight, ChatCircleText, CheckCircle } from "@phosphor-icons/react";
 import { useEffect, useState } from "react";
 import { api } from "../api";
 import { errorText } from "../lib/errors";
 import { SPACE_KIND_OPTIONS, SpaceKindIcon, firstSpaceName } from "../lib/space-kind";
 import { track } from "../lib/track";
-import { Link, navigate } from "../router";
+import { navigate } from "../router";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { ErrorNote, Loading, Page } from "../ui/page";
+import { TabBar } from "../ui/tab-bar";
 import { HomeSpaces } from "./home-spaces";
 
 export function HomeScreen(props: { me: Me }) {
@@ -32,15 +33,6 @@ export function HomeScreen(props: { me: Me }) {
     <Page>
       <header className="flex h-14 items-center">
         <span className="font-display text-2xl">Ourkit</span>
-        <span className="flex-1" />
-        <Link
-          to="/me"
-          aria-label="내 정보"
-          className="inline-flex h-11 max-w-[60%] items-center gap-1.5 rounded-full border border-line bg-surface pl-4 pr-1.5 text-[15px] font-semibold text-ink shadow-sm transition hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-        >
-          <span className="truncate">{props.me.displayName}</span>
-          <UserCircle size={30} weight="fill" className="shrink-0 text-accent" />
-        </Link>
       </header>
       <FixedReports />
       <FeedbackReplies />
@@ -52,6 +44,7 @@ export function HomeScreen(props: { me: Me }) {
       ) : (
         <HomeSpaces displayName={props.me.displayName} spaces={spaces} error={err} />
       )}
+      <TabBar current="home" />
     </Page>
   );
 }

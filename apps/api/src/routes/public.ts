@@ -5,13 +5,20 @@ import { errors } from "../lib/http";
 import { findOpenLink } from "../services/app-access";
 import { linkPreviewOf } from "../services/link-preview";
 import { getPublicPage } from "../services/space-page";
+import { templateUses } from "../services/template-uses";
 import type { AppEnv, Deps } from "../types";
 
 /** 로그인 없이 읽는 공개 정보: 템플릿 목록, 공유 링크 미리보기(OG), 공개 공간 페이지. */
 export function publicRoutes(deps: Deps) {
   const r = new Hono<AppEnv>();
 
-  r.get("/templates", (c) => c.json({ templates: TEMPLATES.map(toTemplateSummary) }));
+  /** 스토어 목록: 템플릿 요약 + 만든 앱 수(uses). */
+  r.get("/templates", async (c) => {
+    const uses = await templateUses(c.var.db);
+    return c.json({
+      templates: TEMPLATES.map((t) => ({ ...toTemplateSummary(t), uses: uses.get(t.id) ?? 0 })),
+    });
+  });
   r.get("/templates/:id", (c) => {
     const t = findTemplate(c.req.param("id"));
     if (!t) throw errors.notFound();

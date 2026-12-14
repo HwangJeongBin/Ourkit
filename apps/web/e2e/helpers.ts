@@ -40,9 +40,35 @@ export async function openTemplate(page: Page, templateName: string | RegExp) {
     .getByRole("link", { name: /내 공간/ })
     .first()
     .click();
-  await page.getByRole("link", { name: /새 앱 만들기/ }).click();
-  await page.getByRole("link", { name: templateName }).click();
+  await pickTemplate(page, templateName);
   await expect(page.getByLabel("제목", { exact: true })).toBeVisible();
+}
+
+/**
+ * 공간 화면에서 '새 앱 만들기'를 눌러 앱을 고릅니다(결정 2026-12-14).
+ * 추천 4개에 있으면 바로 누르고, 없으면 '스토어에서 더 보기' → 분류를 돌며 찾아 그 공간에 가져옵니다.
+ */
+export async function pickTemplate(page: Page, name: string | RegExp) {
+  await page.getByRole("link", { name: /새 앱 만들기/ }).click();
+  const more = page.getByRole("link", { name: "스토어에서 더 보기" });
+  await expect(more).toBeVisible();
+  const direct = page.getByRole("link", { name });
+  if ((await direct.count()) > 0) {
+    await direct.first().click();
+    return;
+  }
+  await more.click();
+  for (const chip of ["커플", "친구·모임", "가족", "기타"]) {
+    const button = page.getByRole("button", { name: chip, exact: true });
+    await button.click();
+    await expect(button).toHaveAttribute("aria-pressed", "true");
+    const item = page.getByRole("link", { name });
+    if ((await item.count()) > 0) {
+      await item.first().click();
+      break;
+    }
+  }
+  await page.getByRole("button", { name: /’에 가져오기$/ }).click();
 }
 
 /** 앱 화면에서 공유 화면으로 가 링크를 켜고 주소를 돌려줍니다. */

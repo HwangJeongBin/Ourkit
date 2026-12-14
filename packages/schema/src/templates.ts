@@ -15,7 +15,10 @@ import {
  * 기획서의 MVP 템플릿 6개(엔진 4개).
  */
 
-/** all: 커플·친구·가족 어느 공간에도 맞는 공통 템플릿(저녁 메뉴 정하기처럼). */
+/**
+ * all: 커플·친구·가족 어디에도 딱 맞지 않거나 어느 공간에나 맞는 앱(저녁 메뉴 정하기처럼).
+ * 스토어에서는 '기타'로 보이고, 공간의 추천에는 어느 종류에서나 함께 나옵니다.
+ */
 export const TemplateCategory = z.enum(["couple", "friends", "family", "all"]);
 export type TemplateCategory = z.infer<typeof TemplateCategory>;
 
@@ -24,8 +27,11 @@ export const TEMPLATE_CATEGORY_LABEL: Record<TemplateCategory, string> = {
   couple: "커플",
   friends: "친구·모임",
   family: "가족",
-  all: "공통",
+  all: "기타",
 };
+
+/** 스토어 분류 칩 순서('전체' 다음). 결정 2026-12-14: 커플·친구·가족 + 범주 밖은 기타. */
+export const STORE_CATEGORIES: readonly TemplateCategory[] = ["couple", "friends", "family", "all"];
 
 export const TemplateSummary = z.object({
   id: z.string(),
@@ -34,6 +40,10 @@ export const TemplateSummary = z.object({
   name: z.string(),
   description: z.string(),
   emoji: z.string(),
+  /** 스토어 카드 바탕색(프리셋)과 이모지 */
+  theme: AppTheme.optional(),
+  /** 이 템플릿으로 만든 앱 수(지운 앱 제외). 스토어 정렬·표시용, 목록 응답에만 */
+  uses: z.number().int().min(0).optional(),
 });
 export type TemplateSummary = z.infer<typeof TemplateSummary>;
 
@@ -295,6 +305,7 @@ export function toTemplateSummary(t: Template): TemplateSummary {
     name: t.name,
     description: t.description,
     emoji: t.emoji,
+    theme: t.theme,
   };
 }
 
@@ -348,6 +359,22 @@ export function isUserMadeHtml(engine: string, config: unknown): boolean {
 /** 템플릿으로 만든 앱을 링크로 공유할 수 있는지. 기본 엔진 앱은 모두 되고 HTML 은 멤버 전용만 빠짐. */
 export function templateLinkShareable(t: Pick<TemplateSummary, "id" | "engine">): boolean {
   return t.engine !== "html" || !HTML_MEMBER_ONLY_TEMPLATES.includes(t.id);
+}
+
+/** 이 종류의 공간에 넣을 수 있는지. 공개 공간에는 링크로 공유할 수 있는 앱만 들어갑니다. */
+export function templateFitsSpace(
+  t: Pick<TemplateSummary, "id" | "engine">,
+  kind: "couple" | "friends" | "family" | "public",
+): boolean {
+  return kind !== "public" || templateLinkShareable(t);
+}
+
+/** 많이 쓰는 순(같으면 원래 순서). 스토어와 공간 추천이 함께 씁니다. */
+export function byUses<T extends Pick<TemplateSummary, "uses">>(list: readonly T[]): T[] {
+  return list
+    .map((t, i) => ({ t, i }))
+    .sort((a, b) => (b.t.uses ?? 0) - (a.t.uses ?? 0) || a.i - b.i)
+    .map((x) => x.t);
 }
 
 /**

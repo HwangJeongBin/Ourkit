@@ -1,0 +1,73 @@
+import { expect, test } from "@playwright/test";
+import { devLogin, shot } from "./helpers";
+
+test.use({ viewport: { width: 360, height: 740 } });
+
+/**
+ * 스토어 1단계(결정 2026-12-14): 로그인 없이 구경, 분류(전체·커플·친구·모임·가족·기타),
+ * 앱 소개, 가져오기는 로그인 → 공간 고르기 → 그 공간의 만들기 화면.
+ */
+test("로그인 없이 스토어를 구경하고, 가져오려면 로그인", async ({ page }) => {
+  await page.goto("/store");
+  await expect(page.getByRole("heading", { name: "스토어", level: 1 })).toBeVisible();
+  const chips = page.getByRole("list", { name: "분류" });
+  for (const c of ["전체", "커플", "친구·모임", "가족", "기타"]) {
+    await expect(chips.getByRole("button", { name: c, exact: true })).toBeVisible();
+  }
+  await expect(chips.getByRole("button", { name: "전체", exact: true })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  // 로그인 전에는 하단 탭도, 요청 카드도 없음
+  await expect(page.getByText("원하는 앱이 없나요?")).toHaveCount(0);
+  await shot(page, "store-all");
+
+  // 분류 칩: 주소에 남고, 그 분류 앱만
+  await chips.getByRole("button", { name: "기타", exact: true }).click();
+  await expect(page).toHaveURL(/\/store\?cat=all$/);
+  await expect(page.getByRole("link", { name: /저녁 메뉴 정하기/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: /커플 질문 기록/ })).toHaveCount(0);
+  await chips.getByRole("button", { name: "커플", exact: true }).click();
+  await expect(page).toHaveURL(/\/store\?cat=couple$/);
+  await expect(page.getByText(/^앱 6개$/)).toBeVisible();
+  await shot(page, "store-couple");
+
+  // 앱 소개
+  await page.getByRole("link", { name: /커플 질문 기록/ }).click();
+  await expect(page).toHaveURL(/\/store\/couple-questions$/);
+  await expect(page.getByRole("heading", { name: "커플 질문 기록", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "이런 앱이에요" })).toBeVisible();
+  await shot(page, "store-item");
+
+  // 가져오기 → 로그인, 로그인하면 이 화면으로 돌아옴
+  await page.getByRole("button", { name: "공간에 가져오기" }).click();
+  await expect(page).toHaveURL(/\/login\?next=/);
+  await page.getByLabel("개발용 이름").fill("스토어민지");
+  await page.getByRole("button", { name: "로그인", exact: true }).click();
+  await expect(page).toHaveURL(/\/store\/couple-questions$/);
+});
+
+test("스토어 탭에서 앱을 골라 내 공간에 가져옴", async ({ page }) => {
+  await devLogin(page, "스토어준호");
+  await page
+    .getByRole("navigation", { name: "주요 메뉴" })
+    .getByRole("link", { name: "스토어" })
+    .click();
+  await expect(page).toHaveURL(/\/store$/);
+  await expect(page.getByText("원하는 앱이 없나요?")).toBeVisible();
+
+  // HTML 앱은 미리 써 보기
+  await page.goto("/store/dinner-menu");
+  await page.getByRole("button", { name: /미리 써 보기/ }).click();
+  await expect(page.getByRole("region", { name: "미리보기" }).locator("iframe")).toBeVisible();
+  await shot(page, "store-item-preview");
+  await page.getByRole("button", { name: "미리보기 닫기" }).click();
+
+  // 공간 고르기 → 그 공간의 만들기 화면
+  await page.getByRole("button", { name: "공간에 가져오기" }).click();
+  const pick = page.getByRole("alertdialog", { name: "어느 공간에 넣을까요?" });
+  await expect(pick).toBeVisible();
+  await shot(page, "store-pick-space");
+  await pick.getByRole("button", { name: /내 공간/ }).click();
+  await expect(page).toHaveURL(/\/s\/[0-9a-f-]{36}\/new\/dinner-menu$/);
+});

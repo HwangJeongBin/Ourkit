@@ -1,5 +1,5 @@
 import { type FrameLocator, type Page, expect, test } from "@playwright/test";
-import { devLogin, shot } from "./helpers";
+import { devLogin, pickTemplate, shot } from "./helpers";
 
 /**
  * 기본 HTML 템플릿 11개(2-7, 기념일은 2단계 ⑤, 같이 보며 하트는 ⑫ 3-3, 저녁 메뉴는 6+1): 소개 → 미리보기 → 공간에 올리기 → 실행 → 간단한 조작.
@@ -171,8 +171,7 @@ for (const c of CASES) {
       .getByRole("link", { name: /내 공간/ })
       .first()
       .click();
-    await page.getByRole("link", { name: /새 앱 만들기/ }).click();
-    await page.getByRole("link", { name: new RegExp(c.name) }).click();
+    await pickTemplate(page, new RegExp(c.name));
 
     // 소개 화면: 설명·앱 이름 기본값
     await expect(page.getByText("이렇게 써요")).toBeVisible();

@@ -64,6 +64,8 @@
 |---|---|
 | `tpl_list_view` | category, space_kind |
 | `tpl_open` / `tpl_create` | template |
+| `store_view` | category |
+| `store_import` | template, to(space·new_space·login) |
 | `app_open` | engine, template, via(공간·링크·알림), load_ms |
 | `app_run_error` | template 또는 user, kind, sig (직접 만든 앱이 실제로 쓰다가 깨지는지) |
 | `sdk_fail` | method(`collection.add` 등), code |
@@ -162,6 +164,7 @@
 - 기록마다 붙는 `template`: 템플릿 id, 직접 만든 앱이면 `user`. 이를 위해 링크 정보(`GET /v1/l/:token`, `LinkAppInfo`)에 `templateId`를 더함.
 - 알림에 종류(`kind`: `added`·`updated`·`member`)를 실어 보냄(FCM data). 앱이 알림을 눌러 열 때 `push_open(kind)`. 예전 알림처럼 종류가 없으면 주소로 짐작(`/a/` → `app`, `/s/` → `member`).
 - `tpl_list_view`의 `category`는 공간 종류. 공간마다 한 번. `tpl_open`은 템플릿을 누를 때, `tpl_create`는 만들기에 성공한 뒤.
+- `store_view`의 `category`는 스토어 분류(전체 보기는 `all_list`, 기타 분류는 `all`). 분류마다 한 번. `store_import`는 '가져오기'를 누른 결과: 로그인으로(`login`), 고른 공간으로(`space`), 새 공간을 만들어(`new_space`). 앱 소개를 열면 `tpl_open`.
 - `link_open`은 토큰마다 한 번, `link_join`은 참여에 성공한 뒤, `link_signup_click`은 "나도 만들기"(링크 화면 위·아래, 공개 페이지 아래)를 누를 때.
 - `push_prompt`: 알림 띠에서 켜기 결과(`on`·`deny`)와 '나중에'(`later`).
 - `stats`는 4장의 일곱 가지. 표는 글자로 출력(한글은 두 칸으로 맞춤), 빈 표는 "(아직 없음)". 사람 수는 사용자 id, 로그인 전이면 방문 id로 셈.

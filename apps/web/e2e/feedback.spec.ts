@@ -4,7 +4,7 @@ import { devLogin, shot } from "./helpers";
 
 /**
  * 의견 보내기·템플릿 요청(4+1, 360px):
- * 템플릿 목록 맨 아래 "원하는 템플릿이 없나요?" → 템플릿 요청이 골라진 채 열림 → 보내면 공간 종류와 함께 감
+ * 새 앱 만들기 맨 아래 "원하는 앱이 없나요?" → 템플릿 요청이 골라진 채 열림 → 보내면 공간 종류와 함께 감
  * → 돌아가기는 템플릿 목록으로. 내 정보에서도 들어감. 운영자가 답하면(mod reply) 홈에서 한 번 보여 줌.
  */
 const ADMIN_DB =
@@ -22,8 +22,8 @@ test("템플릿 요청 → 의견 보내기 → 답이 오면 홈에서 한 번"
   const spaceUrl = new URL(page.url()).pathname;
   await page.getByRole("link", { name: /새 앱 만들기/ }).click();
 
-  // ① 템플릿 목록 맨 아래에서 요청
-  await page.getByRole("link", { name: /원하는 템플릿이 없나요/ }).click();
+  // ① 새 앱 만들기 맨 아래에서 요청
+  await page.getByRole("link", { name: /원하는 앱이 없나요/ }).click();
   await expect(page.getByRole("radio", { name: "원하는 템플릿" })).toBeChecked();
   const send = page.getByRole("button", { name: "보내기", exact: true });
   await expect(send).toBeDisabled();

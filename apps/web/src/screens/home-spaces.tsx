@@ -12,9 +12,10 @@ import { cn } from "../lib/cn";
 import { SPACE_KIND_ICON } from "../lib/space-kind";
 import { SPACE_KIND_TINT } from "../lib/space-kind-style";
 import { track } from "../lib/track";
-import { Link, navigate } from "../router";
+import { Link } from "../router";
 import { ErrorNote, Loading } from "../ui/page";
 import { NewSpaceSheet } from "./new-space-sheet";
+import { templateTint } from "./store-parts";
 
 /** 홈 '이런 앱도 만들 수 있어요'에 보이는 템플릿(종류마다 하나, 공통 하나). */
 const SUGGESTED_TEMPLATES = ["bucket-list", "surprise-rolling", "chore-chart", "dinner-menu"];
@@ -46,14 +47,6 @@ export function HomeSpaces(props: {
   const openSheet = (kind: SpaceKind | null, next?: (s: Space) => string) => {
     track({ name: "space_create_start", props: {} });
     setSheet({ kind, next });
-  };
-
-  /** 추천 앱: 맞는 종류의 공간이 있으면 그 공간에서 바로 만들고, 없으면 그 종류로 새 공간부터. */
-  const startTemplate = (id: string, category: TemplateCategory) => {
-    const target =
-      category === "all" ? (groups[0] ?? publics[0]) : groups.find((s) => s.kind === category);
-    if (target) navigate(`/s/${target.id}/new/${id}`);
-    else openSheet(category === "all" ? null : category, (s) => `/s/${s.id}/new/${id}`);
   };
 
   const name = props.displayName.trim();
@@ -137,25 +130,32 @@ export function HomeSpaces(props: {
             )}
           </Section>
 
-          <Section id="suggested-apps" title="이런 앱도 만들 수 있어요">
+          <Section
+            id="suggested-apps"
+            title="이런 앱도 만들 수 있어요"
+            more={
+              <Link
+                to="/store"
+                className="inline-flex items-center gap-0.5 rounded-full px-2 py-1 text-[13px] font-semibold text-muted hover:bg-ink/5 hover:text-ink"
+              >
+                스토어 <CaretRight size={13} weight="bold" />
+              </Link>
+            }
+          >
             <ul className="-mx-4 flex snap-x gap-2.5 overflow-x-auto px-4 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
               {SUGGESTED_TEMPLATES.map((id) => {
                 const t = findTemplate(id);
                 if (!t) return null;
-                const tint = t.category === "all" ? null : SPACE_KIND_TINT[t.category];
                 return (
                   <li key={id} className="snap-start">
-                    <button
-                      type="button"
-                      onClick={() => startTemplate(t.id, t.category)}
+                    <Link
+                      to={`/store/${t.id}`}
                       className="flex h-full w-[136px] shrink-0 flex-col rounded-[18px] border border-line bg-surface p-3.5 text-left transition hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
                     >
                       <span
                         aria-hidden
-                        className={cn(
-                          "flex size-11 items-center justify-center rounded-full text-[22px]",
-                          tint ? tint.bg : "bg-[#F3EBE1]",
-                        )}
+                        className="flex size-11 items-center justify-center rounded-full text-[22px]"
+                        style={{ background: templateTint(t) }}
                       >
                         {t.emoji}
                       </span>
@@ -165,7 +165,7 @@ export function HomeSpaces(props: {
                       <span className="mt-1 block text-xs text-muted">
                         {CATEGORY_TAG[t.category]}
                       </span>
-                    </button>
+                    </Link>
                   </li>
                 );
               })}
@@ -185,7 +185,13 @@ export function HomeSpaces(props: {
   );
 }
 
-function Section(props: { id: string; title: string; count?: number; children: ReactNode }) {
+function Section(props: {
+  id: string;
+  title: string;
+  count?: number;
+  more?: ReactNode;
+  children: ReactNode;
+}) {
   return (
     <section aria-labelledby={props.id} className="mt-7">
       <div className="mb-3 flex items-center gap-2">
@@ -200,6 +206,7 @@ function Section(props: { id: string; title: string; count?: number; children: R
             {props.count}
           </span>
         )}
+        {props.more && <span className="ml-auto">{props.more}</span>}
       </div>
       {props.children}
     </section>

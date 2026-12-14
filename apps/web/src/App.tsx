@@ -21,6 +21,8 @@ import { PrivacyScreen } from "./screens/privacy";
 import { PublicPageScreen } from "./screens/public-page";
 import { ShareScreen } from "./screens/share";
 import { SpaceScreen } from "./screens/space";
+import { StoreScreen } from "./screens/store";
+import { StoreItemScreen } from "./screens/store-item";
 import { TemplatesScreen } from "./screens/templates";
 import { Loading, Page } from "./ui/page";
 import { ToastProvider } from "./ui/toast";
@@ -44,7 +46,17 @@ function useMe() {
 }
 
 /** 로그인 없이 보는 화면 */
-const OPEN_SCREENS = new Set(["link", "publicPage", "privacy", "invite", "login", "notFound"]);
+const OPEN_SCREENS = new Set([
+  "link",
+  "publicPage",
+  "privacy",
+  "invite",
+  "login",
+  "notFound",
+  // 스토어는 로그인 없이 둘러보고 가져오기만 로그인(결정 2026-12-14)
+  "store",
+  "storeItem",
+]);
 
 /** 사용 기록에 남길 화면 이름. 로그인이 필요한 화면을 로그인 전에 열면 로그인 화면이 보이므로 login. */
 function shownScreen(route: string, me: Me | null | undefined): string | null {
@@ -114,6 +126,14 @@ function LoggedRoutes(props: {
       <Page className="pt-24 text-center text-muted">
         <p>페이지를 찾을 수 없어요.</p>
       </Page>
+    );
+  }
+  if (route.name === "store") {
+    return <StoreScreen category={route.category} spaceId={route.spaceId} me={me} />;
+  }
+  if (route.name === "storeItem") {
+    return (
+      <StoreItemScreen key={path} templateId={route.templateId} spaceId={route.spaceId} me={me} />
     );
   }
   // 여기부터는 로그인이 필요한 화면

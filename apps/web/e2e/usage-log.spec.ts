@@ -1,5 +1,5 @@
 import { type Page, expect, test } from "@playwright/test";
-import { devLogin, turnOnLink } from "./helpers";
+import { devLogin, pickTemplate, turnOnLink } from "./helpers";
 
 test.use({ viewport: { width: 360, height: 740 } });
 
@@ -178,8 +178,7 @@ test("템플릿·앱·링크 기록", async ({ page, browser }) => {
     .getByRole("link", { name: /내 공간/ })
     .first()
     .click();
-  await page.getByRole("link", { name: /새 앱 만들기/ }).click();
-  await page.getByRole("link", { name: /가족 여행 일정표/ }).click();
+  await pickTemplate(page, /가족 여행 일정표/);
   await page.getByRole("button", { name: "공간에 올리기" }).click();
   await expect(page).toHaveURL(/\/a\/[0-9a-f-]{36}$/);
   const run = page.frameLocator('iframe[title="가족 여행 일정표"]');

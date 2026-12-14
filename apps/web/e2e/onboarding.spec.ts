@@ -1,11 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { devLogin, joinAsGuest, shot } from "./helpers";
+import { devLogin, joinAsGuest, pickTemplate, shot } from "./helpers";
 
 test.use({ viewport: { width: 360, height: 740 } });
 
 /**
  * 처음 온 사람의 홈(2026-12-13): 공간이 없으면 '누구와 쓸까요?' 4개 중 하나만 고르면
- * 이름을 묻지 않고 공간이 생기고 그 종류의 템플릿 고르기로 감.
+ * 이름을 묻지 않고 공간이 생기고 그 종류의 새 앱 만들기로 감.
  */
 test("처음 온 사람은 누구와 쓸지 고르면 바로 공간이 생기고 템플릿을 봄", async ({ page }) => {
   await devLogin(page, "처음민지", { space: false });
@@ -18,7 +18,7 @@ test("처음 온 사람은 누구와 쓸지 고르면 바로 공간이 생기고
 
   await page.getByRole("button", { name: /커플/ }).click();
   await expect(page).toHaveURL(/\/s\/[0-9a-f-]{36}\/new$/);
-  await expect(page.getByRole("heading", { name: "커플 템플릿" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "커플에 어울리는 앱" })).toBeVisible();
   const spaceUrl = page.url().replace(/\/new$/, "");
 
   // 아직 혼자인 공간: 앱이 없을 때는 초대를 권하지 않음
@@ -27,8 +27,7 @@ test("처음 온 사람은 누구와 쓸지 고르면 바로 공간이 생기고
   await expect(page.getByText("이제 함께 쓸 사람을 불러 보세요")).toHaveCount(0);
 
   // 첫 앱을 만들면 초대를 권함
-  await page.getByRole("link", { name: /새 앱 만들기/ }).click();
-  await page.getByRole("link", { name: /나에 대해 답해줘/ }).click();
+  await pickTemplate(page, /나에 대해 답해줘/);
   await page.getByLabel("제목", { exact: true }).fill("우리 첫 질문");
   await page.getByRole("button", { name: "저장하고 공간에 올리기" }).click();
   await expect(page).toHaveURL(/\/a\/[0-9a-f-]{36}$/);
@@ -102,7 +101,7 @@ test("초대로 가입한 사람은 온보딩 없이 초대받은 공간을 봄"
   await expect(friend).toHaveURL(/\/s\/[0-9a-f-]{36}$/);
   await friend.goto("/");
   await expect(friend.getByRole("heading", { name: "내 공간" })).toBeVisible();
-  await expect(friend.getByRole("link", { name: /내 공간/ })).toBeVisible();
+  await expect(friend.getByRole("link", { name: /^내 공간 친구·모임/ })).toBeVisible();
   await expect(friend.getByRole("heading", { name: "누구와 쓸까요?" })).toHaveCount(0);
   await ctx.close();
 });
