@@ -5,14 +5,7 @@ import {
   findTemplate,
   isGroupSpace,
 } from "@ourkit/schema";
-import {
-  CaretRight,
-  type Icon,
-  Plus,
-  SquaresFour,
-  Storefront,
-  UsersThree,
-} from "@phosphor-icons/react";
+import { CaretRight, Plus, Storefront } from "@phosphor-icons/react";
 import { type ReactNode, useState } from "react";
 import { cn } from "../lib/cn";
 import { SPACE_KIND_ICON } from "../lib/space-kind";
@@ -49,12 +42,11 @@ export function HomeSpaces(props: {
   };
 
   const name = props.displayName.trim();
-  const appCount = spaces?.reduce((n, s) => n + s.appCount, 0) ?? 0;
   return (
     <>
       <HomeHero
         greeting={`${name ? `${name}님, ` : ""}오늘은 뭘 같이 해 볼까요?`}
-        stats={spaces ? { spaces: spaces.length, apps: appCount } : null}
+        spaces={spaces}
       />
       {props.error && (
         <div className="mt-3">
@@ -198,79 +190,54 @@ function Section(props: {
   );
 }
 
-/** 머리 콜라주 자리: 오른쪽 위에 기울여 흩어 놓은 공간 종류 아이콘 네 개(스토어 머리와 같은 결) */
-const COLLAGE: readonly {
-  kind: SpaceKind;
-  top: number;
-  right: number;
-  size: number;
-  rotate: number;
-  delay: string;
-}[] = [
-  { kind: "couple", top: 18, right: 18, size: 60, rotate: 8, delay: "0s" },
-  { kind: "friends", top: 14, right: 94, size: 42, rotate: -12, delay: "1.2s" },
-  { kind: "family", top: 70, right: 86, size: 46, rotate: -8, delay: "0.6s" },
-  { kind: "public", top: 90, right: 14, size: 50, rotate: -4, delay: "1.8s" },
-];
-
-/** 홈 머리: 따뜻한 그라데이션 위에 인사·제목·요약, 오른쪽에 공간 종류 콜라주(스토어 머리를 참고, 2026-12-14) */
-function HomeHero(props: { greeting: string; stats: { spaces: number; apps: number } | null }) {
+/**
+ * 홈 머리(2026-12-14 다시): 스토어처럼 큰 그라데이션 카드 대신, 아래 타일과 같은 크림 바탕에 바로 얹어요.
+ * 인사 → 형광펜 밑줄을 그은 '내 공간' → 내가 든 공간 종류 배지를 겹쳐 놓고 공간·앱 수.
+ */
+function HomeHero(props: { greeting: string; spaces: Space[] | null }) {
+  const spaces = props.spaces;
+  const shown = spaces?.slice(0, 4) ?? [];
+  const more = (spaces?.length ?? 0) - shown.length;
+  const apps = spaces?.reduce((n, s) => n + s.appCount, 0) ?? 0;
   return (
-    <section
-      aria-labelledby="home-title"
-      className="relative mt-2 overflow-hidden rounded-[28px] px-5 pb-5 pt-6"
-      style={{ background: "linear-gradient(140deg, #FFF0D6 0%, #FFE4DE 50%, #E2F2E8 100%)" }}
-    >
-      <span
-        aria-hidden
-        className="pointer-events-none absolute -left-10 -top-12 size-40 rounded-full bg-white/40 blur-2xl"
-      />
-      <p className="relative text-[13px] font-semibold text-accent">우리끼리 쓰는 공간</p>
-      <h1 id="home-title" className="relative mt-1 text-[34px] leading-none">
-        내 공간
+    <section aria-labelledby="home-title" className="mt-3">
+      <p className="text-[15px] text-muted">{props.greeting}</p>
+      <h1 id="home-title" className="mt-1.5 text-[34px] leading-none">
+        <span className="bg-[linear-gradient(transparent_62%,#FFDCCB_62%,#FFDCCB_92%,transparent_92%)] px-0.5">
+          내 공간
+        </span>
       </h1>
-      <p className="relative mt-3 max-w-[11.5rem] text-[14px] leading-snug text-[#5F5752]">
-        {props.greeting}
-      </p>
-      {props.stats && (
-        <ul className="relative mt-4 flex gap-1.5" aria-label="내 공간 요약">
-          <HeroPill icon={UsersThree}>공간 {props.stats.spaces}개</HeroPill>
-          <HeroPill icon={SquaresFour}>앱 {props.stats.apps}개</HeroPill>
-        </ul>
-      )}
-      {COLLAGE.map((c) => {
-        const I = SPACE_KIND_ICON[c.kind];
-        return (
-          <span
-            key={c.kind}
-            aria-hidden
-            className="absolute"
-            style={{ top: c.top, right: c.right, transform: `rotate(${c.rotate}deg)` }}
-          >
-            <span
-              className={cn(
-                "flex items-center justify-center rounded-[30%] border-[3px] border-white shadow-[0_6px_16px_rgba(70,40,30,0.12)] motion-safe:animate-[ok-float_3.6s_ease-in-out_infinite_alternate]",
-                SPACE_KIND_TINT[c.kind].bg,
-                SPACE_KIND_TINT[c.kind].fg,
-              )}
-              style={{ width: c.size, height: c.size, animationDelay: c.delay }}
-            >
-              <I size={Math.round(c.size * 0.46)} weight="fill" />
-            </span>
+      {spaces && spaces.length > 0 && (
+        <div className="mt-3.5 flex items-center gap-2.5">
+          <span aria-hidden className="flex">
+            {shown.map((s, i) => {
+              const I = SPACE_KIND_ICON[s.kind];
+              return (
+                <span
+                  key={s.id}
+                  className={cn(
+                    "flex size-8 items-center justify-center rounded-full border-2 border-bg",
+                    SPACE_KIND_TINT[s.kind].bg,
+                    SPACE_KIND_TINT[s.kind].fg,
+                    i > 0 && "-ml-2",
+                  )}
+                >
+                  <I size={15} weight="fill" />
+                </span>
+              );
+            })}
+            {more > 0 && (
+              <span className="-ml-2 flex size-8 items-center justify-center rounded-full border-2 border-bg bg-[#F3EBE1] text-[11px] font-bold text-muted">
+                +{more}
+              </span>
+            )}
           </span>
-        );
-      })}
+          <span className="text-[13px] font-semibold text-muted">
+            공간 {spaces.length}개 · 앱 {apps}개
+          </span>
+        </div>
+      )}
     </section>
-  );
-}
-
-function HeroPill(props: { icon: Icon; children: ReactNode }) {
-  const I = props.icon;
-  return (
-    <li className="inline-flex items-center gap-1 rounded-full bg-white/75 px-2.5 py-1 text-[12px] font-semibold text-[#5F5752]">
-      <I size={13} weight="bold" aria-hidden />
-      {props.children}
-    </li>
   );
 }
 
