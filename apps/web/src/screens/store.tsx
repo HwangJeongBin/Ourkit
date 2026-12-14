@@ -10,17 +10,22 @@ import {
   sortTemplates,
   templateFitsSpace,
 } from "@ourkit/schema";
-import { CaretRight, type Icon, LinkSimple, PencilSimple, Sparkle } from "@phosphor-icons/react";
+import {
+  ArrowLeft,
+  CaretRight,
+  type Icon,
+  LinkSimple,
+  PencilSimple,
+  Sparkle,
+} from "@phosphor-icons/react";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
-import { SPACE_KIND_ICON } from "../lib/space-kind";
-import { SPACE_KIND_TINT } from "../lib/space-kind-style";
 import { track } from "../lib/track";
 import { Link, navigate } from "../router";
 import { Card } from "../ui/card";
-import { ErrorNote, Page, TopBar } from "../ui/page";
+import { ErrorNote, Page } from "../ui/page";
 import { TabBar } from "../ui/tab-bar";
 import {
   AppThumb,
@@ -63,7 +68,7 @@ function todayIndex(n: number): number {
 /**
  * 스토어(결정 2026-12-14): 로그인 없이 둘러보고, 가져오기만 로그인.
  * 머리(앱 이모지 콜라주) → 분류 칩(전체·커플·친구·모임·가족·기타) → 오늘의 추천(전체일 때) → 정렬(인기·최신·이름)한 2칸 격자.
- * 공간에서 '스토어에서 더 보기'로 오면 그 공간 이름을 위에 띄우고, 공개 공간이면 넣을 수 있는 앱만 보여 줍니다.
+ * 공간에서 '스토어에서 더 보기'로 오면 같은 모습에 하단 탭만 빼고(전체 분류로 시작), 공개 공간이면 넣을 수 있는 앱만 보여 줍니다.
  */
 export function StoreScreen(props: {
   category: TemplateCategory | null;
@@ -117,19 +122,20 @@ export function StoreScreen(props: {
 
   return (
     <Page>
-      {spaceId ? (
-        <>
-          <TopBar back={`/s/${spaceId}/new`} title="스토어" />
-          {space && <SpaceBanner space={space} />}
-        </>
-      ) : (
-        <>
-          <header className="flex h-14 items-center">
-            <span className="font-display text-2xl">Ourkit</span>
-          </header>
-          <StoreHero picks={byUses(list ?? []).slice(0, 4)} />
-        </>
-      )}
+      {/* 공간에서 들어와도 기본 스토어와 같은 모습, 하단 탭만 빼고 뒤로 버튼을 둠(결정 2026-12-14) */}
+      <header className="flex h-14 items-center gap-1">
+        {spaceId && (
+          <Link
+            to={`/s/${spaceId}/new`}
+            aria-label="뒤로"
+            className="-ml-2 inline-flex size-10 items-center justify-center rounded-md hover:bg-ink/5"
+          >
+            <ArrowLeft size={22} />
+          </Link>
+        )}
+        <span className="font-display text-2xl">Ourkit</span>
+      </header>
+      <StoreHero picks={byUses(list ?? []).slice(0, 4)} />
 
       <CategoryChips current={category} onPick={(c) => go({ category: c })} />
 
@@ -340,27 +346,6 @@ function CategoryBanner(props: { category: TemplateCategory }) {
         <span className="block text-[13px] leading-snug text-[#5F5752]">
           {CATEGORY_ABOUT[props.category]}
         </span>
-      </span>
-    </div>
-  );
-}
-
-function SpaceBanner(props: { space: Space }) {
-  const I = SPACE_KIND_ICON[props.space.kind];
-  const tint = SPACE_KIND_TINT[props.space.kind];
-  return (
-    <div className={cn("flex items-center gap-3 rounded-[20px] p-3.5", tint.bg)}>
-      <span
-        aria-hidden
-        className={cn(
-          "flex size-10 shrink-0 items-center justify-center rounded-full bg-white",
-          tint.fg,
-        )}
-      >
-        <I size={20} weight="fill" />
-      </span>
-      <span className="min-w-0 flex-1 text-[15px]">
-        <b className="font-bold">{props.space.name}</b>에 넣을 앱을 골라요
       </span>
     </div>
   );

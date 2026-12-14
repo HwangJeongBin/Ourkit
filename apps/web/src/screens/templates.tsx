@@ -94,11 +94,7 @@ export function TemplatesScreen(props: { spaceId: string; sort: StoreSort }) {
               ))}
             </CardGrid>
             <Link
-              to={storeUrl({
-                category: group ? kind : null,
-                sort: props.sort,
-                spaceId: props.spaceId,
-              })}
+              to={storeUrl({ sort: props.sort, spaceId: props.spaceId })}
               className="mt-3 flex h-12 items-center justify-center gap-1.5 rounded-[16px] border border-line bg-surface text-[15px] font-semibold shadow-sm transition hover:bg-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
             >
               <Storefront size={19} weight="fill" className="text-accent" aria-hidden />
