@@ -146,6 +146,11 @@ test("만 14세 미만이면 가입되지 않고, 이 기기에서는 다시 넣
   const year = new Date().getFullYear() - 10;
   await enterBirthDate(page, year, 1, 1);
   await expect(page.getByRole("heading", { name: "Ourkit 에 가입할 수 없어요" })).toBeVisible();
+  // 가입 대신 링크로 참여하는 길을 알려 줌
+  await expect(
+    page.getByRole("region", { name: "가입하지 않아도 함께 쓸 수 있어요" }),
+  ).toContainText("앱 링크를 보내 달라고");
+  await shot(page, "under-14");
   await page.getByRole("button", { name: "확인" }).click();
   await expect(page.getByRole("button", { name: "로그인", exact: true })).toBeVisible();
 

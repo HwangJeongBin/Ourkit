@@ -45,9 +45,21 @@ export function BirthDateScreen(props: { onDone: () => void; onLogout: () => Pro
         <h1 className="mt-4 text-xl font-semibold">Ourkit 에 가입할 수 없어요</h1>
         <p className="mt-3 text-muted">
           Ourkit 은 만 14세 이상만 가입할 수 있어요. 받은 정보는 바로 지웠어요.
-          <br />
-          친구가 보내 준 링크는 로그인 없이 열 수 있어요.
         </p>
+        {/* 만 14세 미만은 보호자 동의 대신 가입 없는 링크 참여로(결정 2026-12-14) */}
+        <section
+          aria-labelledby="no-signup-title"
+          className="mt-6 rounded-lg border border-line bg-surface p-4 text-left"
+        >
+          <h2 id="no-signup-title" className="font-semibold">
+            가입하지 않아도 함께 쓸 수 있어요
+          </h2>
+          <ul className="mt-2 list-disc space-y-1 pl-5 text-sm text-muted">
+            <li>보호자나 선생님에게 앱 링크를 보내 달라고 해요.</li>
+            <li>링크를 열면 로그인 없이 보고, 앱에 따라 체크하거나 함께 적을 수 있어요.</li>
+            <li>이름을 적는 칸에는 진짜 이름 대신 별명을 써요.</li>
+          </ul>
+        </section>
         <Button className="mt-8" size="lg" onClick={() => void props.onLogout()}>
           확인
         </Button>
