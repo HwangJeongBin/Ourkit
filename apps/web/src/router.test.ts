@@ -19,9 +19,15 @@ describe("matchRoute", () => {
     ["/a/ap/share", { name: "share", appId: "ap" }],
     ["/l/tk", { name: "link", token: "tk", standalone: false }],
     ["/p/tk", { name: "publicPage", token: "tk" }],
-    ["/store", { name: "store", category: null, spaceId: null }],
-    ["/store?cat=family&space=sp", { name: "store", category: "family", spaceId: "sp" }],
-    ["/store?cat=nope", { name: "store", category: null, spaceId: null }],
+    ["/store", { name: "store", category: null, sort: "popular", spaceId: null }],
+    [
+      "/store?cat=family&sort=new&space=sp",
+      { name: "store", category: "family", sort: "new", spaceId: "sp" },
+    ],
+    [
+      "/store?cat=nope&sort=nope",
+      { name: "store", category: null, sort: "popular", spaceId: null },
+    ],
     ["/store/about-me", { name: "storeItem", templateId: "about-me", spaceId: null }],
     ["/store/about-me?space=sp", { name: "storeItem", templateId: "about-me", spaceId: "sp" }],
     ["/store/a/b", { name: "notFound" }],

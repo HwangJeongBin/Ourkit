@@ -129,7 +129,9 @@ function LoggedRoutes(props: {
     );
   }
   if (route.name === "store") {
-    return <StoreScreen category={route.category} spaceId={route.spaceId} me={me} />;
+    return (
+      <StoreScreen category={route.category} sort={route.sort} spaceId={route.spaceId} me={me} />
+    );
   }
   if (route.name === "storeItem") {
     return (

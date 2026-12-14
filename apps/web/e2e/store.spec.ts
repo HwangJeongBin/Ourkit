@@ -10,6 +10,8 @@ test.use({ viewport: { width: 360, height: 740 } });
 test("로그인 없이 스토어를 구경하고, 가져오려면 로그인", async ({ page }) => {
   await page.goto("/store");
   await expect(page.getByRole("heading", { name: "스토어", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "오늘의 추천" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "모든 앱" })).toBeVisible();
   const chips = page.getByRole("list", { name: "분류" });
   for (const c of ["전체", "커플", "친구·모임", "가족", "기타"]) {
     await expect(chips.getByRole("button", { name: c, exact: true })).toBeVisible();
@@ -29,8 +31,25 @@ test("로그인 없이 스토어를 구경하고, 가져오려면 로그인", as
   await expect(page.getByRole("link", { name: /커플 질문 기록/ })).toHaveCount(0);
   await chips.getByRole("button", { name: "커플", exact: true }).click();
   await expect(page).toHaveURL(/\/store\?cat=couple$/);
-  await expect(page.getByText(/^앱 6개$/)).toBeVisible();
+  await expect(page.getByRole("heading", { name: "커플 앱" })).toBeVisible();
   await shot(page, "store-couple");
+
+  // 정렬: 인기순이 기본, 최신순·이름순은 주소에 남음
+  const sorts = page.getByRole("list", { name: "정렬" });
+  await expect(sorts.getByRole("button", { name: "인기순" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  await sorts.getByRole("button", { name: "이름순" }).click();
+  await expect(page).toHaveURL(/\/store\?cat=couple&sort=name$/);
+  const grid = page.getByRole("region", { name: "커플 앱" });
+  await expect(grid.getByRole("link").first()).toContainText("같이 보며 하트");
+  await sorts.getByRole("button", { name: "최신순" }).click();
+  await expect(page).toHaveURL(/\/store\?cat=couple&sort=new$/);
+  await expect(sorts.getByRole("button", { name: "최신순" })).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 
   // 앱 소개
   await page.getByRole("link", { name: /커플 질문 기록/ }).click();

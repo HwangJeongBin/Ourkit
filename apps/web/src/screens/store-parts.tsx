@@ -129,37 +129,6 @@ export function StoreCard(props: {
   );
 }
 
-/** 가로로 넘겨 보는 큰 카드(스토어 '추천 앱') */
-export function FeatureCard(props: { template: TemplateSummary; to: string; rank?: number }) {
-  const t = props.template;
-  const uses = usesText(t.uses);
-  return (
-    <Link
-      to={props.to}
-      className="flex h-full w-[248px] shrink-0 flex-col rounded-[24px] p-4 transition hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
-      style={{ background: templateTint(t) }}
-    >
-      <span className="flex items-start justify-between">
-        <span
-          aria-hidden
-          className="flex size-16 items-center justify-center rounded-[20px] bg-white/80 text-[36px] shadow-sm"
-        >
-          {t.emoji}
-        </span>
-        {!templateLinkShareable(t) && <MemberOnlyBadge />}
-      </span>
-      <span className="mt-4 line-clamp-1 text-[18px] font-bold">{t.name}</span>
-      <span className="mt-1 line-clamp-2 text-[13px] leading-snug text-[#5F5752]">
-        {t.description}
-      </span>
-      <span className="mt-auto flex items-center gap-2 pt-3">
-        <CategoryTag category={t.category} className="rounded-full bg-white/80 px-2 py-0.5" />
-        {uses && <span className="text-[12px] text-[#5F5752]">{uses}</span>}
-      </span>
-    </Link>
-  );
-}
-
 export function CardGrid(props: { children: ReactNode; label?: string }) {
   return (
     <ul aria-label={props.label} className="grid grid-cols-2 gap-3">

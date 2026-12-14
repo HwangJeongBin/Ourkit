@@ -42,6 +42,8 @@ export const TemplateSummary = z.object({
   emoji: z.string(),
   /** 스토어 카드 바탕색(프리셋)과 이모지 */
   theme: AppTheme.optional(),
+  /** 스토어에 들어온 날(YYYY-MM-DD). 최신순 정렬용 */
+  addedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   /** 이 템플릿으로 만든 앱 수(지운 앱 제외). 스토어 정렬·표시용, 목록 응답에만 */
   uses: z.number().int().min(0).optional(),
 });
@@ -82,12 +84,15 @@ const groceryTheme: AppTheme = { preset: "mint", accent: "green", emoji: "🛒" 
 
 /** HTML 템플릿(2-7): 코드는 packages/schema/templates/{id}.html, 설정은 앱 안 ⚙️ 화면에서. */
 const htmlTemplate = (
-  t: Pick<Template, "id" | "category" | "name" | "description" | "title"> & { theme: AppTheme },
+  t: Pick<Template, "id" | "addedAt" | "category" | "name" | "description" | "title"> & {
+    theme: AppTheme;
+  },
 ): Template => ({ ...t, engine: "html", emoji: t.theme.emoji, config: { theme: t.theme } });
 
 export const TEMPLATES: readonly Template[] = [
   {
     id: "couple-questions",
+    addedAt: "2026-12-04",
     engine: "qna",
     category: "couple",
     name: "커플 질문 기록",
@@ -109,6 +114,7 @@ export const TEMPLATES: readonly Template[] = [
   },
   {
     id: "bucket-list",
+    addedAt: "2026-12-04",
     engine: "checklist",
     category: "couple",
     name: "버킷리스트",
@@ -130,6 +136,7 @@ export const TEMPLATES: readonly Template[] = [
   },
   {
     id: "know-me-quiz",
+    addedAt: "2026-12-04",
     engine: "quiz",
     category: "friends",
     name: "나를 얼마나 알까 퀴즈",
@@ -155,6 +162,7 @@ export const TEMPLATES: readonly Template[] = [
   },
   {
     id: "about-me",
+    addedAt: "2026-12-04",
     engine: "qna",
     category: "friends",
     name: "나에 대해 답해줘",
@@ -176,6 +184,7 @@ export const TEMPLATES: readonly Template[] = [
   },
   {
     id: "rolling-paper",
+    addedAt: "2026-12-04",
     engine: "message",
     category: "family",
     name: "롤링페이퍼",
@@ -190,6 +199,7 @@ export const TEMPLATES: readonly Template[] = [
   },
   {
     id: "grocery-list",
+    addedAt: "2026-12-04",
     engine: "checklist",
     category: "family",
     name: "장보기 리스트",
@@ -205,6 +215,7 @@ export const TEMPLATES: readonly Template[] = [
   },
   htmlTemplate({
     id: "dinner-menu",
+    addedAt: "2026-12-13",
     category: "all",
     name: "저녁 메뉴 정하기",
     description: "당기는 메뉴를 같이 고르고, 못 정하면 룰렛으로 정해요.",
@@ -213,6 +224,7 @@ export const TEMPLATES: readonly Template[] = [
   }),
   htmlTemplate({
     id: "balance-game",
+    addedAt: "2026-12-06",
     category: "friends",
     name: "밸런스 게임",
     description: "둘 중 하나! 친구들은 뭘 골랐는지 바로 보여요.",
@@ -221,6 +233,7 @@ export const TEMPLATES: readonly Template[] = [
   }),
   htmlTemplate({
     id: "manitto",
+    addedAt: "2026-12-06",
     category: "friends",
     name: "마니또",
     description: "짝은 Ourkit이 공정하게 뽑고, 각자 자기 짝만 볼 수 있어요.",
@@ -229,6 +242,7 @@ export const TEMPLATES: readonly Template[] = [
   }),
   htmlTemplate({
     id: "trip-prep",
+    addedAt: "2026-12-06",
     category: "friends",
     name: "여행 준비 · 정산",
     description: "준비물은 나눠 챙기고, 쓴 돈은 누가 누구에게 보낼지 계산해요.",
@@ -237,6 +251,7 @@ export const TEMPLATES: readonly Template[] = [
   }),
   htmlTemplate({
     id: "surprise-rolling",
+    addedAt: "2026-12-06",
     category: "friends",
     name: "깜짝 롤링페이퍼",
     description: "주인공 몰래 쪽지를 모았다가 그날 축하 화면으로 보여 줘요.",
@@ -245,6 +260,7 @@ export const TEMPLATES: readonly Template[] = [
   }),
   htmlTemplate({
     id: "memory-quiz",
+    addedAt: "2026-12-06",
     category: "couple",
     name: "추억 퀴즈 · 가로세로",
     description: "우리만 아는 정답으로 퀴즈와 가로세로 낱말 퀴즈를 만들어요.",
@@ -253,6 +269,7 @@ export const TEMPLATES: readonly Template[] = [
   }),
   htmlTemplate({
     id: "time-capsule",
+    addedAt: "2026-12-06",
     category: "couple",
     name: "타임캡슐",
     description: "지금 쓴 편지를 정한 날에 함께 열어 봐요.",
@@ -261,6 +278,7 @@ export const TEMPLATES: readonly Template[] = [
   }),
   htmlTemplate({
     id: "heart-together",
+    addedAt: "2026-12-07",
     category: "couple",
     name: "같이 보며 하트",
     description: "영화·경기를 따로 보면서도 하트와 반응을 바로 주고받아요.",
@@ -269,6 +287,7 @@ export const TEMPLATES: readonly Template[] = [
   }),
   htmlTemplate({
     id: "anniversary",
+    addedAt: "2026-12-07",
     category: "couple",
     name: "기념일 D-day · 추억 타임라인",
     description: "함께한 날을 세고, 그날의 추억을 사진과 함께 남겨요.",
@@ -277,6 +296,7 @@ export const TEMPLATES: readonly Template[] = [
   }),
   htmlTemplate({
     id: "chore-chart",
+    addedAt: "2026-12-06",
     category: "family",
     name: "집안일 당번표",
     description: "주마다 당번이 돌아가고, 한 일을 체크하면 수고왕이 나와요.",
@@ -285,6 +305,7 @@ export const TEMPLATES: readonly Template[] = [
   }),
   htmlTemplate({
     id: "family-trip",
+    addedAt: "2026-12-06",
     category: "family",
     name: "가족 여행 일정표",
     description: "날짜별 일정을 가족이 함께 채우고 D-day를 세요.",
@@ -300,6 +321,7 @@ export function findTemplate(id: string): Template | undefined {
 export function toTemplateSummary(t: Template): TemplateSummary {
   return {
     id: t.id,
+    addedAt: t.addedAt,
     engine: t.engine,
     category: t.category,
     name: t.name,
@@ -375,6 +397,32 @@ export function byUses<T extends Pick<TemplateSummary, "uses">>(list: readonly T
     .map((t, i) => ({ t, i }))
     .sort((a, b) => (b.t.uses ?? 0) - (a.t.uses ?? 0) || a.i - b.i)
     .map((x) => x.t);
+}
+
+/** 스토어 정렬(결정 2026-12-14): 인기순(기본)·최신순·이름순 */
+export const STORE_SORTS = ["popular", "new", "name"] as const;
+export const StoreSort = z.enum(STORE_SORTS);
+export type StoreSort = z.infer<typeof StoreSort>;
+export const STORE_SORT_LABEL: Record<StoreSort, string> = {
+  popular: "인기순",
+  new: "최신순",
+  name: "이름순",
+};
+
+/** 정렬한 새 배열. 같으면 원래 순서(최신순은 같은 날이면 인기순). */
+export function sortTemplates<T extends Pick<TemplateSummary, "uses" | "addedAt" | "name">>(
+  list: readonly T[],
+  sort: StoreSort,
+): T[] {
+  const popular = byUses(list);
+  if (sort === "popular") return popular;
+  if (sort === "new") {
+    return popular
+      .map((t, i) => ({ t, i }))
+      .sort((a, b) => b.t.addedAt.localeCompare(a.t.addedAt) || a.i - b.i)
+      .map((x) => x.t);
+  }
+  return [...list].sort((a, b) => a.name.localeCompare(b.name, "ko"));
 }
 
 /**

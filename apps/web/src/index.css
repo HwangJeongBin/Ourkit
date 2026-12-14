@@ -30,6 +30,16 @@
     transform: translateY(0);
   }
 }
+/* 스토어 머리 콜라주 아이콘이 살짝 떠 있는 느낌(motion-safe 에서만) */
+@keyframes ok-float {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(-5px);
+  }
+}
+
 @keyframes ok-fade-in {
   from {
     opacity: 0;

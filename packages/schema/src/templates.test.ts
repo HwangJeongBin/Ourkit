@@ -18,8 +18,10 @@ import {
   TEMPLATES,
   htmlLinkShareable,
   isUserMadeHtml,
+  sortTemplates,
   templateLinkShareable,
   templatesForSpace,
+  toTemplateSummary,
 } from "./templates";
 
 const htmlTemplates = TEMPLATES.filter((t) => t.engine === "html");
@@ -170,5 +172,22 @@ describe("퀴즈 채점", () => {
       score: 2,
       total: 3,
     });
+  });
+});
+
+describe("스토어 정렬", () => {
+  const t = (name: string, addedAt: string, uses: number) => ({ name, addedAt, uses });
+  const list = [t("나", "2026-12-04", 3), t("가", "2026-12-07", 0), t("다", "2026-12-07", 9)];
+  const names = (xs: { name: string }[]) => xs.map((x) => x.name).join("");
+
+  it("인기순은 많이 쓰는 순, 최신순은 같은 날이면 인기순, 이름순은 가나다", () => {
+    expect(names(sortTemplates(list, "popular"))).toBe("다나가");
+    expect(names(sortTemplates(list, "new"))).toBe("다가나");
+    expect(names(sortTemplates(list, "name"))).toBe("가나다");
+    expect(names(list)).toBe("나가다"); // 원본은 그대로
+  });
+
+  it("모든 템플릿 요약에 들어온 날이 있음", () => {
+    for (const x of TEMPLATES) expect(toTemplateSummary(x).addedAt).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 });
