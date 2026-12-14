@@ -20,6 +20,7 @@ import {
   ShareNetwork,
   SignOut,
   SquaresFour,
+  Storefront,
   User,
   UserPlus,
   X,
@@ -45,6 +46,8 @@ import { ErrorNote, Loading, Page, TopBar } from "../ui/page";
 import { PushBanner, PushMuteButton } from "../ui/push";
 import { useToast } from "../ui/toast";
 import { AppMenuButton } from "./delete-app";
+import { storeUrl } from "./store";
+import { THUMB_H, THUMB_W, thumbUrl } from "./store-parts";
 
 /** 시안(2026-12-13 공간 화면)의 둥근 아이콘 버튼 */
 const ROUND_BTN =
@@ -158,8 +161,19 @@ function SpaceHeader(props: {
   const tint = SPACE_KIND_TINT[space.kind];
   const KindIcon = SPACE_KIND_ICON[space.kind];
   return (
-    <header className={cn("-mx-4 -mt-2 rounded-b-[30px] px-4 pb-5", tint.bg)}>
-      <div className="-mx-2 flex h-14 items-center gap-1">
+    <header
+      className={cn("relative -mx-4 -mt-2 overflow-hidden rounded-b-[30px] px-4 pb-5", tint.bg)}
+    >
+      {/* 스토어 머리처럼 은은한 빛 두 점 */}
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -right-12 -top-16 size-48 rounded-full bg-white/45 blur-2xl"
+      />
+      <span
+        aria-hidden
+        className="pointer-events-none absolute -bottom-20 -left-10 size-40 rounded-full bg-white/30 blur-2xl"
+      />
+      <div className="relative -mx-2 flex h-14 items-center gap-1">
         <Link to="/" aria-label="뒤로" className={ROUND_BTN}>
           <ArrowLeft size={22} />
         </Link>
@@ -177,7 +191,7 @@ function SpaceHeader(props: {
       <span
         data-testid="space-kind"
         className={cn(
-          "inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[13px] font-semibold",
+          "relative inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1 text-[13px] font-semibold",
           tint.fg,
         )}
       >
@@ -186,8 +200,10 @@ function SpaceHeader(props: {
           ? `${SPACE_KIND_LABEL[space.kind]} 공간`
           : "공개 공간 · 링크로 누구나"}
       </span>
-      <h1 className="mt-2 break-keep font-display text-[34px] leading-[1.15]">{space.name}</h1>
-      {props.children}
+      <h1 className="relative mt-2 break-keep font-display text-[34px] leading-[1.15]">
+        {space.name}
+      </h1>
+      <div className="relative">{props.children}</div>
     </header>
   );
 }
@@ -416,13 +432,13 @@ function PublicPageCard(props: { space: Space; onError: (e: string) => void }) {
 type AppView = "list" | "grid";
 const VIEW_KEY = "ourkit.spaceAppView";
 
-/** 앱 보기 방식(행·그리드). 기기에 기억합니다. */
+/** 앱 보기 방식(행·그리드). 기본은 앱 첫 화면이 보이는 그리드, 고르면 기기에 기억합니다. */
 function useAppView(): [AppView, (v: AppView) => void] {
   const [view, setView] = useState<AppView>(() => {
     try {
-      return window.localStorage.getItem(VIEW_KEY) === "grid" ? "grid" : "list";
+      return window.localStorage.getItem(VIEW_KEY) === "list" ? "list" : "grid";
     } catch {
-      return "list";
+      return "grid";
     }
   });
   const change = (v: AppView) => {
@@ -486,7 +502,7 @@ function AppsSection(props: {
   return (
     <section className="mt-6" aria-labelledby="space-apps">
       <div className="flex items-center gap-2">
-        <h2 id="space-apps" className="text-xl">
+        <h2 id="space-apps" className="text-[19px]">
           앱
         </h2>
         <span className="rounded-full bg-[#F3EBE1] px-2 py-0.5 text-[13px] font-semibold text-[#5F5752]">
@@ -503,11 +519,9 @@ function AppsSection(props: {
         </Link>
       </div>
       {apps.length === 0 ? (
-        <p className="mt-3 rounded-[20px] bg-surface p-5 text-center text-[15px] text-muted">
-          아직 앱이 없어요. 템플릿으로 첫 앱을 만들어 보세요!
-        </p>
+        <EmptyApps space={space} />
       ) : view === "grid" ? (
-        <ul className="mt-3 grid grid-cols-2 gap-2.5">
+        <ul className="mt-3 grid grid-cols-2 gap-3">
           {apps.map((a) => (
             <li key={a.id}>
               <AppTile app={a} pub={pub} onRemoved={() => props.onRemoved(a.id)} />
@@ -537,7 +551,7 @@ function AppRow(props: { app: AppSummary; pub: boolean; onRemoved: () => void })
   const forMe = !!app.surprise?.forMe;
   return (
     <div
-      className="relative flex items-center gap-3 rounded-[20px] bg-surface p-3 shadow-[0_1px_3px_rgb(41_37_36/0.06)]"
+      className="relative flex items-center gap-3 rounded-[20px] border border-line bg-surface p-3 shadow-sm transition hover:shadow-md"
       data-testid={pub ? "public-link-row" : undefined}
       aria-disabled={forMe || undefined}
     >
@@ -589,67 +603,154 @@ function AppRow(props: { app: AppSummary; pub: boolean; onRemoved: () => void })
   );
 }
 
+/**
+ * 템플릿으로 만든 앱의 첫 화면 사진: 스토어에 이미 있는 정적 파일을 그대로 씁니다(결정 2026-12-14).
+ * 앱마다 새로 찍지 않아 DB·저장 공간을 쓰지 않습니다. 직접 만든 앱·스토어에 올라온 앱(u-…)·깜짝 주인공은 이모지.
+ */
+function appThumbSrc(app: AppSummary): string | null {
+  if (app.surprise?.forMe || !app.templateId || app.templateId.startsWith("u-")) return null;
+  return thumbUrl(app.templateId);
+}
+
+/** 그리드 카드: 스토어 카드처럼 위는 앱 색 바탕에 첫 화면이 살짝 올라온 모습, 아래는 이름과 상태 */
 function AppTile(props: { app: AppSummary; pub: boolean; onRemoved: () => void }) {
   const { app, pub } = props;
   const tint = appTint(app);
   const forMe = !!app.surprise?.forMe;
+  const src = appThumbSrc(app);
+  const [failed, setFailed] = useState(false);
+  const thumb = src !== null && !failed;
   return (
     <div
-      className="relative flex h-full min-h-[138px] flex-col rounded-[22px] p-3.5"
-      style={{ background: tint.bg }}
+      className="group relative flex h-full flex-col overflow-hidden rounded-[20px] border border-line bg-surface shadow-sm transition hover:-translate-y-0.5 hover:shadow-md motion-reduce:hover:translate-y-0"
       data-testid={pub ? "public-link-row" : undefined}
       aria-disabled={forMe || undefined}
     >
-      <div className="flex items-start justify-between">
-        <span
-          aria-hidden
-          className="flex size-11 items-center justify-center rounded-[15px] bg-white text-[23px]"
-        >
-          {tint.emoji}
+      <span
+        aria-hidden
+        className={cn(
+          "relative flex justify-center overflow-hidden",
+          thumb ? "h-[112px] items-end px-4 pt-4" : "h-[84px] items-center",
+        )}
+        style={{ background: tint.bg }}
+      >
+        {thumb ? (
+          <img
+            src={src}
+            alt=""
+            width={THUMB_W}
+            height={THUMB_H}
+            loading="lazy"
+            decoding="async"
+            onError={() => setFailed(true)}
+            className="h-full w-full rounded-t-[12px] border-x-[3px] border-t-[3px] border-white object-cover object-top shadow-[0_2px_10px_rgb(41_37_36/0.14)] transition-transform duration-300 group-hover:-translate-y-1 motion-reduce:transition-none"
+          />
+        ) : (
+          <span className="text-[40px] leading-none drop-shadow-sm">{tint.emoji}</span>
+        )}
+      </span>
+      {!forMe && (
+        <span className="absolute right-1.5 top-1.5 z-10 rounded-full bg-white/85 shadow-sm backdrop-blur">
+          <AppMenuButton app={app} onRemoved={props.onRemoved} />
         </span>
-        {!forMe && (
-          <span className="relative z-10 -mr-1.5 -mt-1.5">
-            <AppMenuButton app={app} onRemoved={props.onRemoved} />
+      )}
+      <div className={cn("relative flex flex-1 flex-col p-3", thumb && "pt-6")}>
+        {thumb && (
+          <span
+            aria-hidden
+            className="absolute -top-5 left-3 flex size-10 items-center justify-center rounded-[13px] border border-line bg-white text-[22px] shadow-sm"
+          >
+            {tint.emoji}
           </span>
         )}
-      </div>
-      {forMe ? (
-        <span className="mt-3 line-clamp-2 break-keep text-[15px] font-bold leading-snug">
-          {app.title}
-        </span>
-      ) : (
-        <Link
-          to={`/a/${app.id}`}
-          className={cn(
-            "mt-3 line-clamp-2 break-keep text-[15px] font-bold leading-snug after:rounded-[22px]",
-            COVER_LINK,
-          )}
-        >
-          {app.title}
-        </Link>
-      )}
-      <div
-        className={cn(
-          "mt-auto flex min-h-8 items-center gap-1.5 pt-1.5 text-[12.5px] text-[#5F5752]",
-        )}
-      >
-        {forMe && app.surprise ? (
-          <span>{surpriseWaitText(app.surprise.revealAt)}</span>
-        ) : pub ? (
-          <>
-            <span className="min-w-0 flex-1 truncate">
-              <LinkStatus app={app} />
-            </span>
-            <span className="relative z-10">
-              <LinkAction app={app} size="tile" />
-            </span>
-          </>
+        {forMe ? (
+          <span className="line-clamp-2 break-keep text-[15px] font-bold leading-snug">
+            {app.title}
+          </span>
         ) : (
-          <>
-            <span className="truncate">{ENGINE_LABEL[app.engine]}</span>
-            {app.surprise && <SurpriseChip />}
-          </>
+          <Link
+            to={`/a/${app.id}`}
+            className={cn(
+              "line-clamp-2 break-keep text-[15px] font-bold leading-snug after:rounded-[20px]",
+              COVER_LINK,
+            )}
+          >
+            {app.title}
+          </Link>
         )}
+        <div className="mt-auto flex min-h-8 items-center gap-1.5 pt-1.5 text-[12.5px] text-[#5F5752]">
+          {forMe && app.surprise ? (
+            <span>{surpriseWaitText(app.surprise.revealAt)}</span>
+          ) : pub ? (
+            <>
+              <span className="min-w-0 flex-1 truncate">
+                <LinkStatus app={app} />
+              </span>
+              <span className="relative z-10">
+                <LinkAction app={app} size="tile" />
+              </span>
+            </>
+          ) : (
+            <>
+              <span className="truncate">{ENGINE_LABEL[app.engine]}</span>
+              {app.surprise && <SurpriseChip />}
+              {app.linkEnabled && !app.surprise && (
+                <span className="shrink-0 text-accent">· 링크</span>
+              )}
+            </>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** 앱이 없을 때: 스토어 머리처럼 흩어 놓은 아이콘과 두 갈래(새 앱 만들기·스토어 둘러보기) */
+const EMPTY_ICONS = [
+  { emoji: "💬", bg: "#FDE8EE", rotate: -10 },
+  { emoji: "✅", bg: "#DFF4E7", rotate: 6 },
+  { emoji: "🧠", bg: "#ECE6FF", rotate: -4 },
+  { emoji: "💌", bg: "#FFE6DA", rotate: 9 },
+] as const;
+
+function EmptyApps(props: { space: Space }) {
+  const { space } = props;
+  const group = isGroupSpace(space.kind);
+  return (
+    <div className="mt-3 rounded-[24px] border border-line bg-surface p-5 text-center shadow-sm">
+      <span aria-hidden className="flex justify-center">
+        {EMPTY_ICONS.map((x, i) => (
+          <span
+            key={x.emoji}
+            className={cn(
+              "flex size-12 items-center justify-center rounded-[30%] border-[3px] border-white text-[24px] shadow-[0_4px_12px_rgba(70,40,30,0.10)]",
+              i > 0 && "-ml-2",
+            )}
+            style={{ background: x.bg, transform: `rotate(${x.rotate}deg)` }}
+          >
+            {x.emoji}
+          </span>
+        ))}
+      </span>
+      <p className="mt-4 text-[17px] font-bold">아직 앱이 없어요</p>
+      <p className="mt-1 text-[14px] leading-snug text-muted">
+        {group
+          ? "스토어에서 마음에 드는 앱을 골라 우리에게 맞게 바꿔 써요."
+          : "링크로 누구나 참여하는 앱을 골라 첫 앱을 만들어 보세요."}
+      </p>
+      <div className="mt-4 grid grid-cols-2 gap-2">
+        <Link
+          to={`/s/${space.id}/new`}
+          className="inline-flex h-11 items-center justify-center gap-1 rounded-full bg-accent text-[15px] font-semibold text-white transition hover:bg-accent/90 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+        >
+          <Plus size={16} weight="bold" aria-hidden /> 첫 앱 만들기
+        </Link>
+        <Link
+          to={storeUrl({ spaceId: space.id })}
+          className="inline-flex h-11 items-center justify-center gap-1.5 rounded-full bg-[#F3EBE1] text-[15px] font-semibold text-ink transition hover:bg-[#EADFD2] active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+        >
+          <Storefront size={17} weight="fill" className="text-accent" aria-hidden /> 스토어 보기
+        </Link>
       </div>
     </div>
   );

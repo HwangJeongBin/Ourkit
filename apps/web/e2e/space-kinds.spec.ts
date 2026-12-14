@@ -131,22 +131,23 @@ test("공개 공간 앱은 바로 링크로 참여할 수 있음", async ({ page
   await expect(page).toHaveURL(/\/a\/[0-9a-f-]{36}$/);
 
   await page.goto(spaceUrl);
+  // 기본은 그리드: 스토어 카드처럼 템플릿 첫 화면이 보임(결정 2026-12-14)
+  await expect(page.getByRole("radio", { name: "그리드로 보기" })).toBeChecked();
   const row = page.getByTestId("public-link-row");
-  await expect(row).toContainText("링크 열림 · 0명 참여");
+  await expect(row).toContainText("0명 참여");
+  await expect(row.locator('img[src^="/thumbs/about-me.jpg"]')).toHaveCount(1);
   await row.getByRole("button", { name: /링크 복사/ }).click();
   await expect(page.getByText("링크를 복사했어요")).toBeVisible();
   const linkUrl = await page.evaluate(() => navigator.clipboard.readText());
   expect(linkUrl).toMatch(/\/l\/[A-Za-z0-9_-]{22}$/);
-  await shot(page, "space-kinds-public-space");
-
-  // 보기 방식: 그리드로 바꾸면 이 기기에서 다음에도 그리드
-  await page.getByRole("radio", { name: "그리드로 보기" }).check();
-  await expect(page.getByTestId("public-link-row")).toContainText("0명 참여");
   await shot(page, "space-kinds-public-space-grid");
-  await page.reload();
-  await expect(page.getByRole("radio", { name: "그리드로 보기" })).toBeChecked();
+
+  // 보기 방식: 행으로 바꾸면 이 기기에서 다음에도 행
   await page.getByRole("radio", { name: "행으로 보기" }).check();
-  await expect(page.getByTestId("public-link-row")).toContainText("링크 열림");
+  await expect(page.getByTestId("public-link-row")).toContainText("링크 열림 · 0명 참여");
+  await shot(page, "space-kinds-public-space");
+  await page.reload();
+  await expect(page.getByRole("radio", { name: "행으로 보기" })).toBeChecked();
 
   // 비회원이 참여하면 참여자 수가 늘어남
   const { ctx } = await joinAsGuest(browser, linkUrl, "손님");
