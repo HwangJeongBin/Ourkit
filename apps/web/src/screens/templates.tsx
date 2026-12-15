@@ -51,7 +51,7 @@ export function TemplatesScreen(props: { spaceId: string; sort: StoreSort }) {
   const group = kind === null || isGroupSpace(kind);
 
   return (
-    <Page wide>
+    <Page wide nav>
       <TopBar back={`/s/${props.spaceId}`} title="새 앱 만들기" />
       <p className="text-[15px] text-muted">
         {group

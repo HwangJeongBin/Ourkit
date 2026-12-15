@@ -1,3 +1,4 @@
+import { OurkitApiError } from "@ourkit/client";
 import {
   type AppSummary,
   GroupSpaceKind,
@@ -37,6 +38,7 @@ import { canNativeShare, copyText, shareOrCopy } from "../lib/share";
 import { SPACE_KIND_HINT, SPACE_KIND_ICON } from "../lib/space-kind";
 import { SPACE_KIND_TINT } from "../lib/space-kind-style";
 import { surpriseWaitText } from "../lib/surprise";
+import { cameByTab, forgetTabs } from "../lib/tabs";
 import { track } from "../lib/track";
 import { Link, navigate } from "../router";
 import { Button } from "../ui/button";
@@ -74,7 +76,15 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
         setMembers(m.members);
         setApps(a.apps);
       })
-      .catch((e) => setErr(errorText(e)));
+      .catch((e) => {
+        // 탭이 기억해 둔 공간이 그새 없어졌거나 나왔으면 홈으로(결정 2026-12-15)
+        if (cameByTab() && e instanceof OurkitApiError && (e.status === 403 || e.status === 404)) {
+          forgetTabs("home");
+          navigate("/", { replace: true });
+          return;
+        }
+        setErr(errorText(e));
+      });
   }, [props.spaceId]);
   useEffect(() => load(), [load]);
 
@@ -100,16 +110,22 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
 
   if (err && !space) {
     return (
-      <Page>
+      <Page nav>
         <TopBar back="/" />
         <ErrorNote>{err}</ErrorNote>
       </Page>
     );
   }
-  if (!space) return <Loading />;
+  if (!space) {
+    return (
+      <Page wide nav>
+        <Loading />
+      </Page>
+    );
+  }
   const group = isGroupSpace(space.kind);
   return (
-    <Page wide>
+    <Page wide nav>
       <SpaceHeader space={space} onSettings={() => setSettingsOpen(true)}>
         {group ? (
           <MembersRow

@@ -2,12 +2,14 @@ import { ArrowLeft } from "@phosphor-icons/react";
 import type { ReactNode } from "react";
 import { cn } from "../lib/cn";
 import { Link } from "../router";
+import { TabBar } from "./tab-bar";
 
 /**
  * 모바일 우선 화면 틀: 가운데 정렬, 좌우 16px 여백(결정 2026-12-15: 기기 크기마다 맞는 화면).
  * - 기본: 휴대폰 폭(max-w-md). 입력 양식·로그인·앱 실행처럼 넓으면 보기 나쁜 화면.
  * - wide: 패드(md)에서 3xl, 노트북(lg)에서 5xl까지 넓힘. 카드 격자를 보여 주는 화면.
- * - nav: 하단 탭이 있는 화면. 노트북에서는 탭이 왼쪽 메뉴(w-60)가 되어 그만큼 비켜 앉음.
+ * - nav: 하단 탭이 있는 화면(둘러보는 화면). 탭을 함께 그리고, 노트북에서는 탭이 왼쪽 메뉴(w-60)가
+ *   되어 그만큼 비켜 앉음. 어느 탭이 켜질지는 주소로 정함(lib/tabs).
  */
 export function Page(props: {
   children: ReactNode;
@@ -27,7 +29,13 @@ export function Page(props: {
       {props.children}
     </div>
   );
-  return props.nav ? <div className="lg:pl-60">{inner}</div> : inner;
+  if (!props.nav) return inner;
+  return (
+    <div className="lg:pl-60">
+      {inner}
+      <TabBar />
+    </div>
+  );
 }
 
 /** 카드 격자 칸 수: 휴대폰 2, 패드 3, 노트북 4. wide 화면 안에서 씁니다. */
@@ -54,12 +62,13 @@ export function TopBar(props: { back?: string; title?: ReactNode; right?: ReactN
   );
 }
 
-/** 화면 맨 아래 고정 주 버튼 영역 */
-export function BottomBar(props: { children: ReactNode; className?: string }) {
+/** 화면 맨 아래 고정 주 버튼 영역. nav: 하단 탭이 있는 화면이라 탭 바로 위에 얹음(Page 는 pb-44) */
+export function BottomBar(props: { children: ReactNode; className?: string; nav?: boolean }) {
   return (
     <div
       className={cn(
         "fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-bg via-bg to-bg/0 pb-[max(16px,env(safe-area-inset-bottom))] pt-6",
+        props.nav && "bottom-[calc(4rem+env(safe-area-inset-bottom))] pb-3",
         props.className,
       )}
     >

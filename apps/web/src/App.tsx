@@ -4,6 +4,7 @@ import { api } from "./api";
 import { AgeGroupContext } from "./lib/age";
 import { forgetOldAgeCheck } from "./lib/age-check";
 import { SESSION_EVENT, saveSessionToken } from "./lib/session";
+import { forgetTabs, rememberTab } from "./lib/tabs";
 import { useScreenTracking } from "./lib/track";
 import { matchRoute, navigate, usePath } from "./router";
 import { AccountScreen } from "./screens/account";
@@ -85,6 +86,8 @@ function Routes() {
   const route = matchRoute(path);
   const { me, reload } = useMe();
   useScreenTracking(shownScreen(route.name, me));
+  // 탭마다 마지막에 보던 화면(결정 2026-12-15)
+  useEffect(() => rememberTab(matchRoute(path), path), [path]);
 
   // 링크 참여는 로그인과 상관없으니 /me 를 기다리지 않습니다.
   if (route.name === "link") {
@@ -99,6 +102,7 @@ function Routes() {
   const logout = async () => {
     await api.auth.logout().catch(() => {});
     await saveSessionToken(null);
+    forgetTabs();
     reload();
     navigate("/", { replace: true });
   };
@@ -157,6 +161,7 @@ function LoggedRoutes(props: {
           onLogout={logout}
           onDeleted={async () => {
             await saveSessionToken(null);
+            forgetTabs();
             reload();
             navigate("/login?error=account_deleted", { replace: true });
           }}

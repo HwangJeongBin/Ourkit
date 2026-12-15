@@ -26,7 +26,6 @@ import { track } from "../lib/track";
 import { Link, navigate } from "../router";
 import { Card } from "../ui/card";
 import { ErrorNote, Page } from "../ui/page";
-import { TabBar } from "../ui/tab-bar";
 import {
   AppThumb,
   CATEGORY_ABOUT,
@@ -68,7 +67,7 @@ function todayIndex(n: number): number {
 /**
  * 스토어(결정 2026-12-14): 로그인 없이 둘러보고, 가져오기만 로그인.
  * 머리(앱 이모지 콜라주) → 분류 칩(전체·커플·친구·모임·가족·기타) → 오늘의 추천(전체일 때) → 정렬(인기·최신·이름)한 2칸 격자.
- * 공간에서 '스토어에서 더 보기'로 오면 같은 모습에 하단 탭만 빼고(전체 분류로 시작), 공개 공간이면 넣을 수 있는 앱만 보여 줍니다.
+ * 공간에서 '스토어에서 더 보기'로 오면 같은 모습에 뒤로 버튼, 탭은 '내 공간'(전체 분류로 시작), 공개 공간이면 넣을 수 있는 앱만 보여 줍니다.
  */
 export function StoreScreen(props: {
   category: TemplateCategory | null;
@@ -121,8 +120,8 @@ export function StoreScreen(props: {
   const itemUrl = (t: TemplateSummary) => storeItemUrl(t.id, spaceId);
 
   return (
-    <Page wide nav={!spaceId}>
-      {/* 공간에서 들어와도 기본 스토어와 같은 모습, 하단 탭만 빼고 뒤로 버튼을 둠(결정 2026-12-14) */}
+    <Page wide nav>
+      {/* 공간에서 들어와도 기본 스토어와 같은 모습에 뒤로 버튼을 둠(결정 2026-12-14). 탭은 '내 공간'이 켜짐(2026-12-15) */}
       <header className={cn("flex h-14 items-center gap-1", !spaceId && "lg:hidden")}>
         {spaceId && (
           <Link
@@ -210,7 +209,6 @@ export function StoreScreen(props: {
           </Card>
         </Link>
       )}
-      {!spaceId && <TabBar current="store" />}
     </Page>
   );
 }

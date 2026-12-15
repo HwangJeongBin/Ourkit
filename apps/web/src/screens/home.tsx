@@ -18,7 +18,6 @@ import { navigate } from "../router";
 import { Button } from "../ui/button";
 import { Card } from "../ui/card";
 import { ErrorNote, Loading, Page } from "../ui/page";
-import { TabBar } from "../ui/tab-bar";
 import { HomeSpaces } from "./home-spaces";
 
 export function HomeScreen(props: { me: Me }) {
@@ -48,7 +47,6 @@ export function HomeScreen(props: { me: Me }) {
       ) : (
         <HomeSpaces displayName={props.me.displayName} spaces={spaces} error={err} />
       )}
-      <TabBar current="home" />
     </Page>
   );
 }

@@ -89,7 +89,7 @@ export function MyStoreScreen() {
   };
 
   return (
-    <Page>
+    <Page nav>
       <TopBar back="/me" title="스토어에 올린 앱" />
       <p className="text-[15px] text-muted">
         직접 만든 앱을 스토어에 올리면 다른 사람도 자기 공간에 가져가 쓸 수 있어요. 운영자가 확인한

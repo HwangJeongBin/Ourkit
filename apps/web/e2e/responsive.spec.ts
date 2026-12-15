@@ -64,7 +64,7 @@ for (const size of SIZES) {
     const n = await name.boundingBox();
     const s = await screen.boundingBox();
     if (!n || !s) throw new Error("앱 소개가 없어요");
-    // 가져오기 버튼: 노트북은 오른쪽 칸 안, 나머지는 화면 아래에 떠 있음
+    // 가져오기 버튼: 노트북은 오른쪽 칸 안, 나머지는 화면 아래 하단 탭 바로 위에 떠 있음
     const add = page.getByRole("button", { name: "공간에 가져오기" });
     await expect(add).toHaveCount(1);
     const a = await add.boundingBox();
@@ -74,7 +74,10 @@ for (const size of SIZES) {
       expect(a.x).toBeGreaterThanOrEqual(n.x - 40);
     } else {
       expect(s.y).toBeGreaterThan(n.y);
-      expect(a.y + a.height).toBeGreaterThan(size.height - 40);
+      const bar = await nav.boundingBox();
+      if (!bar) throw new Error("메뉴가 없어요");
+      expect(a.y + a.height).toBeLessThanOrEqual(bar.y);
+      expect(a.y + a.height).toBeGreaterThan(bar.y - 40);
     }
     await noSideScroll(page);
     await shot(page, `r-${size.name}-item`);

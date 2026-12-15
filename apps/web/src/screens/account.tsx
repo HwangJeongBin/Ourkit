@@ -25,7 +25,6 @@ import { Link } from "../router";
 import { Confirm } from "../ui/confirm";
 import { ErrorNote, Page, TopBar } from "../ui/page";
 import { Switch } from "../ui/switch";
-import { TabBar } from "../ui/tab-bar";
 
 /** 탈퇴하면 어떻게 되는지(결정 2026-12-07: 기록은 남기고 이름만 지움). 서버 동작과 같게 유지합니다. */
 const DELETE_STEPS: readonly { icon: Icon; text: string }[] = [
@@ -170,7 +169,6 @@ export function AccountScreen(props: { me: Me; onLogout: () => void; onDeleted: 
           onConfirm={remove}
         />
       </section>
-      <TabBar current="account" />
     </Page>
   );
 }

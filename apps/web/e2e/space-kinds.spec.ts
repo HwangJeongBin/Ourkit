@@ -55,7 +55,10 @@ test("공간 종류를 골라 만들고, 종류에 맞는 템플릿을 먼저 �
   await expect(page.getByRole("heading", { name: /오늘의 추천/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /오늘의 질문/ }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "뒤로" })).toBeVisible();
-  await expect(page.getByRole("navigation")).toHaveCount(0);
+  // 공간에서 앱을 고르러 온 스토어: 탭은 '내 공간'이 켜짐(결정 2026-12-15)
+  await expect(
+    page.getByRole("navigation", { name: "주요 메뉴" }).getByRole("link", { name: "내 공간" }),
+  ).toHaveAttribute("aria-current", "page");
   await shot(page, "space-kinds-store-from-space");
   await page.goBack();
   await shot(page, "space-kinds-couple-templates");

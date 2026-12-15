@@ -31,9 +31,10 @@ export function usePath() {
   return path;
 }
 
-export function navigate(to: string, opts: { replace?: boolean } = {}) {
-  if (opts.replace) window.history.replaceState(null, "", to);
-  else window.history.pushState(null, "", to);
+export function navigate(to: string, opts: { replace?: boolean; state?: unknown } = {}) {
+  const state = opts.state ?? null;
+  if (opts.replace) window.history.replaceState(state, "", to);
+  else window.history.pushState(state, "", to);
   window.dispatchEvent(new PopStateEvent("popstate"));
   window.scrollTo(0, 0);
 }

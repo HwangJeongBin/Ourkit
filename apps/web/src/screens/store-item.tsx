@@ -98,7 +98,7 @@ export function StoreItemScreen(props: {
   const back = storeUrl({ spaceId });
   if (err) {
     return (
-      <Page>
+      <Page nav>
         <TopBar back={back} />
         <ErrorNote>{err}</ErrorNote>
       </Page>
@@ -106,7 +106,7 @@ export function StoreItemScreen(props: {
   }
   if (!tpl) {
     return (
-      <Page>
+      <Page nav>
         <TopBar back={back} />
         <ItemSkeleton />
       </Page>
@@ -141,7 +141,8 @@ export function StoreItemScreen(props: {
   };
 
   return (
-    <Page wide>
+    // 휴대폰·패드: 가져오기 버튼이 하단 탭 위에 얹혀 아래 여백을 더 둠
+    <Page wide nav className="pb-44">
       <TopBar back={back} />
       {/* 노트북: 왼쪽에 첫 화면(따라 내려옴), 오른쪽에 소개. 휴대폰·패드는 위에서 아래로 */}
       <div className="lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-x-10">
@@ -233,7 +234,7 @@ export function StoreItemScreen(props: {
 
       {/* 노트북에서는 아래에 떠 있지 않고 오른쪽 설명 칸 안(가져오면 아래)에 둠 */}
       {!preview && (
-        <BottomBar className="lg:hidden">
+        <BottomBar nav className="lg:hidden">
           <Button size="lg" onClick={importIt} disabled={blocked}>
             {space ? `‘${space.name}’에 가져오기` : "공간에 가져오기"}
           </Button>
