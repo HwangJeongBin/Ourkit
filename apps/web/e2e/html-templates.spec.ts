@@ -270,6 +270,127 @@ const CASES: Case[] = [
       await expect(run.getByRole("button", { name: /오늘 완료/ })).toBeVisible();
     },
   },
+  // 게임(결정 2026-12-15)
+  {
+    id: "reaction",
+    name: "반응속도 테스트",
+    title: "반응속도 테스트",
+    heading: "반응속도 테스트",
+    settings: false,
+    act: async (run) => {
+      await run.getByRole("button", { name: /눌러서 시작/ }).click();
+      const go = run.getByRole("button", { name: /지금!/ });
+      await expect(go).toBeVisible({ timeout: 8000 });
+      await go.click();
+      await expect(run.getByRole("button", { name: /\d+ms/ })).toBeVisible();
+    },
+  },
+  {
+    id: "ten-seconds",
+    name: "10초 멈추기",
+    title: "10초 멈추기",
+    heading: "10초 멈추기",
+    settings: false,
+    act: async (run) => {
+      await run.getByRole("button", { name: "시작", exact: true }).click();
+      await run.getByRole("button", { name: "멈춤!" }).waitFor();
+      await new Promise((r) => setTimeout(r, 1300));
+      await run.getByRole("button", { name: "멈춤!" }).click();
+      await expect(run.getByRole("button", { name: "다시 하기" })).toBeVisible();
+    },
+  },
+  {
+    id: "one-to-25",
+    name: "1 to 25",
+    title: "1 to 25",
+    heading: "1 to 25",
+    settings: false,
+    act: async (run) => {
+      await run.getByRole("button", { name: "시작하기" }).click();
+      for (let i = 1; i <= 25; i++) {
+        await run.getByRole("button", { name: String(i), exact: true }).click();
+      }
+      await expect(run.getByText("기록", { exact: true }).first()).toBeVisible();
+      await expect(run.getByRole("button", { name: "다시 하기" })).toBeVisible();
+    },
+  },
+  {
+    id: "tap-rush",
+    name: "연타 챌린지",
+    title: "연타 챌린지",
+    heading: "연타 챌린지",
+    settings: false,
+    act: async (run) => {
+      const tap = run.getByRole("button", { name: /눌러서 시작!/ });
+      await tap.click();
+      for (let i = 0; i < 5; i++) await run.locator("button.tap").click();
+      await expect(run.getByRole("button", { name: /다시 도전!/ })).toBeVisible({
+        timeout: 9000,
+      });
+    },
+  },
+  {
+    id: "bomb-pass",
+    name: "폭탄 돌리기",
+    title: "폭탄 돌리기",
+    heading: "폭탄 돌리기",
+    settings: false,
+    act: async (run) => {
+      await run.getByRole("button", { name: /짧게/ }).click();
+      await run.getByRole("button", { name: "시작!" }).click();
+      await run.getByRole("button", { name: /말했어요, 넘기기/ }).click();
+      await expect(run.getByText("펑!")).toBeVisible({ timeout: 15000 });
+      await expect(run.getByText("지금 폰을 든 사람이 벌칙!")).toBeVisible();
+    },
+  },
+  {
+    id: "up-down",
+    name: "업다운",
+    title: "업다운",
+    heading: "업다운",
+    settings: false,
+    act: async (run) => {
+      await run.getByRole("button", { name: "5", exact: true }).click();
+      await run.getByRole("button", { name: "0", exact: true }).click();
+      await run.getByRole("button", { name: "부르기" }).click();
+      await expect(run.getByText(/UP ⬆|DOWN ⬇|💥/).first()).toBeVisible();
+    },
+  },
+  {
+    id: "telepathy",
+    name: "텔레파시",
+    title: "텔레파시",
+    heading: "텔레파시",
+    settings: false,
+    act: async (run) => {
+      await run.getByRole("button", { name: "첫 질문 받기" }).click();
+      await run.locator(".opt").first().click();
+      await expect(run.getByText("골랐어요! 모두 고르면 공개돼요")).toBeVisible();
+    },
+  },
+  {
+    id: "finger-pick",
+    name: "손가락 고르기",
+    title: "손가락 고르기",
+    heading: "손가락 고르기",
+    settings: false,
+    act: async (run) => {
+      const pad = run.locator(".pad");
+      for (const [id, x] of [
+        [1, 80],
+        [2, 200],
+      ]) {
+        await pad.dispatchEvent("pointerdown", {
+          pointerId: id,
+          clientX: x,
+          clientY: 300,
+          isPrimary: id === 1,
+          bubbles: true,
+        });
+      }
+      await expect(run.getByText("골랐어요!")).toBeVisible({ timeout: 6000 });
+    },
+  },
 ];
 
 /** 링크로 공유하지 않는 템플릿과 그 안내 */
@@ -279,6 +400,7 @@ const MEMBER_ONLY: Record<string, RegExp> = {
   "heart-together": /함께 보는 공간 멤버끼리만 반응을/,
   "couple-questions": /공간 멤버가 모두 답해야 답이 열려서/,
   "role-cards": /공간 멤버에게 카드를 한 장씩 나눠 줘서/,
+  telepathy: /공간 멤버가 모두 골라야 답이 공개돼서/,
 };
 
 /** 실행 칸(iframe) 문서가 옆으로 넘치지 않는지 */

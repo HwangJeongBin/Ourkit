@@ -9,7 +9,7 @@ function memoryOurkit() {
   var cols = {};
   var secrets = { answers: {}, locked: {} };
   var seq = 0;
-  var draws = {};
+  var draws = {}, bests = {};
   var photos = {};
   function col(name) {
     if (cols[name]) return cols[name];
@@ -54,7 +54,17 @@ function memoryOurkit() {
       on: function (k, cb) { if (k === "people") setTimeout(function () { cb([{ name: me.name, isMe: true }]); }, 0); return function () {}; },
       send: async function () { return true; }
     },
-    scores: function () { var best = null; return { submit: async function (s) { best = best === null ? s : Math.max(best, s); return { best: best }; }, top: async function () { return best === null ? [] : [{ rank: 1, name: me.name, score: best, isMe: true }]; } }; },
+    scores: function (n) {
+      return {
+        submit: async function (s, o) {
+          var lower = !!(o && o.lowerIsBetter), b = bests[n];
+          var improved = b === undefined || (lower ? s < b : s > b);
+          if (improved) bests[n] = s;
+          return { best: bests[n], improved: improved };
+        },
+        top: async function () { return bests[n] === undefined ? [] : [{ rank: 1, name: me.name, score: bests[n], isMe: true }]; }
+      };
+    },
     secret: {
       check: async function (k, a) { return { correct: (secrets.answers[k] || []).some(function (x) { return norm(x) === norm(a); }) }; },
       get: async function () { return secrets; },

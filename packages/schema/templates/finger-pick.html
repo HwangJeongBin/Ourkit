@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>손가락 고르기</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #fff8f1; --accent: #e8590c; --soft: #ffecd9; --line: #f6e0c8; }
+  .modes { margin-bottom: 10px; }
+  .modes .chip { border: 1px solid var(--line); background: #fff; min-height: 38px; padding: 0 14px; cursor: pointer; font-size: 14px; }
+  .modes .chip[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .pad {
+    position: relative; height: max(340px, calc(100vh - 210px)); border-radius: 24px; overflow: hidden;
+    background: #241c18; color: #fff; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+  }
+  .pad .say {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    gap: 6px; text-align: center; padding: 20px; pointer-events: none;
+    z-index: 3; text-shadow: 0 1px 8px rgba(0, 0, 0, 0.7);
+  }
+  .pad .say b { font-size: 22px; }
+  .pad .say span { font-size: 14px; opacity: 0.75; }
+  .pad .say .count { font-size: 64px; font-weight: 800; opacity: 0.9; line-height: 1; }
+  .finger {
+    position: absolute; width: 96px; height: 96px; margin: -48px 0 0 -48px; border-radius: 50%; pointer-events: none;
+    border: 6px solid var(--c); background: color-mix(in srgb, var(--c) 30%, transparent);
+    display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 800;
+    transition: transform 0.25s, opacity 0.25s;
+  }
+  @media (prefers-reduced-motion: no-preference) { .finger.wait { animation: pulse 0.9s ease-in-out infinite; } }
+  @keyframes pulse { 50% { transform: scale(1.12); } }
+  .finger.win { transform: scale(1.5); box-shadow: 0 0 0 999px rgba(0, 0, 0, 0.55); z-index: 2; }
+  .finger.lose { opacity: 0.18; transform: scale(0.8); }
+  .finger.team { transform: scale(1.25); }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 손가락 고르기: 한 폰에 모두 손가락을 올리면, 잠깐 뒤 무작위로 뽑아요(1명·2명·두 팀).
+// 기록은 남기지 않아요(이 폰 화면에서만).
+const COLORS = ["#ff6b6b", "#4dabf7", "#51cf66", "#fcc419", "#cc5de8", "#ff922b", "#20c997", "#f06595", "#748ffc", "#a9e34b"];
+const TEAM = ["#ff6b6b", "#4dabf7"];
+const HOLD_MS = 2200;
+
+boot(async ({ root }) => {
+  let mode = "one"; // one · two · teams
+  const fingers = new Map(); // pointerId → {x, y, color, el}
+  let state = "idle"; // idle · wait · done
+  let timer = null;
+  let tickTimer = null;
+  let waitStart = 0;
+
+  const say = h("div", { class: "say" });
+  const pad = h("div", { class: "pad", role: "application", "aria-label": "손가락을 올리는 곳" }, say);
+  const modes = h("div", { class: "chips modes", role: "group", "aria-label": "뽑는 방법" });
+  root.append(
+    h("div", { class: "top" },
+      h("div", { class: "emoji" }, "✋"),
+      h("div", { style: { flex: 1, minWidth: 0 } }, h("h1", null, "손가락 고르기"), h("p", { class: "sub" }, "모두 손가락을 올리면 한 명을 골라요"))),
+    modes, pad);
+
+  const MODES = [["one", "1명 뽑기"], ["two", "2명 뽑기"], ["teams", "두 팀 나누기"]];
+  function drawModes() {
+    fill(modes, MODES.map(([id, label]) => h("button", { class: "chip", "aria-pressed": String(mode === id), onclick: () => { mode = id; drawModes(); reset(); } }, label)));
+  }
+  const need = () => (mode === "two" ? 3 : 2);
+
+  function drawSay() {
+    if (state === "done") {
+      fill(say, h("b", null, mode === "teams" ? "팀이 정해졌어요!" : "골랐어요!"), h("span", null, "손가락을 모두 떼면 다시 할 수 있어요"));
+      return;
+    }
+    if (state === "wait") {
+      const left = Math.max(1, Math.ceil((HOLD_MS - (performance.now() - waitStart)) / 1000));
+      fill(say, h("div", { class: "count" }, String(left)), h("span", null, "손가락을 떼지 마세요!"));
+      return;
+    }
+    fill(say,
+      h("b", null, fingers.size ? `${fingers.size}명 올렸어요` : "모두 손가락을 올려 주세요"),
+      h("span", null, fingers.size ? `${need()}명 이상이면 시작해요` : "휴대폰 하나를 가운데 두고 각자 한 손가락씩"));
+  }
+
+  function place(f) {
+    f.el.style.left = `${f.x}px`;
+    f.el.style.top = `${f.y}px`;
+  }
+
+  function reset() {
+    clearTimeout(timer);
+    clearInterval(tickTimer);
+    state = "idle";
+    for (const f of fingers.values()) { f.el.className = "finger"; f.el.textContent = ""; f.el.style.setProperty("--c", f.color); }
+    if (fingers.size >= need()) arm();
+    drawSay();
+  }
+
+  function arm() {
+    clearTimeout(timer);
+    clearInterval(tickTimer);
+    state = "wait";
+    waitStart = performance.now();
+    for (const f of fingers.values()) f.el.className = "finger wait";
+    tickTimer = setInterval(drawSay, 200);
+    timer = setTimeout(pick, HOLD_MS);
+    drawSay();
+  }
+
+  function pick() {
+    clearInterval(tickTimer);
+    const list = [...fingers.values()];
+    if (list.length < need()) { reset(); return; }
+    for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; }
+    state = "done";
+    if (mode === "teams") {
+      list.forEach((f, i) => {
+        const c = TEAM[i % 2];
+        f.el.style.setProperty("--c", c);
+        f.el.className = "finger team";
+        f.el.textContent = i % 2 ? "B" : "A";
+      });
+    } else {
+      const n = mode === "two" ? 2 : 1;
+      list.forEach((f, i) => { f.el.className = `finger ${i < n ? "win" : "lose"}`; });
+    }
+    if (navigator.vibrate) navigator.vibrate(120);
+    drawSay();
+  }
+
+  function down(e) {
+    e.preventDefault();
+    if (fingers.has(e.pointerId)) return;
+    const r = pad.getBoundingClientRect();
+    const used = new Set([...fingers.values()].map((f) => f.color));
+    const color = COLORS.find((c) => !used.has(c)) || COLORS[fingers.size % COLORS.length];
+    const f = { x: e.clientX - r.left, y: e.clientY - r.top, color, el: h("div", { class: "finger" }) };
+    f.el.style.setProperty("--c", color);
+    place(f);
+    pad.append(f.el);
+    fingers.set(e.pointerId, f);
+    if (state === "done") return; // 결과를 보는 중에 새로 올린 손가락은 표시만
+    if (fingers.size >= need()) arm();
+    else drawSay();
+  }
+  function move(e) {
+    const f = fingers.get(e.pointerId);
+    if (!f) return;
+    const r = pad.getBoundingClientRect();
+    f.x = e.clientX - r.left;
+    f.y = e.clientY - r.top;
+    place(f);
+  }
+  function up(e) {
+    const f = fingers.get(e.pointerId);
+    if (!f) return;
+    f.el.remove();
+    fingers.delete(e.pointerId);
+    if (state === "done") { if (!fingers.size) { state = "idle"; drawSay(); } return; }
+    if (fingers.size >= need()) arm(); // 한 명이 빠지면 처음부터 다시 세어요
+    else reset();
+  }
+  pad.addEventListener("pointerdown", down);
+  pad.addEventListener("pointermove", move);
+  pad.addEventListener("pointerup", up);
+  pad.addEventListener("pointercancel", up);
+  pad.addEventListener("contextmenu", (e) => e.preventDefault());
+
+  drawModes();
+  drawSay();
+});
+</script>
+</body>
+</html>

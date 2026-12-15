@@ -1,0 +1,140 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>10초 멈추기</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #f1fbf8; --accent: #0d8076; --soft: #d9f3ee; --line: #cfe9e3; }
+  .clock {
+    background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 28px 16px 22px; text-align: center;
+  }
+  .clock .num { font-size: 64px; font-weight: 800; font-variant-numeric: tabular-nums; letter-spacing: -1px; line-height: 1.1; }
+  .clock .num.hide { color: #c4d9d4; }
+  .clock .hint { color: var(--muted); font-size: 14px; margin-top: 6px; min-height: 21px; }
+  .clock .diff { font-size: 20px; font-weight: 800; margin-top: 8px; }
+  .go { width: 100%; height: 120px; margin-top: 12px; font-size: 26px; border-radius: 22px; touch-action: manipulation; }
+  .go.stop { background: #e03131; }
+  .modes { margin-top: 12px; }
+  .rank li.me { background: var(--soft); border-radius: 12px; padding-left: 8px; padding-right: 8px; }
+  .rank .no { width: 28px; text-align: center; font-weight: 800; }
+  .rank b { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 10초 멈추기: 시작하고 정확히 10.00초에 멈추기. 3초가 지나면 숫자가 사라져요.
+// 기록은 10초와의 차이(ms, 낮을수록 좋음). 순위는 이번 주 "w{연도}-{주}"와 역대 "all".
+const GOAL = 10000;
+const SHOW_MS = 3000;
+
+function weekKey() {
+  const k = new Date(Date.now() + 9 * 3600 * 1000);
+  const t = new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const w = Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+  return `w${t.getUTCFullYear()}-${w}`;
+}
+
+/** 순위판: 이번 주·역대 탭, 기록 남기기 */
+function scoreBoard(lower, fmt) {
+  const week = weekKey();
+  let tab = "week";
+  const list = h("div");
+  const medal = (n) => (n === 1 ? "🥇" : n === 2 ? "🥈" : n === 3 ? "🥉" : String(n));
+  async function draw() {
+    const rows = await act(() => OK.scores(tab === "week" ? week : "all").top(10, { lowerIsBetter: lower }));
+    if (!rows) return;
+    fill(list, rows.length
+      ? h("ol", { class: "list rank" }, rows.map((r) => h("li", { class: r.isMe ? "me" : null },
+          h("span", { class: "no" }, medal(r.rank)),
+          h("span", { class: "grow" }, r.isMe ? `${r.name} (나)` : r.name),
+          h("b", null, fmt(r.score)))))
+      : h("p", { class: "empty" }, tab === "week" ? "이번 주 첫 기록을 남겨 보세요!" : "첫 기록을 남겨 보세요!"));
+  }
+  const el = h("div", { class: "card" }, h("h2", null, "🏆 순위 (10초와의 차이)"),
+    tabs([["week", "이번 주"], ["all", "역대"]], "week", (t) => { tab = t; draw(); }), list);
+  async function submit(score) {
+    const o = { lowerIsBetter: lower };
+    const [w, a] = await Promise.all([OK.scores(week).submit(score, o), OK.scores("all").submit(score, o)]);
+    draw();
+    return { week: w, all: a };
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) draw(); });
+  return { el, submit };
+}
+
+boot(async ({ root }) => {
+  const diffText = (d) => (d === 0 ? "딱 맞춤!" : `${(d / 1000).toFixed(3)}초 차이`);
+  const board = scoreBoard(true, (s) => (s === 0 ? "0.000초" : `${(s / 1000).toFixed(3)}초`));
+  let running = false;
+  let start = 0;
+  let raf = 0;
+
+  const num = h("div", { class: "num", "aria-live": "off" }, "0.00");
+  const hint = h("p", { class: "hint" }, "10.00초라고 생각될 때 멈추세요");
+  const diff = h("p", { class: "diff" });
+  const btn = h("button", { class: "btn go" }, "시작");
+  root.append(
+    h("div", { class: "top" },
+      h("div", { class: "emoji" }, "⏱️"),
+      h("div", { style: { flex: 1, minWidth: 0 } }, h("h1", null, "10초 멈추기"), h("p", { class: "sub" }, "숫자가 사라져도 마음속으로 세어 10초에 멈추기"))),
+    h("div", { class: "clock" }, num, hint, diff),
+    btn, h("div", { style: { height: "12px" } }), board.el);
+
+  function tick() {
+    const t = performance.now() - start;
+    if (t < SHOW_MS) num.textContent = (t / 1000).toFixed(2);
+    else if (!num.classList.contains("hide")) { num.classList.add("hide"); num.textContent = "?.??"; hint.textContent = "마음속으로 세어 보세요…"; }
+    raf = requestAnimationFrame(tick);
+  }
+
+  function grade(d) {
+    if (d <= 10) return "초능력자 🔮";
+    if (d <= 50) return "몸속에 시계가 있어요 ⏰";
+    if (d <= 150) return "아주 정확해요 🎯";
+    if (d <= 400) return "꽤 괜찮아요 👍";
+    if (d <= 1000) return "조금 아쉬워요 🙂";
+    return "시간 감각을 깨워 봐요 😅";
+  }
+
+  async function stop() {
+    const t = Math.round(performance.now() - start);
+    cancelAnimationFrame(raf);
+    running = false;
+    const d = Math.abs(t - GOAL);
+    num.classList.remove("hide");
+    num.textContent = (t / 1000).toFixed(2);
+    diff.textContent = `${t < GOAL ? "−" : t > GOAL ? "+" : ""}${diffText(d)}`;
+    hint.textContent = grade(d);
+    btn.textContent = "다시 하기";
+    btn.classList.remove("stop");
+    // 너무 일찍 멈춘 장난 기록(1초 미만)은 순위에 남기지 않아요.
+    if (t < 1000) return;
+    const r = await act(() => board.submit(d));
+    if (r && r.all.improved) toast("🎉 내 최고 기록을 새로 세웠어요!");
+    else if (r && r.week.improved) toast("이번 주 내 최고 기록이에요!");
+  }
+
+  function begin() {
+    running = true;
+    start = performance.now();
+    num.classList.remove("hide");
+    diff.textContent = "";
+    hint.textContent = "10.00초에 멈추세요";
+    btn.textContent = "멈춤!";
+    btn.classList.add("stop");
+    raf = requestAnimationFrame(tick);
+  }
+
+  btn.addEventListener("pointerdown", (e) => { e.preventDefault(); running ? stop() : begin(); });
+  btn.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); if (!e.repeat) running ? stop() : begin(); } });
+});
+</script>
+</body>
+</html>

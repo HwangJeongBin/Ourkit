@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>연타 챌린지</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #fff6ef; --accent: #ea580c; --soft: #ffe8d6; --line: #f6dcc6; }
+  .meter { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+  .meter .count { font-size: 44px; font-weight: 800; font-variant-numeric: tabular-nums; line-height: 1; }
+  .meter .left { font-size: 18px; font-weight: 800; color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bar { margin-bottom: 12px; }
+  .bar > i { transition: none; }
+  .tap {
+    width: 100%; height: 280px; border: 0; border-radius: 28px; cursor: pointer; user-select: none; -webkit-user-select: none;
+    background: radial-gradient(circle at 50% 40%, #ff9a4d, var(--accent)); color: #fff; font-size: 30px; font-weight: 800;
+    touch-action: manipulation; box-shadow: 0 6px 0 #b8430a;
+  }
+  .tap:active { transform: translateY(3px); box-shadow: 0 3px 0 #b8430a; }
+  .tap:disabled { opacity: 0.6; cursor: default; }
+  .rank li.me { background: var(--soft); border-radius: 12px; padding-left: 8px; padding-right: 8px; }
+  .rank .no { width: 28px; text-align: center; font-weight: 800; }
+  .rank b { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 연타 챌린지: 5초 동안 최대한 많이 누르기(여러 손가락 OK). 기록은 누른 횟수(높을수록 좋음).
+// 순위는 이번 주 "w{연도}-{주}"(한국 시간 월요일 시작)와 역대 "all".
+const LIMIT = 5000;
+
+function weekKey() {
+  const k = new Date(Date.now() + 9 * 3600 * 1000);
+  const t = new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const w = Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+  return `w${t.getUTCFullYear()}-${w}`;
+}
+
+/** 순위판: 이번 주·역대 탭, 기록 남기기 */
+function scoreBoard(lower, fmt) {
+  const week = weekKey();
+  let tab = "week";
+  const list = h("div");
+  const medal = (n) => (n === 1 ? "🥇" : n === 2 ? "🥈" : n === 3 ? "🥉" : String(n));
+  async function draw() {
+    const rows = await act(() => OK.scores(tab === "week" ? week : "all").top(10, { lowerIsBetter: lower }));
+    if (!rows) return;
+    fill(list, rows.length
+      ? h("ol", { class: "list rank" }, rows.map((r) => h("li", { class: r.isMe ? "me" : null },
+          h("span", { class: "no" }, medal(r.rank)),
+          h("span", { class: "grow" }, r.isMe ? `${r.name} (나)` : r.name),
+          h("b", null, fmt(r.score)))))
+      : h("p", { class: "empty" }, tab === "week" ? "이번 주 첫 기록을 남겨 보세요!" : "첫 기록을 남겨 보세요!"));
+  }
+  const el = h("div", { class: "card" }, h("h2", null, "🏆 순위"),
+    tabs([["week", "이번 주"], ["all", "역대"]], "week", (t) => { tab = t; draw(); }), list);
+  async function submit(score) {
+    const o = { lowerIsBetter: lower };
+    const [w, a] = await Promise.all([OK.scores(week).submit(score, o), OK.scores("all").submit(score, o)]);
+    draw();
+    return { week: w, all: a };
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) draw(); });
+  return { el, submit };
+}
+
+boot(async ({ root }) => {
+  const board = scoreBoard(false, (n) => `${n}번`);
+  let state = "idle"; // idle · run · rest
+  let count = 0;
+  let start = 0;
+  let raf = 0;
+
+  const countEl = h("span", { class: "count", "aria-live": "off" }, "0");
+  const leftEl = h("span", { class: "left" }, "5.0초");
+  const fillBar = h("i", { style: { width: "100%" } });
+  const tap = h("button", { class: "tap" }, "눌러서 시작!");
+  const result = h("div");
+  root.append(
+    h("div", { class: "top" },
+      h("div", { class: "emoji" }, "👆"),
+      h("div", { style: { flex: 1, minWidth: 0 } }, h("h1", null, "연타 챌린지"), h("p", { class: "sub" }, "5초 동안 최대한 많이! 손가락 여러 개도 돼요"))),
+    h("div", { class: "card" }, h("div", { class: "meter" }, countEl, leftEl), h("div", { class: "bar" }, fillBar), tap),
+    result, board.el);
+
+  function tick() {
+    const left = Math.max(0, LIMIT - (performance.now() - start));
+    leftEl.textContent = `${(left / 1000).toFixed(1)}초`;
+    fillBar.style.width = `${(left / LIMIT) * 100}%`;
+    if (left <= 0) { end(); return; }
+    raf = requestAnimationFrame(tick);
+  }
+
+  function grade(n, cps) {
+    if (cps >= 12) return "기계 아니에요? 🤖";
+    if (cps >= 9) return "손가락 불났어요 🔥";
+    if (cps >= 7) return "아주 빨라요 💪";
+    if (cps >= 5) return "괜찮아요 👍";
+    return n ? "몸풀기 완료 🙂" : "한 번도 안 눌렀어요 😮";
+  }
+
+  async function end() {
+    state = "rest";
+    cancelAnimationFrame(raf);
+    tap.disabled = true;
+    tap.textContent = "끝!";
+    const cps = count / (LIMIT / 1000);
+    fill(result, h("div", { class: "card center" },
+      h("p", { class: "small muted" }, "기록"),
+      h("p", { style: { fontSize: "34px", fontWeight: 800 } }, `${count}번`),
+      h("p", null, grade(count, cps)),
+      h("p", { class: "small muted", style: { marginTop: "4px" } }, `1초에 ${cps.toFixed(1)}번`)));
+    // 끝난 직후 손가락이 계속 눌러 다음 판이 시작되지 않게 잠깐 쉬어요.
+    setTimeout(() => { state = "idle"; tap.disabled = false; tap.textContent = "다시 도전!"; }, 1200);
+    if (!count) return;
+    const r = await act(() => board.submit(count));
+    if (r && r.all.improved) toast("🎉 내 최고 기록을 새로 세웠어요!");
+    else if (r && r.week.improved) toast("이번 주 내 최고 기록이에요!");
+  }
+
+  function press() {
+    if (state === "rest") return;
+    if (state === "idle") {
+      state = "run";
+      count = 0;
+      start = performance.now();
+      fill(result);
+      raf = requestAnimationFrame(tick);
+    }
+    count++;
+    countEl.textContent = String(count);
+    tap.textContent = "연타! 연타!";
+  }
+  tap.addEventListener("pointerdown", (e) => { e.preventDefault(); press(); });
+  tap.addEventListener("keydown", (e) => { if ((e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); press(); } });
+});
+</script>
+</body>
+</html>

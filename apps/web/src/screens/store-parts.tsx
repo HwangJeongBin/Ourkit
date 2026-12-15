@@ -1,6 +1,7 @@
 import {
   STORE_SORTS,
   STORE_SORT_LABEL,
+  type StoreFilter,
   type StoreSort,
   TEMPLATE_CATEGORY_LABEL,
   type TemplateCategory,
@@ -10,6 +11,7 @@ import {
 } from "@ourkit/schema";
 import {
   DotsThreeCircle,
+  GameController,
   Heart,
   House,
   type Icon,
@@ -47,6 +49,17 @@ export const CATEGORY_ABOUT: Record<TemplateCategory, string> = {
   friends: "친구, 동아리, 스터디와 함께",
   family: "우리 집 살림과 가족 행사",
   all: "어느 공간에나 어울리거나, 따로 분류하기 어려운 앱",
+};
+
+/** 스토어 칩(분류 + '게임', 결정 2026-12-15)의 아이콘·색·설명 */
+export const FILTER_ICON: Record<StoreFilter, Icon> = { ...CATEGORY_ICON, game: GameController };
+export const FILTER_TINT: Record<StoreFilter, { bg: string; fg: string }> = {
+  ...CATEGORY_TINT,
+  game: { bg: "bg-[#E8EEFF]", fg: "text-[#3B5BDB]" },
+};
+export const FILTER_ABOUT: Record<StoreFilter, string> = {
+  ...CATEGORY_ABOUT,
+  game: "기록 겨루기, 한 폰 둘러앉기, 같이 고르기. 모여서 가볍게 즐기는 게임",
 };
 
 /** 카드·상세 위쪽 바탕색: 템플릿 테마 프리셋의 옅은 색 */
@@ -97,7 +110,7 @@ export function MemberOnlyBadge(props: { className?: string }) {
  * 앱 첫 화면 썸네일(결정 2026-12-14): 정적 파일 /thumbs/<id>.jpg, 360×520. DB 는 쓰지 않아요.
  * e2e/store-thumbs.spec.ts 로 다시 찍으면 THUMB_VER 를 올려 브라우저 캐시를 넘깁니다.
  */
-export const THUMB_VER = 2;
+export const THUMB_VER = 3;
 export const THUMB_W = 360;
 export const THUMB_H = 520;
 export function thumbUrl(id: string): string {

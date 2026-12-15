@@ -1,8 +1,8 @@
 import {
   AdminStoreFilter,
   FeedbackKind,
+  StoreFilter,
   StoreSort,
-  TemplateCategory,
   templateFixable,
 } from "@ourkit/schema";
 import { type AnchorHTMLAttributes, createElement, useEffect, useState } from "react";
@@ -81,7 +81,8 @@ export type Route =
   /** 스토어(결정 2026-12-14). space 가 있으면 그 공간에 넣을 앱을 고르는 중 */
   | {
       name: "store";
-      category: TemplateCategory | null;
+      /** 분류 칩(공간 종류) 또는 '게임' */
+      category: StoreFilter | null;
       sort: StoreSort;
       spaceId: string | null;
     }
@@ -134,7 +135,7 @@ export function matchRoute(pathWithSearch: string): Route {
   if (a === "store") {
     const spaceId = url.searchParams.get("space") || null;
     if (n === 1) {
-      const cat = TemplateCategory.safeParse(url.searchParams.get("cat"));
+      const cat = StoreFilter.safeParse(url.searchParams.get("cat"));
       const sort = StoreSort.safeParse(url.searchParams.get("sort"));
       return {
         name: "store",

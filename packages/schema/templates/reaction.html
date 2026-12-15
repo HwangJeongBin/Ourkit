@@ -1,0 +1,157 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>반응속도 테스트</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #f2f8ff; --accent: #2563eb; --soft: #e0edff; --line: #d6e4f7; }
+  .pad {
+    width: 100%; height: 300px; border: 0; border-radius: 24px; cursor: pointer; padding: 20px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 6px;
+    color: #fff; font-weight: 800; touch-action: manipulation; user-select: none; -webkit-user-select: none;
+    background: var(--accent); transition: background 0.08s;
+  }
+  .pad .big { font-size: 34px; line-height: 1.2; }
+  .pad .msg { font-size: 16px; font-weight: 700; opacity: 0.92; }
+  .pad.wait { background: #e03131; }
+  .pad.go { background: #2f9e44; }
+  .pad.early { background: #f08c00; }
+  .pad.done { background: #1c3d7a; }
+  .dots { display: flex; justify-content: center; gap: 8px; margin: 12px 0 4px; flex-wrap: wrap; }
+  .dots span { min-width: 54px; padding: 4px 8px; border-radius: 999px; background: #fff; border: 1px solid var(--line); font-size: 13px; font-weight: 700; text-align: center; color: var(--muted); }
+  .dots span.on { color: var(--ink); border-color: var(--accent); }
+  .rank li.me { background: var(--soft); border-radius: 12px; padding-left: 8px; padding-right: 8px; }
+  .rank .no { width: 28px; text-align: center; font-weight: 800; }
+  .rank b { font-variant-numeric: tabular-nums; }
+  .best { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .best b { font-size: 20px; }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 반응속도: 빨간 화면이 초록으로 바뀌는 순간 누르기. 5번 평균(ms)이 기록이고 낮을수록 좋아요.
+// 순위는 Ourkit 점수판 두 개: 이번 주 "w{연도}-{주}"(한국 시간 월요일 시작)와 역대 "all".
+const TRIES = 5;
+
+function weekKey() {
+  const k = new Date(Date.now() + 9 * 3600 * 1000);
+  const t = new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const w = Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+  return `w${t.getUTCFullYear()}-${w}`;
+}
+
+/** 순위판: 이번 주·역대 탭, 기록 남기기 */
+function scoreBoard(lower, fmt) {
+  const week = weekKey();
+  let tab = "week";
+  const list = h("div");
+  const medal = (n) => (n === 1 ? "🥇" : n === 2 ? "🥈" : n === 3 ? "🥉" : String(n));
+  async function draw() {
+    const rows = await act(() => OK.scores(tab === "week" ? week : "all").top(10, { lowerIsBetter: lower }));
+    if (!rows) return;
+    fill(list, rows.length
+      ? h("ol", { class: "list rank" }, rows.map((r) => h("li", { class: r.isMe ? "me" : null },
+          h("span", { class: "no" }, medal(r.rank)),
+          h("span", { class: "grow" }, r.isMe ? `${r.name} (나)` : r.name),
+          h("b", null, fmt(r.score)))))
+      : h("p", { class: "empty" }, tab === "week" ? "이번 주 첫 기록을 남겨 보세요!" : "첫 기록을 남겨 보세요!"));
+  }
+  const el = h("div", { class: "card" }, h("h2", null, "🏆 순위"),
+    tabs([["week", "이번 주"], ["all", "역대"]], "week", (t) => { tab = t; draw(); }), list);
+  async function submit(score) {
+    const o = { lowerIsBetter: lower };
+    const [w, a] = await Promise.all([OK.scores(week).submit(score, o), OK.scores("all").submit(score, o)]);
+    draw();
+    return { week: w, all: a };
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) draw(); });
+  return { el, submit };
+}
+
+boot(async ({ root }) => {
+  const ms = (n) => `${Math.round(n)}ms`;
+  const board = scoreBoard(true, ms);
+  let state = "idle"; // idle · wait · go · early · between · done
+  let times = [];
+  let timer = null;
+  let goAt = 0;
+
+  const big = h("span", { class: "big" });
+  const msg = h("span", { class: "msg" });
+  const pad = h("button", { class: "pad", "aria-live": "polite" }, big, msg);
+  const dots = h("div", { class: "dots", "aria-label": "이번 판 기록" });
+  const result = h("div");
+  root.append(
+    h("div", { class: "top" },
+      h("div", { class: "emoji" }, "⚡"),
+      h("div", { style: { flex: 1, minWidth: 0 } }, h("h1", null, "반응속도 테스트"), h("p", { class: "sub" }, "초록으로 바뀌는 순간 누르세요! 5번 평균으로 겨뤄요"))),
+    pad, dots, result, board.el);
+
+  function grade(avg) {
+    if (avg < 200) return "번개 같은 손 ⚡";
+    if (avg < 250) return "아주 빨라요 🚀";
+    if (avg < 300) return "평균보다 빨라요 👍";
+    if (avg < 380) return "보통이에요 🙂";
+    return "조금 졸린가요? 😴";
+  }
+
+  function draw() {
+    pad.className = `pad ${state}`;
+    const n = times.length + 1;
+    if (state === "idle") { big.textContent = "눌러서 시작"; msg.textContent = `빨간 화면이 초록이 되면 바로 누르기 · ${TRIES}번`; }
+    if (state === "wait") { big.textContent = "기다리세요…"; msg.textContent = `${n}번째 · 초록이 되면 누르기`; }
+    if (state === "go") { big.textContent = "지금!"; msg.textContent = "누르세요!"; }
+    if (state === "early") { big.textContent = "부정 출발!"; msg.textContent = "너무 빨랐어요. 눌러서 다시"; }
+    if (state === "between") { big.textContent = ms(times[times.length - 1]); msg.textContent = `눌러서 ${n}번째`; }
+    if (state === "done") {
+      const avg = times.reduce((a, b) => a + b, 0) / times.length;
+      big.textContent = `평균 ${ms(avg)}`; msg.textContent = "눌러서 다시 하기";
+    }
+    fill(dots, Array.from({ length: TRIES }, (_, i) => h("span", { class: times[i] ? "on" : null }, times[i] ? ms(times[i]) : `${i + 1}`)));
+  }
+
+  function arm() {
+    state = "wait";
+    draw();
+    clearTimeout(timer);
+    timer = setTimeout(() => { state = "go"; goAt = performance.now(); draw(); }, 1200 + Math.random() * 2800);
+  }
+
+  async function finish() {
+    const avg = Math.round(times.reduce((a, b) => a + b, 0) / times.length);
+    const best = Math.min(...times);
+    fill(result, h("div", { class: "card center" }, h("p", { class: "small muted" }, "이번 판 결과"),
+      h("p", { style: { fontSize: "28px", fontWeight: 800 } }, ms(avg)),
+      h("p", null, grade(avg)),
+      h("p", { class: "small muted", style: { marginTop: "4px" } }, `가장 빨랐던 한 번 ${ms(best)}`)));
+    const r = await act(() => board.submit(avg));
+    if (r && r.all.improved) toast("🎉 내 최고 기록을 새로 세웠어요!");
+    else if (r && r.week.improved) toast("이번 주 내 최고 기록이에요!");
+  }
+
+  function press() {
+    if (state === "wait") { clearTimeout(timer); state = "early"; draw(); return; }
+    if (state === "go") {
+      times.push(performance.now() - goAt);
+      if (times.length >= TRIES) { state = "done"; draw(); finish(); }
+      else { state = "between"; draw(); }
+      return;
+    }
+    if (state === "idle" || state === "done") { times = []; fill(result); arm(); return; }
+    arm(); // early · between
+  }
+  // 손가락이 닿는 순간(pointerdown) 재야 정확해요. 키보드는 스페이스·엔터.
+  pad.addEventListener("pointerdown", (e) => { e.preventDefault(); press(); });
+  pad.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); if (!e.repeat) press(); } });
+  draw();
+});
+</script>
+</body>
+</html>

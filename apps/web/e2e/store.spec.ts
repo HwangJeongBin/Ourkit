@@ -13,7 +13,7 @@ test("로그인 없이 스토어를 구경하고, 가져오려면 로그인", as
   await expect(page.getByRole("heading", { name: "오늘의 추천" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "모든 앱" })).toBeVisible();
   const chips = page.getByRole("list", { name: "분류" });
-  for (const c of ["전체", "커플", "친구·모임", "가족", "기타"]) {
+  for (const c of ["전체", "게임", "커플", "친구·모임", "가족", "기타"]) {
     await expect(chips.getByRole("button", { name: c, exact: true })).toBeVisible();
   }
   await expect(chips.getByRole("button", { name: "전체", exact: true })).toHaveAttribute(
@@ -29,6 +29,17 @@ test("로그인 없이 스토어를 구경하고, 가져오려면 로그인", as
   await expect(page).toHaveURL(/\/store\?cat=all$/);
   await expect(page.getByRole("link", { name: /저녁 메뉴 정하기/ })).toBeVisible();
   await expect(page.getByRole("link", { name: /오늘의 질문/ })).toHaveCount(0);
+  // 게임 칩(결정 2026-12-15): 분류와 상관없이 게임만, 룰렛·사다리 같은 뽑기 도구는 빠짐
+  await chips.getByRole("button", { name: "게임", exact: true }).click();
+  await expect(page).toHaveURL(/\/store\?cat=game$/);
+  const games = page.getByRole("region", { name: "게임 앱" });
+  await expect(games.getByRole("link", { name: /반응속도 테스트/ })).toBeVisible();
+  await expect(games.getByRole("link", { name: /밸런스 게임/ })).toBeVisible();
+  await expect(games.getByRole("link", { name: /텔레파시/ })).toBeVisible();
+  await expect(games.getByRole("link", { name: /룰렛 돌리기/ })).toHaveCount(0);
+  await expect(games.getByRole("link", { name: /사다리 타기/ })).toHaveCount(0);
+  await expect(games.getByRole("link", { name: /손가락 고르기/ })).toHaveCount(0);
+  await shot(page, "store-game");
   await chips.getByRole("button", { name: "커플", exact: true }).click();
   await expect(page).toHaveURL(/\/store\?cat=couple$/);
   await expect(page.getByRole("heading", { name: "커플 앱" })).toBeVisible();

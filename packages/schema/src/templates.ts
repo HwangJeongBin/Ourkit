@@ -33,6 +33,26 @@ export const TEMPLATE_CATEGORY_LABEL: Record<TemplateCategory, string> = {
 /** 스토어 분류 칩 순서('전체' 다음). 결정 2026-12-14: 커플·친구·가족 + 범주 밖은 기타. */
 export const STORE_CATEGORIES: readonly TemplateCategory[] = ["couple", "friends", "family", "all"];
 
+/**
+ * 스토어 칩(결정 2026-12-15): 공간 종류 분류에 더해 '게임' 칩. 게임은 분류와 따로 붙는 표시(game)라
+ * 게임이면서 커플·친구 분류에도 그대로 나옵니다. 룰렛·사다리 같은 뽑기 도구는 게임이 아닙니다.
+ */
+export const StoreFilter = z.union([TemplateCategory, z.literal("game")]);
+export type StoreFilter = z.infer<typeof StoreFilter>;
+export const STORE_FILTERS: readonly StoreFilter[] = ["game", ...STORE_CATEGORIES];
+export const STORE_FILTER_LABEL: Record<StoreFilter, string> = {
+  game: "게임",
+  ...TEMPLATE_CATEGORY_LABEL,
+};
+
+/** 스토어 칩 하나에 들어가는지 */
+export function matchesStoreFilter(
+  t: Pick<TemplateSummary, "category" | "game">,
+  f: StoreFilter,
+): boolean {
+  return f === "game" ? t.game === true : t.category === f;
+}
+
 export const TemplateSummary = z.object({
   id: z.string(),
   engine: EngineId,
@@ -50,6 +70,8 @@ export const TemplateSummary = z.object({
   creatorNick: z.string().optional(),
   /** 사용자가 올린 앱의 첫 화면 사진 주소(없으면 이모지 카드). 기본 앱은 정적 파일(/thumbs)을 씀 */
   thumb: z.string().optional(),
+  /** 스토어 '게임' 칩에 나오는 앱(기록 겨루기·한 폰 둘러앉기 등). 뽑기 도구는 아님 */
+  game: z.boolean().optional(),
 });
 export type TemplateSummary = z.infer<typeof TemplateSummary>;
 
@@ -87,7 +109,7 @@ const groceryTheme: AppTheme = { preset: "mint", accent: "green", emoji: "🛒" 
 
 /** HTML 템플릿(2-7): 코드는 packages/schema/templates/{id}.html, 설정은 앱 안 ⚙️ 화면에서. */
 const htmlTemplate = (
-  t: Pick<Template, "id" | "addedAt" | "category" | "name" | "description" | "title"> & {
+  t: Pick<Template, "id" | "addedAt" | "category" | "name" | "description" | "title" | "game"> & {
     theme: AppTheme;
   },
 ): Template => ({ ...t, engine: "html", emoji: t.theme.emoji, config: { theme: t.theme } });
@@ -222,6 +244,7 @@ export const TEMPLATES: readonly Template[] = [
     description: "둘 중 하나! 친구들은 뭘 골랐는지 바로 보여요.",
     title: "우리끼리 밸런스 게임",
     theme: { preset: "lavender", accent: "violet", emoji: "⚖️" },
+    game: true,
   }),
   htmlTemplate({
     id: "manitto",
@@ -366,6 +389,7 @@ export const TEMPLATES: readonly Template[] = [
     description: "마피아·라이어 게임 카드를 나눠 줘요. 각자 자기 카드만 보여요.",
     title: "역할 카드",
     theme: { preset: "lavender", accent: "indigo", emoji: "🃏" },
+    game: true,
   }),
   htmlTemplate({
     id: "habit-challenge",
@@ -375,6 +399,87 @@ export const TEMPLATES: readonly Template[] = [
     description: "작은 습관을 같이 정하고 매일 체크하며 서로 응원해요.",
     title: "같이 습관 챌린지",
     theme: { preset: "mint", accent: "teal", emoji: "🔥" },
+  }),
+  // 2026-12-15 게임(스토어 '게임' 칩): 기록 겨루기 4개는 이번 주·역대 순위, 폭탄 돌리기·업다운은 한 폰 둘러앉기, 텔레파시는 같이 고르기.
+  // 손가락 고르기는 룰렛·사다리처럼 뽑기 도구라 게임 칩에 넣지 않아요.
+  htmlTemplate({
+    id: "reaction",
+    addedAt: "2026-12-15",
+    category: "all",
+    name: "반응속도 테스트",
+    description: "초록으로 바뀌는 순간 탭! 이번 주 누가 제일 빠른지 겨뤄요.",
+    title: "반응속도 테스트",
+    theme: { preset: "sky", accent: "blue", emoji: "⚡" },
+    game: true,
+  }),
+  htmlTemplate({
+    id: "ten-seconds",
+    addedAt: "2026-12-15",
+    category: "all",
+    name: "10초 멈추기",
+    description: "숫자가 사라져도 정확히 10초에 멈춰 봐요. 차이가 적을수록 1등.",
+    title: "10초 멈추기",
+    theme: { preset: "mint", accent: "teal", emoji: "⏱️" },
+    game: true,
+  }),
+  htmlTemplate({
+    id: "one-to-25",
+    addedAt: "2026-12-15",
+    category: "all",
+    name: "1 to 25",
+    description: "뒤섞인 숫자를 1부터 25까지 순서대로! 가장 빠른 사람은?",
+    title: "1 to 25",
+    theme: { preset: "lavender", accent: "indigo", emoji: "🔢" },
+    game: true,
+  }),
+  htmlTemplate({
+    id: "tap-rush",
+    addedAt: "2026-12-15",
+    category: "all",
+    name: "연타 챌린지",
+    description: "5초 동안 누가 더 많이 누르나! 손가락 여러 개도 돼요.",
+    title: "연타 챌린지",
+    theme: { preset: "peach", accent: "orange", emoji: "👆" },
+    game: true,
+  }),
+  htmlTemplate({
+    id: "bomb-pass",
+    addedAt: "2026-12-15",
+    category: "friends",
+    name: "폭탄 돌리기",
+    description: "주제에 맞는 말을 하고 폰을 넘겨요. 터질 때 든 사람이 벌칙!",
+    title: "폭탄 돌리기",
+    theme: { preset: "cream", accent: "coral", emoji: "💣" },
+    game: true,
+  }),
+  htmlTemplate({
+    id: "up-down",
+    addedAt: "2026-12-15",
+    category: "friends",
+    name: "업다운",
+    description: "비밀 숫자를 돌아가며 불러요. UP·DOWN으로 좁혀 가다 부르면 벌칙!",
+    title: "업다운",
+    theme: { preset: "sky", accent: "indigo", emoji: "🆙" },
+    game: true,
+  }),
+  htmlTemplate({
+    id: "telepathy",
+    addedAt: "2026-12-15",
+    category: "couple",
+    name: "텔레파시",
+    description: "같은 질문에 몰래 고르고 한꺼번에 공개! 우리 일치율은 몇 %?",
+    title: "텔레파시",
+    theme: { preset: "blossom", accent: "rose", emoji: "🔮" },
+    game: true,
+  }),
+  htmlTemplate({
+    id: "finger-pick",
+    addedAt: "2026-12-15",
+    category: "friends",
+    name: "손가락 고르기",
+    description: "폰 하나에 모두 손가락을 올리면 한 명을 골라요. 팀도 나눠요.",
+    title: "손가락 고르기",
+    theme: { preset: "cream", accent: "orange", emoji: "✋" },
   }),
 ];
 
@@ -392,6 +497,7 @@ export function toTemplateSummary(t: Template): TemplateSummary {
     description: t.description,
     emoji: t.emoji,
     theme: t.theme,
+    ...(t.game ? { game: true } : {}),
   };
 }
 
@@ -418,7 +524,7 @@ export type PublicPage = z.infer<typeof PublicPage>;
 /**
  * 공간 멤버끼리만 쓰는 기본 HTML 템플릿. 링크로 공유하지 않습니다.
  * 마니또: 멤버끼리 짝을 뽑음, 기념일: 사진은 멤버만, 같이 보며 하트: 방(ourkit.room)은 멤버만,
- * 오늘의 질문: 멤버가 모두 답해야 열림, 역할 카드: 멤버에게 카드를 나눔.
+ * 오늘의 질문: 멤버가 모두 답해야 열림, 역할 카드: 멤버에게 카드를 나눔, 텔레파시: 멤버가 모두 골라야 공개.
  */
 export const HTML_MEMBER_ONLY_TEMPLATES: readonly string[] = [
   "manitto",
@@ -426,6 +532,7 @@ export const HTML_MEMBER_ONLY_TEMPLATES: readonly string[] = [
   "heart-together",
   "couple-questions",
   "role-cards",
+  "telepathy",
 ];
 
 /**

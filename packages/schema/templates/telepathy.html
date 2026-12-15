@@ -1,0 +1,210 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>텔레파시</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #fff6f9; --accent: #db2777; --soft: #ffe4ef; --line: #f6d5e2; }
+  .q-card { text-align: center; padding: 22px 16px; background: linear-gradient(160deg, #fff, var(--soft)); }
+  .q-card .no { color: var(--muted); font-size: 13px; font-weight: 700; }
+  .q-card .q { font-size: 22px; font-weight: 800; margin-top: 6px; }
+  .opts { display: grid; gap: 8px; }
+  .opts.two { grid-template-columns: 1fr 1fr; }
+  .opt {
+    min-height: 64px; border-radius: 16px; border: 2px solid var(--line); background: #fff; font-size: 17px; font-weight: 800;
+    cursor: pointer; padding: 8px 12px;
+  }
+  .opt[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); color: var(--accent); }
+  .opt:disabled { cursor: default; }
+  .who { margin-top: 12px; }
+  .who .chip.done { background: #e6fcf5; color: #087f5b; }
+  .reveal li { align-items: flex-start; }
+  .reveal .pick { font-weight: 800; }
+  .reveal .names { color: var(--muted); font-size: 14px; }
+  .reveal .bar { margin-top: 6px; }
+  .verdict { text-align: center; font-size: 20px; font-weight: 800; margin: 4px 0 10px; }
+  .pairs li b { font-variant-numeric: tabular-nums; color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 텔레파시: 같은 질문에 각자 몰래 고르고, 모두 고르면 한꺼번에 공개(고르기 전엔 화면에서 가림).
+// 판 "rounds": {q, options} — 가장 최근 판이 지금 판. 고른 것 "picks": {round, choice}(한 사람 한 개, 공개 전엔 바꿀 수 있음).
+// 다 못 모였을 때 "지금 공개" "reveals": {round}.
+const BANK = [
+  ["중국집에서 하나만?", ["짜장면", "짬뽕"]], ["탕수육은?", ["부먹", "찍먹"]], ["치킨은?", ["후라이드", "양념", "간장"]],
+  ["민트초코는?", ["좋아요", "싫어요"]], ["가장 좋아하는 계절은?", ["봄", "여름", "가을", "겨울"]], ["여행 간다면?", ["바다", "산", "도시"]],
+  ["휴일엔?", ["집에서 뒹굴뒹굴", "밖에서 놀기"]], ["커피는?", ["아이스", "따뜻하게", "안 마셔요"]], ["강아지 vs 고양이", ["강아지", "고양이"]],
+  ["라면에 하나 넣는다면?", ["계란", "치즈", "파", "아무것도"]], ["노래방에선?", ["부르는 쪽", "듣는 쪽"]], ["떡볶이 떡은?", ["밀떡", "쌀떡"]],
+  ["여행 계획은?", ["꼼꼼하게", "즉흥으로"]], ["연락은?", ["전화", "메시지"]], ["피자 하나만?", ["페퍼로니", "불고기", "포테이토", "고구마"]],
+  ["받고 싶은 선물은?", ["꽃", "손편지", "맛있는 밥"]], ["초능력 하나만?", ["순간이동", "투명인간", "시간 멈추기", "마음 읽기"]],
+  ["갑자기 1억이 생기면?", ["저축", "여행", "집", "쇼핑"]], ["자기 전에?", ["영상 보기", "책", "음악", "바로 잠"]],
+  ["가 보고 싶은 곳은?", ["일본", "유럽", "미국", "동남아"]], ["과일 하나만?", ["딸기", "수박", "귤", "사과"]], ["샤워는?", ["아침", "저녁"]],
+  ["복숭아는?", ["딱딱한 복숭아", "말랑한 복숭아"]], ["붕어빵은 어디부터?", ["머리부터", "꼬리부터"]], ["붕어빵 속은?", ["팥", "슈크림"]],
+  ["더 참을 수 있는 건?", ["더위", "추위"]], ["놀이공원에선?", ["롤러코스터", "회전목마"]], ["주말 아침엔?", ["늦잠", "일찍 일어나기"]],
+  ["분식 하나만?", ["떡볶이", "김밥", "순대", "튀김"]], ["좋아하는 음악은?", ["발라드", "댄스", "힙합", "록"]],
+  ["동물로 태어난다면?", ["고양이", "강아지", "새", "돌고래"]], ["고기는?", ["삼겹살", "소고기"]], ["탄산은?", ["콜라", "사이다"]],
+  ["카레 vs 짜장", ["카레", "짜장"]], ["생일 파티는?", ["크게 다 같이", "조용히 소소하게"]], ["영화는?", ["극장에서", "집에서"]],
+  ["아이스크림 맛은?", ["초코", "바닐라", "딸기", "녹차"]], ["아침밥은?", ["밥", "빵", "안 먹어요"]], ["비 오는 날엔?", ["파전", "라면", "집콕"]],
+  ["타고 떠난다면?", ["자전거", "자동차", "기차", "비행기"]]
+];
+
+boot(async ({ members, root }) => {
+  const need = Math.max(2, members.length);
+  const head = h("div", { class: "top" },
+    h("div", { class: "emoji" }, "🔮"),
+    h("div", { style: { flex: 1, minWidth: 0 } }, h("h1", null, "텔레파시"), h("p", { class: "sub" }, "같은 질문, 몰래 골라서 한꺼번에 공개!")));
+  const now = h("div");
+  const stats = h("div");
+  root.append(head, now, stats);
+
+  const byTime = (a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0);
+  let R = null; // live() 는 맨 끝에서(처음 그릴 때 셋 다 있어야 해요)
+  let P = null;
+  let V = null;
+  const rounds = () => R.rows().slice().sort(byTime);
+  const cur = () => rounds()[rounds().length - 1] || null;
+
+  /** 판마다 사람별 고른 것(같은 사람이 여러 번 남겼으면 가장 최근 것) */
+  function picksOf(roundId) {
+    const m = new Map();
+    for (const r of P.rows().filter((x) => x.data.round === roundId).sort(byTime)) m.set(r.author.name, r);
+    return m;
+  }
+  const isOpen = (roundId) => picksOf(roundId).size >= need || V.rows().some((x) => x.data.round === roundId);
+
+  async function newRound(q, options) {
+    if (!q) {
+      const used = new Set(rounds().map((r) => r.data.q));
+      const left = BANK.filter((b) => !used.has(b[0]));
+      const b = (left.length ? left : BANK)[Math.floor(Math.random() * (left.length || BANK.length))];
+      [q, options] = b;
+    }
+    await R.col.add({ q, options });
+    await R.reload();
+  }
+
+  function customSheet() {
+    const q = h("input", { placeholder: "예: 오늘 저녁 뭐 먹지?", maxlength: 60, "aria-label": "질문" });
+    const opts = [0, 1, 2, 3].map((i) => h("input", { placeholder: i < 2 ? `보기 ${i + 1}` : `보기 ${i + 1} (없어도 돼요)`, maxlength: 20, "aria-label": `보기 ${i + 1}` }));
+    sheet("질문 직접 만들기", h("div", null, h("label", { class: "f" }, "질문"), q, h("label", { class: "f" }, "보기 (2~4개)"), h("div", { class: "stack" }, opts)), {
+      saveText: "이 질문으로",
+      onSave: async () => {
+        const text = q.value.trim();
+        const list = [...new Set(opts.map((o) => o.value.trim()).filter(Boolean))];
+        if (!text) { toast("질문을 적어 주세요"); return false; }
+        if (list.length < 2) { toast("보기를 두 개 이상 적어 주세요"); return false; }
+        await newRound(text, list);
+      },
+    });
+  }
+
+  function draw() {
+    if (!R || !P || !V) return;
+    drawNow();
+    drawStats();
+  }
+
+  function drawNow() {
+    const r = cur();
+    if (!r) {
+      fill(now, h("div", { class: "card center" },
+        h("p", { style: { fontSize: "40px" } }, "🔮"),
+        h("p", { style: { fontWeight: 800, fontSize: "18px", margin: "6px 0" } }, "서로 얼마나 통하는지 볼까요?"),
+        h("p", { class: "muted small" }, "질문이 나오면 각자 몰래 하나씩 골라요. 모두 고르면 한꺼번에 공개!"),
+        h("button", { class: "btn block", style: { marginTop: "14px" }, onclick: (e) => act(() => newRound(), e.currentTarget) }, "첫 질문 받기"),
+        h("button", { class: "btn ghost block", style: { marginTop: "6px" }, onclick: customSheet }, "질문 직접 만들기")));
+      return;
+    }
+    const picks = picksOf(r.id);
+    const mine = [...picks.values()].find((x) => x.author.isMe);
+    const open = isOpen(r.id);
+    const options = Array.isArray(r.data.options) ? r.data.options.map(String) : [];
+    const no = rounds().length;
+
+    const choose = (choice) => act(async () => {
+      if (isOpen(r.id)) return toast("이번 질문은 벌써 공개됐어요");
+      if (mine) await P.col.update(mine.id, { round: r.id, choice });
+      else await P.col.add({ round: r.id, choice });
+      await P.reload();
+      if (!isOpen(r.id)) toast("골랐어요! 모두 고르면 공개돼요");
+    });
+
+    const qCard = h("div", { class: "card q-card" }, h("p", { class: "no" }, `${no}번째 질문`), h("p", { class: "q" }, r.data.q));
+    if (!open) {
+      const waiting = members.filter((m) => !picks.has(m.name));
+      fill(now, qCard, h("div", { class: "card" },
+        h("div", { class: `opts${options.length === 2 ? " two" : ""}`, role: "group", "aria-label": "보기" },
+          options.map((o) => h("button", { class: "opt", "aria-pressed": String(!!mine && mine.data.choice === o), onclick: () => choose(o) }, o))),
+        h("div", { class: "chips who" },
+          [...picks.keys()].map((nm) => h("span", { class: "chip done" }, `✓ ${nm}`)),
+          waiting.map((m) => h("span", { class: "chip" }, `⏳ ${m.name}`))),
+        h("p", { class: "tiny muted", style: { marginTop: "8px" } }, mine ? "공개 전까지는 바꿀 수 있어요. 누가 뭘 골랐는지는 공개 전엔 안 보여요." : "누가 뭘 골랐는지는 모두 고른 뒤에 보여요."),
+        h("div", { class: "row", style: { marginTop: "10px" } },
+          h("button", { class: "btn ghost grow", onclick: (e) => act(() => newRound(), e.currentTarget) }, "다른 질문"),
+          picks.size >= 2 && h("button", { class: "btn sub grow", onclick: (e) => act(async () => { await V.col.add({ round: r.id }); await V.reload(); }, e.currentTarget) }, "지금 공개"))));
+      return;
+    }
+    const groups = options.map((o) => ({ o, names: [...picks.values()].filter((x) => x.data.choice === o).map((x) => x.author.name) }))
+      .concat([...new Set([...picks.values()].map((x) => x.data.choice).filter((c) => !options.includes(c)))].map((o) => ({ o, names: [...picks.values()].filter((x) => x.data.choice === o).map((x) => x.author.name) })))
+      .filter((g) => g.names.length);
+    const top = Math.max(0, ...groups.map((g) => g.names.length));
+    const total = picks.size;
+    let verdict = "";
+    if (total >= 2 && top === total) verdict = "🔮 텔레파시 성공! 모두 같은 걸 골랐어요";
+    else if (total >= 2 && top === 1) verdict = "😂 모두 다 달라요!";
+    else verdict = `${total}명 중 ${top}명이 통했어요`;
+    fill(now, qCard, h("div", { class: "card" },
+      h("p", { class: "verdict" }, verdict),
+      h("ul", { class: "list reveal" }, groups.sort((a, b) => b.names.length - a.names.length).map((g) => h("li", null,
+        h("div", { class: "grow" },
+          h("p", { class: "pick" }, `${g.o} · ${g.names.length}명`),
+          h("p", { class: "names" }, g.names.join(", ")),
+          h("div", { class: "bar" }, h("i", { style: { width: `${(g.names.length / total) * 100}%` } })))))),
+      h("div", { class: "row", style: { marginTop: "12px" } },
+        h("button", { class: "btn line grow", onclick: customSheet }, "질문 만들기"),
+        h("button", { class: "btn grow", onclick: (e) => act(() => newRound(), e.currentTarget) }, "다음 질문"))));
+  }
+
+  function drawStats() {
+    const done = rounds().filter((r) => isOpen(r.id) && picksOf(r.id).size >= 2);
+    if (!done.length) { fill(stats); return; }
+    let all = 0;
+    const pair = new Map(); // 다른 사람 이름 → [같음, 같이 고른 판]
+    for (const r of done) {
+      const picks = [...picksOf(r.id).values()];
+      if (picks.every((x) => x.data.choice === picks[0].data.choice)) all++;
+      const mine = picks.find((x) => x.author.isMe);
+      if (!mine) continue;
+      for (const x of picks) {
+        if (x.author.isMe) continue;
+        const p = pair.get(x.author.name) || [0, 0];
+        p[1]++;
+        if (x.data.choice === mine.data.choice) p[0]++;
+        pair.set(x.author.name, p);
+      }
+    }
+    const pct = (a, b) => Math.round((a / b) * 100);
+    fill(stats, h("div", { class: "card" },
+      h("h2", null, "💞 우리의 일치율"),
+      h("p", { class: "small muted" }, `공개한 ${done.length}개 중 모두 같은 답 ${all}개 (${pct(all, done.length)}%)`),
+      pair.size > 0 && h("ul", { class: "list pairs", style: { marginTop: "8px" } },
+        [...pair.entries()].sort((a, b) => pct(b[1][0], b[1][1]) - pct(a[1][0], a[1][1])).map(([nm, [same, n]]) =>
+          h("li", null, h("span", { class: "grow" }, `나 ♥ ${nm}`), h("span", { class: "small muted" }, `${n}개 중 ${same}개`), h("b", null, `${pct(same, n)}%`))))));
+  }
+
+  R = live("rounds", draw);
+  P = live("picks", draw);
+  V = live("reveals", draw);
+  draw();
+  // 화면에 돌아오면 다른 사람이 고른 것을 새로 받아요.
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) { R.reload(); P.reload(); V.reload(); } });
+});
+</script>
+</body>
+</html>

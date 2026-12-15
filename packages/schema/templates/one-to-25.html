@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>1 to 25</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #f5f4ff; --accent: #4f46e5; --soft: #e6e4ff; --line: #dcdaf5; }
+  .status { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; gap: 8px; }
+  .status .next { font-weight: 800; font-size: 18px; }
+  .status .time { font-size: 24px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; touch-action: manipulation; }
+  .cell {
+    aspect-ratio: 1; border: 0; border-radius: 14px; font-size: 22px; font-weight: 800; cursor: pointer;
+    background: #fff; box-shadow: 0 2px 0 var(--line); color: var(--ink); user-select: none; -webkit-user-select: none;
+  }
+  .cell.done { background: var(--soft); color: transparent; box-shadow: none; }
+  .cell.miss { background: #ffe3e3; }
+  @media (prefers-reduced-motion: no-preference) { .cell.miss { animation: shake 0.25s; } }
+  @keyframes shake { 25% { transform: translateX(-4px); } 75% { transform: translateX(4px); } }
+  .cover { text-align: center; padding: 18px 0 4px; }
+  .rank li.me { background: var(--soft); border-radius: 12px; padding-left: 8px; padding-right: 8px; }
+  .rank .no { width: 28px; text-align: center; font-weight: 800; }
+  .rank b { font-variant-numeric: tabular-nums; }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 1 to 25: 뒤섞인 숫자를 1부터 25까지 순서대로 빨리 누르기. 기록은 걸린 시간(ms, 낮을수록 좋음).
+// 순위는 이번 주 "w{연도}-{주}"(한국 시간 월요일 시작)와 역대 "all".
+const N = 25;
+
+function weekKey() {
+  const k = new Date(Date.now() + 9 * 3600 * 1000);
+  const t = new Date(Date.UTC(k.getUTCFullYear(), k.getUTCMonth(), k.getUTCDate()));
+  const day = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - day);
+  const w = Math.ceil(((t - Date.UTC(t.getUTCFullYear(), 0, 1)) / 86400000 + 1) / 7);
+  return `w${t.getUTCFullYear()}-${w}`;
+}
+
+/** 순위판: 이번 주·역대 탭, 기록 남기기 */
+function scoreBoard(lower, fmt) {
+  const week = weekKey();
+  let tab = "week";
+  const list = h("div");
+  const medal = (n) => (n === 1 ? "🥇" : n === 2 ? "🥈" : n === 3 ? "🥉" : String(n));
+  async function draw() {
+    const rows = await act(() => OK.scores(tab === "week" ? week : "all").top(10, { lowerIsBetter: lower }));
+    if (!rows) return;
+    fill(list, rows.length
+      ? h("ol", { class: "list rank" }, rows.map((r) => h("li", { class: r.isMe ? "me" : null },
+          h("span", { class: "no" }, medal(r.rank)),
+          h("span", { class: "grow" }, r.isMe ? `${r.name} (나)` : r.name),
+          h("b", null, fmt(r.score)))))
+      : h("p", { class: "empty" }, tab === "week" ? "이번 주 첫 기록을 남겨 보세요!" : "첫 기록을 남겨 보세요!"));
+  }
+  const el = h("div", { class: "card" }, h("h2", null, "🏆 순위"),
+    tabs([["week", "이번 주"], ["all", "역대"]], "week", (t) => { tab = t; draw(); }), list);
+  async function submit(score) {
+    const o = { lowerIsBetter: lower };
+    const [w, a] = await Promise.all([OK.scores(week).submit(score, o), OK.scores("all").submit(score, o)]);
+    draw();
+    return { week: w, all: a };
+  }
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) draw(); });
+  return { el, submit };
+}
+
+boot(async ({ root }) => {
+  const sec = (ms) => `${(ms / 1000).toFixed(2)}초`;
+  const board = scoreBoard(true, sec);
+  let next = 1;
+  let start = 0;
+  let raf = 0;
+  let misses = 0;
+
+  const nextEl = h("span", { class: "next" });
+  const timeEl = h("span", { class: "time" }, "0.00");
+  const grid = h("div", { class: "grid", role: "group", "aria-label": "숫자판" });
+  const area = h("div", { class: "card" });
+  root.append(
+    h("div", { class: "top" },
+      h("div", { class: "emoji" }, "🔢"),
+      h("div", { style: { flex: 1, minWidth: 0 } }, h("h1", null, "1 to 25"), h("p", { class: "sub" }, "1부터 25까지 순서대로 빨리 누르기"))),
+    area, board.el);
+
+  function shuffled() {
+    const a = Array.from({ length: N }, (_, i) => i + 1);
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+    return a;
+  }
+
+  function cover(text) {
+    cancelAnimationFrame(raf);
+    fill(area, h("div", { class: "cover" },
+      text,
+      h("button", { class: "btn block", style: { marginTop: "12px" }, onclick: play }, start ? "다시 하기" : "시작하기")));
+  }
+
+  function tick() { timeEl.textContent = ((performance.now() - start) / 1000).toFixed(2); raf = requestAnimationFrame(tick); }
+
+  function play() {
+    next = 1;
+    misses = 0;
+    start = 0;
+    timeEl.textContent = "0.00";
+    nextEl.textContent = "다음 숫자 1";
+    fill(grid, shuffled().map((n) => {
+      const b = h("button", { class: "cell", "aria-label": String(n) }, String(n));
+      b.addEventListener("pointerdown", (e) => { e.preventDefault(); tap(n, b); });
+      b.addEventListener("keydown", (e) => { if (e.key === " " || e.key === "Enter") { e.preventDefault(); tap(n, b); } });
+      return b;
+    }));
+    fill(area, h("div", { class: "status" }, nextEl, timeEl), grid,
+      h("p", { class: "tiny muted center", style: { marginTop: "8px" } }, "1을 누르는 순간 시간이 흘러요"));
+  }
+
+  async function tap(n, b) {
+    if (b.classList.contains("done")) return;
+    if (n !== next) {
+      misses++;
+      b.classList.remove("miss");
+      void b.offsetWidth;
+      b.classList.add("miss");
+      return;
+    }
+    if (n === 1) { start = performance.now(); raf = requestAnimationFrame(tick); }
+    b.classList.add("done");
+    b.disabled = true;
+    next++;
+    nextEl.textContent = next > N ? "완료!" : `다음 숫자 ${next}`;
+    if (next <= N) return;
+    const t = Math.round(performance.now() - start);
+    cancelAnimationFrame(raf);
+    timeEl.textContent = (t / 1000).toFixed(2);
+    cover(h("div", null,
+      h("p", { class: "small muted" }, "기록"),
+      h("p", { style: { fontSize: "34px", fontWeight: 800 } }, sec(t)),
+      h("p", { class: "small muted" }, misses ? `잘못 누른 횟수 ${misses}번` : "한 번도 안 틀렸어요 👏")));
+    const r = await act(() => board.submit(t));
+    if (r && r.all.improved) toast("🎉 내 최고 기록을 새로 세웠어요!");
+    else if (r && r.week.improved) toast("이번 주 내 최고 기록이에요!");
+  }
+
+  cover(h("p", { class: "muted" }, "숫자 25개가 뒤섞여 나와요. 1, 2, 3… 순서대로 눌러 25까지!"));
+});
+</script>
+</body>
+</html>

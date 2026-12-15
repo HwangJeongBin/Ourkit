@@ -1,12 +1,13 @@
 import {
   type Me,
-  STORE_CATEGORIES,
+  STORE_FILTERS,
+  STORE_FILTER_LABEL,
   type Space,
+  type StoreFilter,
   type StoreSort,
-  TEMPLATE_CATEGORY_LABEL,
-  type TemplateCategory,
   type TemplateSummary,
   byUses,
+  matchesStoreFilter,
   sortTemplates,
   templateFitsSpace,
 } from "@ourkit/schema";
@@ -23,16 +24,17 @@ import { api } from "../api";
 import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
 import { track } from "../lib/track";
+import { MD_UP, useMedia } from "../lib/use-media";
 import { Link, navigate } from "../router";
 import { Card } from "../ui/card";
 import { ErrorNote, Page } from "../ui/page";
 import {
   AppThumb,
-  CATEGORY_ABOUT,
-  CATEGORY_ICON,
-  CATEGORY_TINT,
   CardGrid,
   CategoryTag,
+  FILTER_ABOUT,
+  FILTER_ICON,
+  FILTER_TINT,
   SortControl,
   StoreCard,
   StoreGridSkeleton,
@@ -41,7 +43,7 @@ import {
 
 /** 스토어 주소. space 가 있으면 그 공간에 넣을 앱을 고르는 중이라 계속 이어 붙입니다. */
 export function storeUrl(opts: {
-  category?: TemplateCategory | null;
+  category?: StoreFilter | null;
   sort?: StoreSort;
   spaceId?: string | null;
 }) {
@@ -66,11 +68,11 @@ function todayIndex(n: number): number {
 
 /**
  * 스토어(결정 2026-12-14): 로그인 없이 둘러보고, 가져오기만 로그인.
- * 머리(앱 이모지 콜라주) → 분류 칩(전체·커플·친구·모임·가족·기타) → 오늘의 추천(전체일 때) → 정렬(인기·최신·이름)한 2칸 격자.
+ * 머리(앱 이모지 콜라주) → 분류 칩(전체·게임·커플·친구·모임·가족·기타, 게임은 2026-12-15) → 오늘의 추천(전체일 때) → 정렬(인기·최신·이름)한 2칸 격자.
  * 공간에서 '스토어에서 더 보기'로 오면 같은 모습에 뒤로 버튼, 탭은 '내 공간'(전체 분류로 시작), 공개 공간이면 넣을 수 있는 앱만 보여 줍니다.
  */
 export function StoreScreen(props: {
-  category: TemplateCategory | null;
+  category: StoreFilter | null;
   sort: StoreSort;
   spaceId: string | null;
   me: Me | null;
@@ -104,7 +106,7 @@ export function StoreScreen(props: {
     track({ name: "store_view", props: { category: c } });
   }, [category]);
 
-  const go = (next: { category?: TemplateCategory | null; sort?: StoreSort }) =>
+  const go = (next: { category?: StoreFilter | null; sort?: StoreSort }) =>
     navigate(
       storeUrl({
         category: next.category === undefined ? category : next.category,
@@ -115,9 +117,20 @@ export function StoreScreen(props: {
     );
 
   const fits = list ? list.filter((t) => !space || templateFitsSpace(t, space.kind)) : [];
-  const shown = sortTemplates(category ? fits.filter((t) => t.category === category) : fits, sort);
+  const shown = sortTemplates(
+    category ? fits.filter((t) => matchesStoreFilter(t, category)) : fits,
+    sort,
+  );
   const today = fits.length > 0 ? fits[todayIndex(fits.length)] : null;
   const itemUrl = (t: TemplateSummary) => storeItemUrl(t.id, spaceId);
+  // 패드부터는 머리와 오늘의 추천을 한 줄에(결정 2026-12-15: 넓으면 양 끝으로 벌어져 보여서). 분류를 골라도 그대로
+  const row = useMedia(MD_UP);
+  const hero = <StoreHero picks={byUses(list ?? []).slice(0, 4)} inRow={row} />;
+  const todayBlock = err ? null : today ? (
+    <TodayPick template={today} to={itemUrl(today)} inRow={row} />
+  ) : (
+    list === null && <TodayPickSkeleton inRow={row} />
+  );
 
   return (
     <Page wide nav>
@@ -134,7 +147,14 @@ export function StoreScreen(props: {
         )}
         <span className="font-display text-2xl">Ourkit</span>
       </header>
-      <StoreHero picks={byUses(list ?? []).slice(0, 4)} />
+      {row && todayBlock ? (
+        <div className="mt-2 grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4 lg:gap-5">
+          {hero}
+          {todayBlock}
+        </div>
+      ) : (
+        hero
+      )}
 
       <CategoryChips current={category} onPick={(c) => go({ category: c })} />
 
@@ -145,17 +165,11 @@ export function StoreScreen(props: {
       )}
       {!err && (
         <>
-          {category ? (
-            <CategoryBanner category={category} />
-          ) : today ? (
-            <TodayPick template={today} to={itemUrl(today)} />
-          ) : (
-            list === null && <TodayPickSkeleton />
-          )}
+          {category ? <CategoryBanner category={category} /> : !row && todayBlock}
           <section aria-labelledby="store-list" className="mt-7">
             <div className="mb-3 flex items-center justify-between gap-2">
               <h2 id="store-list" className="text-[19px]">
-                {category ? `${TEMPLATE_CATEGORY_LABEL[category]} 앱` : "모든 앱"}
+                {category ? `${STORE_FILTER_LABEL[category]} 앱` : "모든 앱"}
               </h2>
               <SortControl current={sort} onPick={(x) => go({ sort: x })} />
             </div>
@@ -163,7 +177,11 @@ export function StoreScreen(props: {
             <CardGrid>
               {shown.map((t) => (
                 <li key={t.id}>
-                  <StoreCard template={t} to={itemUrl(t)} hideCategory={category !== null} />
+                  <StoreCard
+                    template={t}
+                    to={itemUrl(t)}
+                    hideCategory={category !== null && category !== "game"}
+                  />
                 </li>
               ))}
             </CardGrid>
@@ -222,11 +240,14 @@ const COLLAGE = [
 ] as const;
 
 /** 스토어 머리: 따뜻한 그라데이션 위에 제목과 인기 앱 아이콘 콜라주 */
-function StoreHero(props: { picks: TemplateSummary[] }) {
+function StoreHero(props: { picks: TemplateSummary[]; inRow?: boolean }) {
   return (
     <section
       aria-labelledby="store-title"
-      className="relative mt-2 overflow-hidden rounded-[28px] px-5 pb-5 pt-6"
+      className={cn(
+        "relative overflow-hidden rounded-[28px] px-5 pb-5 pt-6",
+        props.inRow ? "flex flex-col justify-center lg:px-7" : "mt-2",
+      )}
       style={{ background: "linear-gradient(140deg, #FFE9DC 0%, #FDE8EE 52%, #ECE6FF 100%)" }}
     >
       <span
@@ -246,30 +267,37 @@ function StoreHero(props: { picks: TemplateSummary[] }) {
         <HeroPill icon={PencilSimple}>우리에게 맞게 바꿔요</HeroPill>
         <HeroPill icon={LinkSimple}>링크로 함께</HeroPill>
       </ul>
-      {COLLAGE.map((c, i) => {
-        const t = props.picks[i];
-        return (
-          <span
-            key={c.delay}
-            aria-hidden
-            className="absolute"
-            style={{ top: c.top, right: c.right, transform: `rotate(${c.rotate}deg)` }}
-          >
+      <span
+        aria-hidden
+        className={cn(
+          "absolute right-0 top-0 h-[150px] w-[170px] origin-top-right",
+          props.inRow && "lg:right-2 lg:top-3 lg:scale-[1.18]",
+        )}
+      >
+        {COLLAGE.map((c, i) => {
+          const t = props.picks[i];
+          return (
             <span
-              className="flex items-center justify-center rounded-[30%] border-[3px] border-white shadow-[0_6px_16px_rgba(70,40,30,0.12)] motion-safe:animate-[ok-float_3.6s_ease-in-out_infinite_alternate]"
-              style={{
-                width: c.size,
-                height: c.size,
-                fontSize: Math.round(c.size * 0.52),
-                background: t ? templateTint(t) : "rgb(255 255 255 / 0.55)",
-                animationDelay: c.delay,
-              }}
+              key={c.delay}
+              className="absolute"
+              style={{ top: c.top, right: c.right, transform: `rotate(${c.rotate}deg)` }}
             >
-              {t?.emoji}
+              <span
+                className="flex items-center justify-center rounded-[30%] border-[3px] border-white shadow-[0_6px_16px_rgba(70,40,30,0.12)] motion-safe:animate-[ok-float_3.6s_ease-in-out_infinite_alternate]"
+                style={{
+                  width: c.size,
+                  height: c.size,
+                  fontSize: Math.round(c.size * 0.52),
+                  background: t ? templateTint(t) : "rgb(255 255 255 / 0.55)",
+                  animationDelay: c.delay,
+                }}
+              >
+                {t?.emoji}
+              </span>
             </span>
-          </span>
-        );
-      })}
+          );
+        })}
+      </span>
     </section>
   );
 }
@@ -285,26 +313,29 @@ function HeroPill(props: { icon: Icon; children: ReactNode }) {
 }
 
 /** 전체 보기 맨 위: 날마다 바뀌는 앱 하나를 크게 */
-function TodayPickSkeleton() {
+function TodayPickSkeleton(props: { inRow?: boolean }) {
   return (
-    <div aria-hidden className="mt-5">
+    <div aria-hidden className={props.inRow ? "flex flex-col" : "mt-5"}>
       <span className="mb-3 block h-6 w-28 rounded-full bg-[#F1EAE2] motion-safe:animate-pulse" />
-      <span className="block h-[168px] rounded-[24px] bg-[#F1EAE2] motion-safe:animate-pulse" />
+      <span className="block h-[168px] flex-1 rounded-[24px] bg-[#F1EAE2] motion-safe:animate-pulse" />
     </div>
   );
 }
 
-function TodayPick(props: { template: TemplateSummary; to: string }) {
+function TodayPick(props: { template: TemplateSummary; to: string; inRow?: boolean }) {
   const t = props.template;
   return (
-    <section aria-labelledby="store-today" className="mt-5">
+    <section
+      aria-labelledby="store-today"
+      className={props.inRow ? "flex min-w-0 flex-col" : "mt-5"}
+    >
       <h2 id="store-today" className="mb-3 flex items-center gap-1.5 text-[19px]">
         <Sparkle size={18} weight="fill" className="text-accent" aria-hidden />
         오늘의 추천
       </h2>
       <Link
         to={props.to}
-        className="group relative flex min-h-[168px] overflow-hidden rounded-[24px] transition hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+        className="group relative flex min-h-[168px] flex-1 overflow-hidden rounded-[24px] transition hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
         style={{ background: templateTint(t) }}
       >
         <span className="relative flex min-w-0 flex-1 flex-col p-4 pr-2">
@@ -325,10 +356,10 @@ function TodayPick(props: { template: TemplateSummary; to: string }) {
             자세히 보기 <CaretRight size={14} weight="bold" aria-hidden />
           </span>
         </span>
-        <span aria-hidden className="relative w-[112px] shrink-0">
+        <span aria-hidden className="relative w-[112px] shrink-0 lg:w-[150px]">
           <AppThumb
             template={t}
-            className="absolute -bottom-6 left-0 w-[104px] rotate-[5deg] rounded-[14px] border-[3px] border-white shadow-[0_6px_18px_rgb(41_37_36/0.16)] transition-transform duration-300 group-hover:rotate-[3deg] motion-reduce:transition-none"
+            className="absolute -bottom-6 left-0 w-[104px] rotate-[5deg] lg:w-[136px] rounded-[14px] border-[3px] border-white shadow-[0_6px_18px_rgb(41_37_36/0.16)] transition-transform duration-300 group-hover:rotate-[3deg] motion-reduce:transition-none"
             fallback={
               <span className="absolute -bottom-6 -right-4 rotate-12 text-[110px] leading-none opacity-[0.14]">
                 {t.emoji}
@@ -342,9 +373,9 @@ function TodayPick(props: { template: TemplateSummary; to: string }) {
 }
 
 /** 분류를 골랐을 때 맨 위: 분류 색 바탕에 아이콘과 한 줄 설명 */
-function CategoryBanner(props: { category: TemplateCategory }) {
-  const I = CATEGORY_ICON[props.category];
-  const tint = CATEGORY_TINT[props.category];
+function CategoryBanner(props: { category: StoreFilter }) {
+  const I = FILTER_ICON[props.category];
+  const tint = FILTER_TINT[props.category];
   return (
     <div className={cn("mt-5 flex items-center gap-3 rounded-[22px] p-4", tint.bg)}>
       <span
@@ -357,11 +388,9 @@ function CategoryBanner(props: { category: TemplateCategory }) {
         <I size={24} weight="fill" />
       </span>
       <span className="min-w-0">
-        <span className="block text-[17px] font-bold">
-          {TEMPLATE_CATEGORY_LABEL[props.category]}
-        </span>
+        <span className="block text-[17px] font-bold">{STORE_FILTER_LABEL[props.category]}</span>
         <span className="block text-[13px] leading-snug text-[#5F5752]">
-          {CATEGORY_ABOUT[props.category]}
+          {FILTER_ABOUT[props.category]}
         </span>
       </span>
     </div>
@@ -369,12 +398,12 @@ function CategoryBanner(props: { category: TemplateCategory }) {
 }
 
 function CategoryChips(props: {
-  current: TemplateCategory | null;
-  onPick: (c: TemplateCategory | null) => void;
+  current: StoreFilter | null;
+  onPick: (c: StoreFilter | null) => void;
 }) {
-  const chips: { id: TemplateCategory | null; label: string }[] = [
+  const chips: { id: StoreFilter | null; label: string }[] = [
     { id: null, label: "전체" },
-    ...STORE_CATEGORIES.map((c) => ({ id: c, label: TEMPLATE_CATEGORY_LABEL[c] })),
+    ...STORE_FILTERS.map((c) => ({ id: c, label: STORE_FILTER_LABEL[c] })),
   ];
   return (
     <div className="sticky top-0 z-10 -mx-4 mt-4 bg-bg/95 px-4 py-2 backdrop-blur">
@@ -384,8 +413,8 @@ function CategoryChips(props: {
       >
         {chips.map((c) => {
           const on = c.id === props.current;
-          const I = c.id ? CATEGORY_ICON[c.id] : null;
-          const tint = c.id ? CATEGORY_TINT[c.id] : null;
+          const I = c.id ? FILTER_ICON[c.id] : null;
+          const tint = c.id ? FILTER_TINT[c.id] : null;
           return (
             <li key={c.label} className="shrink-0">
               <button

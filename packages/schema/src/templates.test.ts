@@ -15,10 +15,13 @@ import { HTML_MAX_BYTES, extractSecrets, usesLocalStorage, utf8Bytes } from "./h
 import { HTML_TEMPLATES } from "./html-templates.gen";
 import {
   HTML_MEMBER_ONLY_TEMPLATES,
+  STORE_FILTERS,
+  StoreFilter,
   TEMPLATES,
   type TemplateCategory,
   htmlLinkShareable,
   isUserMadeHtml,
+  matchesStoreFilter,
   similarTemplates,
   sortTemplates,
   templateLinkShareable,
@@ -68,13 +71,13 @@ describe("템플릿", () => {
     }
   });
 
-  it("엔진 템플릿 5개(엔진 4개 모두 사용) + HTML 20개, id 가 겹치지 않음", () => {
+  it("엔진 템플릿 5개(엔진 4개 모두 사용) + HTML 28개, id 가 겹치지 않음", () => {
     const engineTemplates = TEMPLATES.filter((t) => t.engine !== "html");
     expect(engineTemplates).toHaveLength(5);
     expect(new Set(engineTemplates.map((t) => t.engine))).toEqual(
       new Set(["qna", "checklist", "quiz", "message"]),
     );
-    expect(htmlTemplates).toHaveLength(20);
+    expect(htmlTemplates).toHaveLength(28);
     expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(TEMPLATES.length);
     // 코드는 목록 상수에 넣지 않음(웹 번들 크기)
     for (const t of TEMPLATES) expect(t.html, t.id).toBeUndefined();
@@ -174,6 +177,42 @@ describe("퀴즈 채점", () => {
       score: 2,
       total: 3,
     });
+  });
+});
+
+describe("스토어 게임 칩", () => {
+  it("게임 표시가 붙은 템플릿만 게임 칩에, 뽑기 도구는 빠짐", () => {
+    const games = TEMPLATES.filter((t) => matchesStoreFilter(toTemplateSummary(t), "game")).map(
+      (t) => t.id,
+    );
+    expect(games.sort()).toEqual(
+      [
+        "balance-game",
+        "bomb-pass",
+        "one-to-25",
+        "reaction",
+        "role-cards",
+        "tap-rush",
+        "telepathy",
+        "ten-seconds",
+        "up-down",
+      ].sort(),
+    );
+    for (const id of ["ladder", "roulette", "lots", "team-maker", "finger-pick"]) {
+      expect(games, id).not.toContain(id);
+    }
+  });
+
+  it("분류 칩은 game 표시와 상관없이 분류대로", () => {
+    const found = TEMPLATES.find((x) => x.id === "balance-game");
+    if (!found) throw new Error("balance-game 없음");
+    const t = toTemplateSummary(found);
+    expect(t.game).toBe(true);
+    expect(matchesStoreFilter(t, "friends")).toBe(true);
+    expect(matchesStoreFilter(t, "couple")).toBe(false);
+    expect(StoreFilter.safeParse("game").success).toBe(true);
+    expect(StoreFilter.safeParse("games").success).toBe(false);
+    expect(STORE_FILTERS[0]).toBe("game");
   });
 });
 

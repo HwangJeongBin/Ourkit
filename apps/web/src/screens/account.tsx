@@ -70,105 +70,110 @@ export function AccountScreen(props: { me: Me; onLogout: () => void; onDeleted: 
   };
 
   return (
-    <Page nav>
+    <Page nav wide>
       <TopBar title="내 정보" />
 
-      <section className="flex items-center gap-4 rounded-[22px] bg-[#FFF0DC] p-5">
-        <span
-          aria-hidden
-          className="flex size-14 shrink-0 items-center justify-center rounded-full bg-white font-display text-[26px] text-[#D9480F]"
-        >
-          {Array.from(name)[0]}
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className={cn("block", META)}>이름</span>
-          <span className="block truncate font-display text-[24px] leading-tight">
-            {props.me.displayName}
+      {/* 패드부터 왼쪽 프로필 카드(따라 내려옴)·오른쪽 메뉴 두 칸(결정 2026-12-15). 휴대폰은 한 줄로 쌓음 */}
+      <div className="md:grid md:grid-cols-[240px_minmax(0,1fr)] md:items-start md:gap-8 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-10">
+        <section className="flex items-center gap-4 rounded-[22px] bg-[#FFF0DC] p-5 md:sticky md:top-20 md:flex-col md:items-stretch md:gap-5 md:p-6">
+          <span
+            aria-hidden
+            className="flex size-14 shrink-0 items-center justify-center rounded-full bg-white font-display text-[26px] text-[#D9480F] md:size-20 md:text-[36px]"
+          >
+            {Array.from(name)[0]}
           </span>
-        </span>
-        <button
-          type="button"
-          onClick={props.onLogout}
-          className="inline-flex h-10 shrink-0 items-center gap-1.5 rounded-full bg-white px-4 text-[14px] font-semibold transition hover:bg-white/70 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
-        >
-          <SignOut size={16} /> 로그아웃
-        </button>
-      </section>
-
-      <StoreSection />
-
-      <Group title="도움과 의견">
-        <Link to="/me/feedback" className={ROW}>
-          <RowIcon icon={ChatCircleText} tint="bg-[#FDE8EE] text-[#D6336C]" />
-          <span className="min-w-0 flex-1">
-            <span className="block text-[15px] font-semibold">의견 보내기</span>
-            <span className={cn("block", META)}>불편한 점, 바라는 기능, 원하는 템플릿</span>
+          <span className="min-w-0 flex-1 md:flex-none">
+            <span className={cn("block", META)}>이름</span>
+            <span className="block truncate font-display text-[24px] leading-tight">
+              {props.me.displayName}
+            </span>
           </span>
-          <CaretRight size={18} className="shrink-0 text-muted" />
-        </Link>
-      </Group>
+          <button
+            type="button"
+            onClick={props.onLogout}
+            className="inline-flex h-10 shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-4 md:h-11 text-[14px] font-semibold transition hover:bg-white/70 active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50"
+          >
+            <SignOut size={16} /> 로그아웃
+          </button>
+        </section>
 
-      <UsageLogSection />
+        <div className="md:[&>section:first-child]:mt-0">
+          <StoreSection />
 
-      <Group title="약관과 정책">
-        <Link to="/privacy" className={ROW}>
-          <RowIcon icon={ShieldCheck} tint="bg-[#E6F4EA] text-[#2B8A3E]" />
-          <span className="min-w-0 flex-1 text-[15px] font-semibold">개인정보처리방침</span>
-          <CaretRight size={18} className="shrink-0 text-muted" />
-        </Link>
-      </Group>
+          <Group title="도움과 의견">
+            <Link to="/me/feedback" className={ROW}>
+              <RowIcon icon={ChatCircleText} tint="bg-[#FDE8EE] text-[#D6336C]" />
+              <span className="min-w-0 flex-1">
+                <span className="block text-[15px] font-semibold">의견 보내기</span>
+                <span className={cn("block", META)}>불편한 점, 바라는 기능, 원하는 템플릿</span>
+              </span>
+              <CaretRight size={18} className="shrink-0 text-muted" />
+            </Link>
+          </Group>
 
-      <section
-        className="mt-10 rounded-[22px] border border-red-100 bg-red-50/60 p-5"
-        aria-labelledby="delete-account"
-      >
-        <div className="flex items-center gap-3">
-          <RowIcon icon={UserMinus} tint="bg-white text-red-600" />
-          <span className="min-w-0 flex-1">
-            <h2 id="delete-account" className="text-[19px] leading-tight">
-              회원 탈퇴
-            </h2>
-            <span className={cn("block", META)}>탈퇴하면 이렇게 돼요</span>
-          </span>
+          <UsageLogSection />
+
+          <Group title="약관과 정책">
+            <Link to="/privacy" className={ROW}>
+              <RowIcon icon={ShieldCheck} tint="bg-[#E6F4EA] text-[#2B8A3E]" />
+              <span className="min-w-0 flex-1 text-[15px] font-semibold">개인정보처리방침</span>
+              <CaretRight size={18} className="shrink-0 text-muted" />
+            </Link>
+          </Group>
+
+          <section
+            className="mt-10 rounded-[22px] border border-red-100 bg-red-50/60 p-5"
+            aria-labelledby="delete-account"
+          >
+            <div className="flex items-center gap-3">
+              <RowIcon icon={UserMinus} tint="bg-white text-red-600" />
+              <span className="min-w-0 flex-1">
+                <h2 id="delete-account" className="text-[19px] leading-tight">
+                  회원 탈퇴
+                </h2>
+                <span className={cn("block", META)}>탈퇴하면 이렇게 돼요</span>
+              </span>
+            </div>
+
+            <ul className="mt-4 space-y-3 rounded-[18px] bg-white p-4">
+              {DELETE_STEPS.map(({ icon: StepIcon, text }) => (
+                <li key={text} className="flex gap-3 text-[15px] leading-relaxed text-ink/85">
+                  <StepIcon size={20} className="mt-0.5 shrink-0 text-[#5F5752]" />
+                  <span>{text}</span>
+                </li>
+              ))}
+            </ul>
+
+            <p className="mt-4 flex items-center gap-1.5 text-[14px] font-semibold text-red-700">
+              <WarningCircle size={18} weight="fill" className="shrink-0" />
+              탈퇴는 되돌릴 수 없어요.
+            </p>
+
+            {err && (
+              <div className="mt-3">
+                <ErrorNote>{err}</ErrorNote>
+              </div>
+            )}
+
+            <Confirm
+              trigger={
+                <button
+                  type="button"
+                  disabled={busy}
+                  className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-red-200 bg-white text-[15px] font-semibold text-red-600 transition hover:bg-red-50 active:scale-[0.99] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
+                >
+                  <UserMinus size={18} /> 회원 탈퇴
+                </button>
+              }
+              title="정말 탈퇴할까요?"
+              description="함께 쓰던 공간의 기록은 '탈퇴한 사용자'로 남고, 혼자 쓰던 공간은 모두 지워져요. 되돌릴 수 없어요."
+              confirmLabel="탈퇴하기"
+              danger
+              onConfirm={remove}
+            />
+          </section>
         </div>
-
-        <ul className="mt-4 space-y-3 rounded-[18px] bg-white p-4">
-          {DELETE_STEPS.map(({ icon: StepIcon, text }) => (
-            <li key={text} className="flex gap-3 text-[15px] leading-relaxed text-ink/85">
-              <StepIcon size={20} className="mt-0.5 shrink-0 text-[#5F5752]" />
-              <span>{text}</span>
-            </li>
-          ))}
-        </ul>
-
-        <p className="mt-4 flex items-center gap-1.5 text-[14px] font-semibold text-red-700">
-          <WarningCircle size={18} weight="fill" className="shrink-0" />
-          탈퇴는 되돌릴 수 없어요.
-        </p>
-
-        {err && (
-          <div className="mt-3">
-            <ErrorNote>{err}</ErrorNote>
-          </div>
-        )}
-
-        <Confirm
-          trigger={
-            <button
-              type="button"
-              disabled={busy}
-              className="mt-4 inline-flex h-12 w-full items-center justify-center gap-2 rounded-full border border-red-200 bg-white text-[15px] font-semibold text-red-600 transition hover:bg-red-50 active:scale-[0.99] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-300"
-            >
-              <UserMinus size={18} /> 회원 탈퇴
-            </button>
-          }
-          title="정말 탈퇴할까요?"
-          description="함께 쓰던 공간의 기록은 '탈퇴한 사용자'로 남고, 혼자 쓰던 공간은 모두 지워져요. 되돌릴 수 없어요."
-          confirmLabel="탈퇴하기"
-          danger
-          onConfirm={remove}
-        />
-      </section>
+      </div>
     </Page>
   );
 }
