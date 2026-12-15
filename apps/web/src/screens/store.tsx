@@ -121,9 +121,9 @@ export function StoreScreen(props: {
   const itemUrl = (t: TemplateSummary) => storeItemUrl(t.id, spaceId);
 
   return (
-    <Page>
+    <Page wide nav={!spaceId}>
       {/* 공간에서 들어와도 기본 스토어와 같은 모습, 하단 탭만 빼고 뒤로 버튼을 둠(결정 2026-12-14) */}
-      <header className="flex h-14 items-center gap-1">
+      <header className={cn("flex h-14 items-center gap-1", !spaceId && "lg:hidden")}>
         {spaceId && (
           <Link
             to={`/s/${spaceId}/new`}

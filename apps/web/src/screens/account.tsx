@@ -71,7 +71,7 @@ export function AccountScreen(props: { me: Me; onLogout: () => void; onDeleted: 
   };
 
   return (
-    <Page>
+    <Page nav>
       <TopBar title="내 정보" />
 
       <section className="flex items-center gap-4 rounded-[22px] bg-[#FFF0DC] p-5">

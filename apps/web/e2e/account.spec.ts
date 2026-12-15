@@ -5,8 +5,10 @@ import { devLogin } from "./helpers";
 test("내 정보에서 탈퇴하면 로그인 화면으로, 다시 로그인하면 새 계정", async ({ page }) => {
   await devLogin(page, "탈퇴민지");
   await page.getByRole("button", { name: "새 공간 만들기" }).click();
-  await page.getByText("친구·모임", { exact: true }).click();
-  await page.getByLabel("새 공간 이름").fill("동아리");
+  // 새 공간 창 안에서만 찾음: 뒤의 홈 추천 앱 카드에도 '친구·모임' 분류가 있음
+  const sheet = page.getByRole("alertdialog", { name: "새 공간 만들기" });
+  await sheet.getByText("친구·모임", { exact: true }).click();
+  await sheet.getByLabel("새 공간 이름").fill("동아리");
   await page.getByRole("button", { name: "만들기", exact: true }).click();
   await expect(page).toHaveURL(/\/s\//);
   await page.goto("/");

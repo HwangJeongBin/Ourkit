@@ -21,6 +21,7 @@ import { APP_TINT } from "../lib/app-tint";
 import { cn } from "../lib/cn";
 import { SPACE_KIND_TINT } from "../lib/space-kind-style";
 import { Link } from "../router";
+import { CARD_COLS } from "../ui/page";
 
 /**
  * 스토어 공통 부품(결정 2026-12-14): 분류 칩 색·아이콘, 앱 카드, 정렬.
@@ -224,7 +225,7 @@ export function StoreCard(props: {
 export function StoreGridSkeleton(props: { count?: number }) {
   return (
     <output aria-label="앱을 불러오는 중" className="block">
-      <ul aria-hidden className="grid grid-cols-2 gap-3">
+      <ul aria-hidden className={cn("grid gap-3", CARD_COLS)}>
         {Array.from({ length: props.count ?? 6 }, (_, i) => (
           // biome-ignore lint/suspicious/noArrayIndexKey: 모양만 같은 빈 자리
           <li key={i}>
@@ -251,7 +252,7 @@ export function CardSkeleton() {
 
 export function CardGrid(props: { children: ReactNode; label?: string }) {
   return (
-    <ul aria-label={props.label} className="grid grid-cols-2 gap-3">
+    <ul aria-label={props.label} className={cn("grid gap-3", CARD_COLS)}>
       {props.children}
     </ul>
   );

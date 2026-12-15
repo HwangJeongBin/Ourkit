@@ -141,36 +141,83 @@ export function StoreItemScreen(props: {
   };
 
   return (
-    <Page>
+    <Page wide>
       <TopBar back={back} />
-      <Hero template={tpl} />
+      {/* 노트북: 왼쪽에 첫 화면(따라 내려옴), 오른쪽에 소개. 휴대폰·패드는 위에서 아래로 */}
+      <div className="lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)] lg:items-start lg:gap-x-10">
+        <div className="lg:col-start-2 lg:row-start-1">
+          <Hero template={tpl} />
+        </div>
 
-      <Section title="이런 앱이에요">
-        <Screen template={tpl} />
-        {tpl.html && (
-          <Button variant="secondary" className="mt-3 w-full" onClick={() => setPreview(true)}>
-            <Eye size={18} /> 미리 써 보기
-          </Button>
-        )}
-      </Section>
+        <Section
+          title="이런 앱이에요"
+          className="lg:sticky lg:top-16 lg:col-start-1 lg:row-span-3 lg:row-start-1 lg:mt-0"
+        >
+          <Screen template={tpl} />
+          {tpl.html && (
+            <Button variant="secondary" className="mt-3 w-full" onClick={() => setPreview(true)}>
+              <Eye size={18} /> 미리 써 보기
+            </Button>
+          )}
+        </Section>
 
-      <Section title="가져오면">
-        <ul className="space-y-3 rounded-[20px] border border-line bg-surface p-4">
-          <Point icon={Copy}>
-            우리 공간에 새로 하나 생겨요. 다른 사람이 남긴 기록은 따라오지 않아요.
-          </Point>
-          <Point icon={PencilSimple}>
-            {tpl.engine === "html"
-              ? "날짜·주인공 같은 설정은 가져온 뒤 앱 오른쪽 위 ⚙️에서 정해요."
-              : "이름과 문구는 가져오면서 우리에게 맞게 바꿔요."}
-          </Point>
-          <Point icon={shareable ? LinkSimple : LockSimple}>
-            {shareable
-              ? "링크로 가입하지 않은 사람도 부를 수 있어요."
-              : "기록은 공간 멤버끼리만 봐요. 링크로 공유하거나 공개 공간에 넣을 수 없어요."}
-          </Point>
-        </ul>
-      </Section>
+        <Section title="가져오면" className="lg:col-start-2">
+          <ul className="space-y-3 rounded-[20px] border border-line bg-surface p-4">
+            <Point icon={Copy}>
+              우리 공간에 새로 하나 생겨요. 다른 사람이 남긴 기록은 따라오지 않아요.
+            </Point>
+            <Point icon={PencilSimple}>
+              {tpl.engine === "html"
+                ? "날짜·주인공 같은 설정은 가져온 뒤 앱 오른쪽 위 ⚙️에서 정해요."
+                : "이름과 문구는 가져오면서 우리에게 맞게 바꿔요."}
+            </Point>
+            <Point icon={shareable ? LinkSimple : LockSimple}>
+              {shareable
+                ? "링크로 가입하지 않은 사람도 부를 수 있어요."
+                : "기록은 공간 멤버끼리만 봐요. 링크로 공유하거나 공개 공간에 넣을 수 없어요."}
+            </Point>
+          </ul>
+        </Section>
+
+        <div className="lg:col-start-2">
+          {!preview && (
+            <Button
+              size="lg"
+              className="mt-5 hidden w-full lg:flex"
+              onClick={importIt}
+              disabled={blocked}
+            >
+              {space ? `‘${space.name}’에 가져오기` : "공간에 가져오기"}
+            </Button>
+          )}
+          {storeId ? (
+            <div className="mt-6 text-center">
+              <ReportButton
+                about="사용자가 만들어 올린 앱이에요. Ourkit 운영자가 확인하고, 여러 사람이 신고하면 확인할 때까지 스토어에서 잠시 내려요."
+                onReport={(input) => api.store.report(storeId, input)}
+              />
+            </div>
+          ) : (
+            me &&
+            templateFixable(tpl.id) && (
+              <div className="mt-6 text-center">
+                <Link
+                  to={fixFeedbackUrl(tpl.id, "store", spaceId)}
+                  className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-sm text-muted hover:bg-ink/5"
+                >
+                  <ChatCircleDots size={18} /> 이 템플릿, 이렇게 고쳐 주세요
+                </Link>
+              </div>
+            )
+          )}
+
+          {blocked && (
+            <p className="mt-4 rounded-md bg-[#FFF3C4] px-3 py-2 text-sm">
+              ‘{space?.name}’은 공개 공간이라 이 앱을 넣을 수 없어요.
+            </p>
+          )}
+        </div>
+      </div>
 
       {similar.length > 0 && (
         <Section title="비슷한 앱">
@@ -184,35 +231,9 @@ export function StoreItemScreen(props: {
         </Section>
       )}
 
-      {storeId ? (
-        <div className="mt-6 text-center">
-          <ReportButton
-            about="사용자가 만들어 올린 앱이에요. Ourkit 운영자가 확인하고, 여러 사람이 신고하면 확인할 때까지 스토어에서 잠시 내려요."
-            onReport={(input) => api.store.report(storeId, input)}
-          />
-        </div>
-      ) : (
-        me &&
-        templateFixable(tpl.id) && (
-          <div className="mt-6 text-center">
-            <Link
-              to={fixFeedbackUrl(tpl.id, "store", spaceId)}
-              className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-sm text-muted hover:bg-ink/5"
-            >
-              <ChatCircleDots size={18} /> 이 템플릿, 이렇게 고쳐 주세요
-            </Link>
-          </div>
-        )
-      )}
-
-      {blocked && (
-        <p className="mt-4 rounded-md bg-[#FFF3C4] px-3 py-2 text-sm">
-          ‘{space?.name}’은 공개 공간이라 이 앱을 넣을 수 없어요.
-        </p>
-      )}
-
+      {/* 노트북에서는 아래에 떠 있지 않고 오른쪽 설명 칸 안(가져오면 아래)에 둠 */}
       {!preview && (
-        <BottomBar>
+        <BottomBar className="lg:hidden">
           <Button size="lg" onClick={importIt} disabled={blocked}>
             {space ? `‘${space.name}’에 가져오기` : "공간에 가져오기"}
           </Button>
@@ -371,10 +392,10 @@ function AppThumbFrame(props: { template: Template; fallback: ReactNode; childre
   );
 }
 
-function Section(props: { title: string; children: React.ReactNode }) {
+function Section(props: { title: string; className?: string; children: React.ReactNode }) {
   const id = useId();
   return (
-    <section aria-labelledby={id} className="mt-7">
+    <section aria-labelledby={id} className={cn("mt-7", props.className)}>
       <h2 id={id} className="mb-3 text-[19px]">
         {props.title}
       </h2>

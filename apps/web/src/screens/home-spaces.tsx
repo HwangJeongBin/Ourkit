@@ -12,7 +12,7 @@ import { SPACE_KIND_ICON } from "../lib/space-kind";
 import { SPACE_KIND_TINT } from "../lib/space-kind-style";
 import { track } from "../lib/track";
 import { Link } from "../router";
-import { ErrorNote, Loading } from "../ui/page";
+import { CARD_COLS, ErrorNote, Loading } from "../ui/page";
 import { NewSpaceSheet } from "./new-space-sheet";
 import { StoreCard } from "./store-parts";
 
@@ -58,7 +58,7 @@ export function HomeSpaces(props: {
       ) : (
         <>
           <Section id="group-spaces" title="함께 쓰는 공간" count={groups.length}>
-            <ul className="grid grid-cols-2 gap-3">
+            <ul className={cn("grid gap-3", CARD_COLS)}>
               {groups.map((s) => (
                 <li key={s.id}>
                   <GroupTile space={s} />
@@ -100,7 +100,7 @@ export function HomeSpaces(props: {
                 <CaretRight size={18} className="text-muted" />
               </button>
             ) : (
-              <ul className="space-y-2.5">
+              <ul className="space-y-2.5 md:grid md:grid-cols-2 md:gap-3 md:space-y-0">
                 {publics.map((s) => (
                   <li key={s.id}>
                     <PublicRow space={s} />
@@ -122,17 +122,18 @@ export function HomeSpaces(props: {
               </Link>
             }
           >
-            <ul className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            {/* 휴대폰은 옆으로 넘기고, 패드·노트북은 한 줄에 4개(옆 넘기기는 마우스로 불편) */}
+            <ul className="-mx-4 flex snap-x gap-3 overflow-x-auto px-4 pb-2 pt-1 [scrollbar-width:none] md:mx-0 md:grid md:grid-cols-4 md:overflow-visible md:px-0 [&::-webkit-scrollbar]:hidden">
               {SUGGESTED_TEMPLATES.map((id) => {
                 const t = findTemplate(id);
                 if (!t) return null;
                 return (
-                  <li key={id} className="flex w-[164px] shrink-0 snap-start">
+                  <li key={id} className="flex w-[164px] shrink-0 snap-start md:w-auto">
                     <StoreCard template={t} to={`/store/${t.id}`} />
                   </li>
                 );
               })}
-              <li className="flex w-[124px] shrink-0 snap-start">
+              <li className="flex w-[124px] shrink-0 snap-start md:hidden">
                 <Link
                   to="/store"
                   className="flex w-full flex-col items-center justify-center gap-2 rounded-[20px] border border-dashed border-line bg-white/50 p-3 text-center transition hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"

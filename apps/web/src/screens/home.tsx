@@ -32,8 +32,9 @@ export function HomeScreen(props: { me: Me }) {
   }, []);
 
   return (
-    <Page>
-      <header className="flex h-14 items-center">
+    <Page wide nav>
+      {/* 노트북에서는 왼쪽 메뉴 위에 Ourkit 이 있어 숨김 */}
+      <header className="flex h-14 items-center lg:hidden">
         <span className="font-display text-2xl">Ourkit</span>
       </header>
       <FixedReports />

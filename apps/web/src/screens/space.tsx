@@ -43,7 +43,7 @@ import { Button } from "../ui/button";
 import { Choice } from "../ui/choice";
 import { Confirm } from "../ui/confirm";
 import { KakaoShareButton } from "../ui/kakao-share-button";
-import { ErrorNote, Loading, Page, TopBar } from "../ui/page";
+import { CARD_COLS, ErrorNote, Loading, Page, TopBar } from "../ui/page";
 import { PushBanner, PushMuteButton } from "../ui/push";
 import { useToast } from "../ui/toast";
 import { AppMenuButton } from "./delete-app";
@@ -109,7 +109,7 @@ export function SpaceScreen(props: { spaceId: string; me: Me }) {
   if (!space) return <Loading />;
   const group = isGroupSpace(space.kind);
   return (
-    <Page>
+    <Page wide>
       <SpaceHeader space={space} onSettings={() => setSettingsOpen(true)}>
         {group ? (
           <MembersRow
@@ -522,7 +522,7 @@ function AppsSection(props: {
       {apps.length === 0 ? (
         <EmptyApps space={space} />
       ) : view === "grid" ? (
-        <ul className="mt-3 grid grid-cols-2 gap-3">
+        <ul className={cn("mt-3 grid gap-3", CARD_COLS)}>
           {apps.map((a) => (
             <li key={a.id}>
               <AppTile app={a} pub={pub} onRemoved={() => props.onRemoved(a.id)} />
