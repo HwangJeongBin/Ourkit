@@ -5,9 +5,32 @@ describe("matchRoute", () => {
   it.each([
     ["/", { name: "home" }],
     ["/me", { name: "account" }],
-    ["/me/feedback", { name: "feedback", kind: null, spaceId: null }],
-    ["/me/feedback?type=template&space=s1", { name: "feedback", kind: "template", spaceId: "s1" }],
-    ["/me/feedback?type=nope", { name: "feedback", kind: null, spaceId: null }],
+    ["/me/feedback", { name: "feedback", kind: null, spaceId: null, templateId: null, via: null }],
+    [
+      "/me/feedback?type=template&space=s1",
+      { name: "feedback", kind: "template", spaceId: "s1", templateId: null, via: null },
+    ],
+    [
+      "/me/feedback?type=nope",
+      { name: "feedback", kind: null, spaceId: null, templateId: null, via: null },
+    ],
+    [
+      "/me/feedback?type=fix&template=about-me&from=app&space=s1",
+      { name: "feedback", kind: "fix", spaceId: "s1", templateId: "about-me", via: "app" },
+    ],
+    [
+      "/me/feedback?type=fix&template=about-me&from=store",
+      { name: "feedback", kind: "fix", spaceId: null, templateId: "about-me", via: "store" },
+    ],
+    // 템플릿이 없거나 사용자가 올린 앱이면 고쳐 주세요가 아님
+    [
+      "/me/feedback?type=fix",
+      { name: "feedback", kind: null, spaceId: null, templateId: null, via: null },
+    ],
+    [
+      "/me/feedback?type=fix&template=u-1&from=app",
+      { name: "feedback", kind: null, spaceId: null, templateId: null, via: null },
+    ],
     ["/login?next=%2Fs%2F1&error=x", { name: "login", next: "/s/1", error: "x" }],
     ["/i/tok", { name: "invite", token: "tok" }],
     ["/s/sp", { name: "space", spaceId: "sp" }],

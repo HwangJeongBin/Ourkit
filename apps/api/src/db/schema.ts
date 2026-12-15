@@ -490,6 +490,8 @@ export const feedback = pgTable(
     text: text("text").notNull(),
     spaceKind: text("space_kind").$type<SpaceKind>(),
     from: text("from"),
+    /** kind 가 fix 일 때 고쳐 달라는 기본 템플릿 id */
+    templateId: text("template_id"),
     platform: text("platform").$type<"web" | "android" | "ios">().notNull(),
     appVer: text("app_ver").notNull(),
     createdAt: createdAt(),
@@ -500,6 +502,7 @@ export const feedback = pgTable(
   (t) => [
     index("feedback_user_idx").on(t.userId, t.createdAt),
     index("feedback_created_idx").on(t.createdAt),
+    index("feedback_template_idx").on(t.templateId, t.createdAt),
   ],
 );
 

@@ -10,6 +10,7 @@
  *   pnpm --filter @ourkit/api run mod -- fixed <id> [한마디] 고쳤다고 표시(다음 방문 때 보낸 사람에게 알림)
  * 의견·템플릿 요청:
  *   pnpm --filter @ourkit/api run mod -- feedback [all]    아직 답하지 않은 것(all: 전부)
+ *   pnpm --filter @ourkit/api run mod -- feedback tpl [templateId]  템플릿별 '고쳐 주세요' 수(id: 그 템플릿 요청 전부)
  *   pnpm --filter @ourkit/api run mod -- reply <id> <답>    답하기(다음 방문 때 보낸 사람 홈에 보임)
  * 스토어 검수(보통은 웹 검수함 /admin/store 에서. 여기서 승인하면 썸네일은 검수함의 '다시 찍기'로):
  *   pnpm --filter @ourkit/api run mod -- store [review|hidden|live|done]  목록(기본 review: 검수 대기)
@@ -18,7 +19,7 @@
  * 닫으면 새 참여·보기가 바로 막히고, 이미 열린 실시간 연결은 권한 재확인(최대 10분) 때 끊깁니다.
  */
 import { writeFileSync } from "node:fs";
-import { AdminStoreFilter, TEMPLATE_CATEGORY_LABEL } from "@ourkit/schema";
+import { AdminStoreFilter, TEMPLATE_CATEGORY_LABEL, findTemplate } from "@ourkit/schema";
 import { isUuid } from "../lib/tokens";
 import {
   CATEGORY_LABEL,
@@ -26,13 +27,13 @@ import {
   listErrorReports,
   markFixed,
 } from "../services/error-reports";
-import { listFeedback, replyFeedback } from "../services/feedback";
+import { countFixByTemplate, listFeedback, replyFeedback } from "../services/feedback";
 import { blockLink, listReports, unblockLink } from "../services/reports";
 import { adminApprove, adminList, adminReject } from "../services/store";
 import { createDb } from "./client";
 
 const USAGE =
-  "사용법: mod reports [appId] | mod block <appId> | mod unblock <appId> | mod errors [all] | mod error <id> | mod fixed <id> [한마디] | mod feedback [all] | mod reply <id> <답> | mod store [review|hidden|live|done] | mod store-approve <id> | mod store-reject <id> <사유>";
+  "사용법: mod reports [appId] | mod block <appId> | mod unblock <appId> | mod errors [all] | mod error <id> | mod fixed <id> [한마디] | mod feedback [all] | mod feedback tpl [templateId] | mod reply <id> <답> | mod store [review|hidden|live|done] | mod store-approve <id> | mod store-reject <id> <사유>";
 const url = process.env.DATABASE_URL;
 if (!url) {
   console.error("DATABASE_URL 이 없습니다.");
@@ -42,6 +43,7 @@ const [cmd, arg, ...rest] = process.argv.slice(2).filter((a) => a !== "--");
 if (
   arg !== undefined &&
   !((cmd === "errors" || cmd === "feedback") && arg === "all") &&
+  !(cmd === "feedback" && arg === "tpl") &&
   !(cmd === "store" && AdminStoreFilter.safeParse(arg).success) &&
   !isUuid(arg)
 ) {
@@ -116,13 +118,31 @@ try {
     console.log(
       ok ? "고쳤다고 표시했습니다. 다음 방문 때 보낸 사람에게 알려 드립니다." : "찾을 수 없습니다.",
     );
+  } else if (cmd === "feedback" && arg === "tpl" && !rest[0]) {
+    // 템플릿별 '고쳐 주세요' 수
+    const rows = await countFixByTemplate(db);
+    if (rows.length === 0) console.log("템플릿을 고쳐 달라는 요청이 없습니다.");
+    for (const r of rows) {
+      const tpl = r.templateId ? findTemplate(r.templateId) : undefined;
+      console.log(
+        `${String(r.n).padStart(4)}개 (답 안 함 ${r.open})  ${tpl ? `${tpl.emoji} ${tpl.name}` : "?"}  ${r.templateId}`,
+      );
+    }
+    console.log("템플릿 하나만 보기: mod feedback tpl <templateId>");
   } else if (cmd === "feedback") {
-    const rows = await listFeedback(db, { all: arg === "all" });
+    const templateId = arg === "tpl" ? rest[0] : undefined;
+    const rows = await listFeedback(db, { all: arg === "all", templateId });
     if (rows.length === 0)
-      console.log(arg === "all" ? "받은 의견이 없습니다." : "답할 의견이 없습니다.");
+      console.log(
+        templateId
+          ? "이 템플릿을 고쳐 달라는 요청이 없습니다."
+          : arg === "all"
+            ? "받은 의견이 없습니다."
+            : "답할 의견이 없습니다.",
+      );
     for (const r of rows) {
       const state = r.repliedAt ? `답함 ${t(r.repliedAt)}${r.seenAt ? " · 봄" : ""}` : "새것";
-      const where = [r.spaceKind, r.from, r.platform].filter(Boolean).join(" · ");
+      const where = [r.templateId, r.spaceKind, r.from, r.platform].filter(Boolean).join(" · ");
       console.log(`${t(r.createdAt)}  ${r.id}  [${state}]  ${r.kind} · ${r.userName} · ${where}`);
       console.log(`    ${r.text.replace(/\s+/g, " ")}`);
       if (r.reply) console.log(`    → ${r.reply}`);

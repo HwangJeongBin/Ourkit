@@ -2,7 +2,7 @@ import { FEEDBACK_DAILY_MAX, FEEDBACK_RETENTION_DAYS } from "@ourkit/schema";
 import { eq } from "drizzle-orm";
 import { describe, expect, it } from "vitest";
 import { feedback } from "../src/db/schema";
-import { listFeedback, replyFeedback } from "../src/services/feedback";
+import { countFixByTemplate, listFeedback, replyFeedback } from "../src/services/feedback";
 import { type AuthMode, WEB, call, createTestApp, db, login } from "./helpers";
 
 /**
@@ -65,6 +65,60 @@ describe.each(["cookie", "bearer"] as AuthMode[])("의견 보내기 (%s)", (mode
     });
     expect(ok.status).toBe(201);
     expect(await db.select().from(feedback)).toHaveLength(1);
+  });
+
+  it("템플릿 고쳐 주세요: 기본 템플릿 id 와 함께 저장, 알림에 템플릿 이름, 템플릿별로 모아 봄", async () => {
+    const alerts: string[] = [];
+    const t = createTestApp({ deps: { opsAlert: { send: async (x) => void alerts.push(x) } } });
+    const me = await login(t, "민지", mode);
+    const fix = (extra: Record<string, unknown> = {}) =>
+      body({
+        kind: "fix",
+        text: "질문을 10개까지 넣고 싶어요",
+        from: "app",
+        templateId: "about-me",
+        ...extra,
+      });
+    const r = await call(t, me, "POST", "/v1/feedback", fix());
+    expect(r.status, JSON.stringify(r.body)).toBe(201);
+    await t.settle();
+    expect(alerts[0]).toContain("나에 대해 답해줘(about-me) · 친구·모임 공간 · app 화면");
+    expect(alerts[0]?.startsWith("💬 템플릿 고쳐 주세요 · ")).toBe(true);
+
+    // fix 에는 templateId 가 꼭, 다른 종류에는 붙이지 않음. 모르는 템플릿·사용자가 올린 앱은 400
+    for (const bad of [
+      { templateId: undefined },
+      { kind: "idea" },
+      { templateId: "nope-template" },
+      { templateId: "u-0b5a1f7e-3a3b-4c1d-9a55-111111111111" },
+      { templateId: "About Me" },
+    ])
+      expect((await call(t, me, "POST", "/v1/feedback", fix(bad))).status).toBe(400);
+
+    await call(t, me, "POST", "/v1/feedback", fix({ text: "색을 바꾸고 싶어요" }));
+    await call(
+      t,
+      me,
+      "POST",
+      "/v1/feedback",
+      fix({ templateId: "dinner-menu", text: "메뉴 추가" }),
+    );
+    await call(t, me, "POST", "/v1/feedback", body({ kind: "idea", text: "다른 의견" }));
+    await replyFeedback(db, r.body.id, "다음 주에 늘릴게요", t.clock.now());
+
+    expect(await countFixByTemplate(db)).toEqual([
+      { templateId: "about-me", n: 2, open: 1 },
+      { templateId: "dinner-menu", n: 1, open: 1 },
+    ]);
+    const one = await listFeedback(db, { templateId: "about-me" });
+    expect(one.map((x) => x.text).sort()).toEqual([
+      "색을 바꾸고 싶어요",
+      "질문을 10개까지 넣고 싶어요",
+    ]);
+    expect(one.every((x) => x.kind === "fix" && x.from === "app")).toBe(true);
+    // 답이 오면 홈에도 템플릿 고치기로 보임
+    const list = await call(t, me, "GET", "/v1/me/feedback/replies");
+    expect(list.body.items[0]).toMatchObject({ kind: "fix", reply: "다음 주에 늘릴게요" });
   });
 
   it(`하루 ${FEEDBACK_DAILY_MAX}개까지, 하루가 지나면 다시`, async () => {

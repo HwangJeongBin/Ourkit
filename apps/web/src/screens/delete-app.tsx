@@ -1,5 +1,6 @@
-import type { AppRole } from "@ourkit/schema";
+import { type AppRole, templateFixable } from "@ourkit/schema";
 import {
+  ChatCircleDots,
   DotsThreeVertical,
   PencilSimple,
   ShareNetwork,
@@ -10,7 +11,7 @@ import * as AlertDialog from "@radix-ui/react-alert-dialog";
 import { useState } from "react";
 import { api } from "../api";
 import { errorText } from "../lib/errors";
-import { Link, navigate } from "../router";
+import { Link, fixFeedbackUrl, navigate } from "../router";
 import { Button } from "../ui/button";
 import { Confirm } from "../ui/confirm";
 import { ErrorNote } from "../ui/page";
@@ -116,6 +117,7 @@ export function DeleteAppIconButton(props: { app: AppRef }) {
 /**
  * 공간 앱 목록의 "⋯" 메뉴: 고치기·공유·지우기를 앱을 열지 않고 바로(만든 사람·편집자에게만).
  * 지우기는 같은 창에서 한 번 더 묻습니다.
+ * 기본 템플릿으로 만든 앱이면 멤버 누구나 '템플릿 고쳐 주세요'로 운영자에게 바라는 점을 보냅니다.
  */
 export function AppMenuButton(props: { app: AppRef; onRemoved: () => void }) {
   const [open, setOpen] = useState(false);
@@ -124,7 +126,9 @@ export function AppMenuButton(props: { app: AppRef; onRemoved: () => void }) {
     setOpen(false);
     props.onRemoved();
   });
-  if (props.app.myRole === "member") return null;
+  const fixTemplate = templateFixable(props.app.templateId) ? props.app.templateId : null;
+  const canManage = props.app.myRole !== "member";
+  if (!canManage && !fixTemplate) return null;
   const isCreator = props.app.myRole === "creator";
   const item =
     "flex w-full items-center gap-3 rounded-md px-3 py-3 text-left text-[15px] hover:bg-ink/5";
@@ -170,18 +174,27 @@ export function AppMenuButton(props: { app: AppRef; onRemoved: () => void }) {
                 {props.app.title ?? "앱"}
               </AlertDialog.Title>
               <AlertDialog.Description className="sr-only">앱 메뉴</AlertDialog.Description>
-              <Link to={`/a/${props.app.id}/edit`} className={item}>
-                <PencilSimple size={20} /> 앱 고치기
-              </Link>
-              <Link to={`/a/${props.app.id}/share`} className={item}>
-                <ShareNetwork size={20} /> 공유하기
-              </Link>
+              {canManage && (
+                <>
+                  <Link to={`/a/${props.app.id}/edit`} className={item}>
+                    <PencilSimple size={20} /> 앱 고치기
+                  </Link>
+                  <Link to={`/a/${props.app.id}/share`} className={item}>
+                    <ShareNetwork size={20} /> 공유하기
+                  </Link>
+                </>
+              )}
               {canSubmitToStore(props.app) && (
                 <Link to={storeSubmitUrl(props.app.id)} className={item}>
                   <Storefront size={20} /> 스토어에 올리기
                 </Link>
               )}
-              {isCreator ? (
+              {fixTemplate && (
+                <Link to={fixFeedbackUrl(fixTemplate, "app", props.app.spaceId)} className={item}>
+                  <ChatCircleDots size={20} /> 템플릿 고쳐 주세요
+                </Link>
+              )}
+              {!canManage ? null : isCreator ? (
                 <button
                   type="button"
                   className={`${item} text-red-600`}

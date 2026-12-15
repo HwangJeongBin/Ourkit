@@ -1,6 +1,6 @@
 import { execSync } from "node:child_process";
 import { expect, test } from "@playwright/test";
-import { devLogin, shot } from "./helpers";
+import { devLogin, openTemplate, shot } from "./helpers";
 
 /**
  * 의견 보내기·템플릿 요청(4+1, 360px):
@@ -81,5 +81,77 @@ test("템플릿 요청 → 의견 보내기 → 답이 오면 홈에서 한 번"
   await page.reload();
   await expect(page.getByRole("heading", { name: "내 공간" })).toBeVisible();
   await expect(reply).toHaveCount(0);
+  await ctx.close();
+});
+
+test("템플릿 고쳐 주세요: 앱 메뉴·스토어 앱 소개에서 템플릿이 정해진 채 보내고, 운영자는 템플릿별로 봄", async ({
+  browser,
+}) => {
+  const ctx = await browser.newContext({ viewport: { width: 360, height: 740 } });
+  const page = await ctx.newPage();
+  await devLogin(page, "고쳐민지");
+  await openTemplate(page, /장보기 리스트/);
+  await page.getByLabel("제목", { exact: true }).fill("우리 장보기");
+  await page.getByRole("button", { name: "저장하고 공간에 올리기" }).click();
+  await expect(page).toHaveURL(/\/a\/[0-9a-f-]{36}$/);
+  await page.getByRole("link", { name: "뒤로" }).click();
+  const spaceUrl = page.url();
+
+  // ① 공간 앱 목록의 ⋯ 메뉴
+  await page.getByRole("button", { name: "우리 장보기 메뉴" }).click();
+  await page
+    .getByRole("alertdialog")
+    .getByRole("link", { name: /템플릿 고쳐 주세요/ })
+    .click();
+  await expect(page).toHaveURL(/\/me\/feedback\?type=fix&template=[a-z0-9-]+&from=app&space=/);
+  await expect(page.getByText("템플릿 고쳐 주세요", { exact: true })).toBeVisible();
+  // 종류 고르기 없이 고칠 템플릿이 보임
+  await expect(page.getByLabel("고칠 템플릿")).toContainText("장보기 리스트");
+  await expect(page.getByRole("radio")).toHaveCount(0);
+  await page.getByLabel("보낼 글").fill("항목마다 수량을 적고 싶어요");
+  await shot(page, "f03-fix");
+  const send = page.getByRole("button", { name: "보내기", exact: true });
+  const posted = page.waitForResponse(
+    (r) => r.url().endsWith("/v1/feedback") && r.request().method() === "POST",
+  );
+  await send.click();
+  const res = await posted;
+  expect(res.status()).toBe(201);
+  const sent = res.request().postDataJSON();
+  expect(sent).toMatchObject({ kind: "fix", from: "app", text: "항목마다 수량을 적고 싶어요" });
+  const templateId = sent.templateId as string;
+  expect(templateId).toMatch(/^[a-z0-9-]+$/);
+  await page.getByRole("link", { name: "돌아가기" }).click();
+  await expect(page).toHaveURL(spaceUrl);
+
+  // ② 스토어 앱 소개 맨 아래
+  await page.goto(`/store/${templateId}`);
+  await page.getByRole("link", { name: /이 템플릿, 이렇게 고쳐 주세요/ }).click();
+  await expect(page.getByLabel("고칠 템플릿")).toContainText("장보기 리스트");
+  await page.getByLabel("보낼 글").fill("카테고리별로 묶어 주세요");
+  const posted2 = page.waitForResponse(
+    (r) => r.url().endsWith("/v1/feedback") && r.request().method() === "POST",
+  );
+  await send.click();
+  expect((await posted2).request().postDataJSON()).toMatchObject({
+    kind: "fix",
+    from: "store",
+    templateId,
+  });
+  await page.getByRole("link", { name: "돌아가기" }).click();
+  await expect(page).toHaveURL(new RegExp(`/store/${templateId}$`));
+
+  // ③ 운영자: 템플릿별 수와 그 템플릿 요청 모아 보기
+  const mod = (args: string) =>
+    execSync(`pnpm --filter @ourkit/api run mod -- ${args}`, {
+      env: { ...process.env, DATABASE_URL: E2E_DB },
+      stdio: "pipe",
+    }).toString();
+  expect(mod("feedback tpl")).toMatch(
+    new RegExp(`\\d+개 \\(답 안 함 \\d+\\)\\s+\\S+ 장보기 리스트\\s+${templateId}`),
+  );
+  const list = mod(`feedback tpl ${templateId}`);
+  expect(list).toContain("항목마다 수량을 적고 싶어요");
+  expect(list).toContain("카테고리별로 묶어 주세요");
   await ctx.close();
 });

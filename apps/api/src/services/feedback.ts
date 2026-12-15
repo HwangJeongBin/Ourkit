@@ -8,6 +8,7 @@ import {
   type FeedbackReply,
   SPACE_KIND_LABEL,
   type SpaceKind,
+  findTemplate,
 } from "@ourkit/schema";
 import { and, count, desc, eq, gte, isNotNull, isNull, lt, sql } from "drizzle-orm";
 import type { DbOrTx } from "../db/client";
@@ -38,6 +39,9 @@ export async function createFeedback(
       and(eq(feedback.userId, userId), gte(feedback.createdAt, new Date(now.getTime() - DAY))),
     );
   if ((today?.n ?? 0) >= FEEDBACK_DAILY_MAX) throw feedbackLimited();
+  if (input.templateId && !findTemplate(input.templateId)) {
+    throw errors.badRequest("고쳐 달라고 할 수 있는 템플릿이 아니에요.");
+  }
 
   await pruneFeedback(db, now);
   const [row] = await db
@@ -48,6 +52,7 @@ export async function createFeedback(
       text: input.text,
       spaceKind: input.spaceKind ?? null,
       from: input.from ?? null,
+      templateId: input.templateId ?? null,
       platform: input.platform,
       appVer: input.appVer,
       createdAt: now,
@@ -113,8 +118,14 @@ export async function markReplySeen(db: DbOrTx, userId: string, id: string, now:
 
 // ── 운영자(mod 명령) ──
 
-/** 목록(새것부터). all 이 아니면 아직 답하지 않은 것만 */
-export async function listFeedback(db: DbOrTx, opts: { all?: boolean; limit?: number } = {}) {
+/**
+ * 목록(새것부터). all 이 아니면 아직 답하지 않은 것만.
+ * templateId 를 주면 그 템플릿을 고쳐 달라는 요청만(답했든 아니든), 템플릿별로 모아 보기용.
+ */
+export async function listFeedback(
+  db: DbOrTx,
+  opts: { all?: boolean; templateId?: string; limit?: number } = {},
+) {
   return db
     .select({
       id: feedback.id,
@@ -123,6 +134,7 @@ export async function listFeedback(db: DbOrTx, opts: { all?: boolean; limit?: nu
       text: feedback.text,
       spaceKind: feedback.spaceKind,
       from: feedback.from,
+      templateId: feedback.templateId,
       platform: feedback.platform,
       repliedAt: feedback.repliedAt,
       reply: feedback.reply,
@@ -131,9 +143,29 @@ export async function listFeedback(db: DbOrTx, opts: { all?: boolean; limit?: nu
     })
     .from(feedback)
     .innerJoin(users, eq(users.id, feedback.userId))
-    .where(opts.all ? undefined : isNull(feedback.repliedAt))
+    .where(
+      opts.templateId
+        ? eq(feedback.templateId, opts.templateId)
+        : opts.all
+          ? undefined
+          : isNull(feedback.repliedAt),
+    )
     .orderBy(desc(feedback.createdAt))
     .limit(opts.limit ?? 50);
+}
+
+/** 템플릿별로 고쳐 달라는 요청 수(많은 것부터). open 은 아직 답하지 않은 수 */
+export async function countFixByTemplate(db: DbOrTx) {
+  return db
+    .select({
+      templateId: feedback.templateId,
+      n: count(),
+      open: sql<number>`count(*) filter (where ${feedback.repliedAt} is null)`.mapWith(Number),
+    })
+    .from(feedback)
+    .where(isNotNull(feedback.templateId))
+    .groupBy(feedback.templateId)
+    .orderBy(desc(count()));
 }
 
 /** 답하기. 다음 방문 때 보낸 사람에게 보여 줍니다. 다시 답하면 고쳐 쓰고 다시 보여 줍니다. */
@@ -155,9 +187,12 @@ export function feedbackAlertText(input: {
   text: string;
   spaceKind?: SpaceKind;
   from?: string;
+  templateId?: string;
   platform: string;
 }) {
+  const tpl = input.templateId ? findTemplate(input.templateId) : undefined;
   const where = [
+    tpl && `${tpl.emoji} ${tpl.name}(${tpl.id})`,
     input.spaceKind && `${SPACE_KIND_LABEL[input.spaceKind]} 공간`,
     input.from && `${input.from} 화면`,
     input.platform,

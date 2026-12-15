@@ -163,7 +163,15 @@ function LoggedRoutes(props: {
         />
       );
     case "feedback":
-      return <FeedbackScreen key={path} kind={route.kind} spaceId={route.spaceId} />;
+      return (
+        <FeedbackScreen
+          key={path}
+          kind={route.kind}
+          spaceId={route.spaceId}
+          templateId={route.templateId}
+          via={route.via}
+        />
+      );
     case "space":
       return <SpaceScreen key={route.spaceId} spaceId={route.spaceId} me={me} />;
     case "templates":

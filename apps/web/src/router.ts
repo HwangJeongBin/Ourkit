@@ -1,5 +1,20 @@
-import { AdminStoreFilter, FeedbackKind, StoreSort, TemplateCategory } from "@ourkit/schema";
+import {
+  AdminStoreFilter,
+  FeedbackKind,
+  StoreSort,
+  TemplateCategory,
+  templateFixable,
+} from "@ourkit/schema";
 import { type AnchorHTMLAttributes, createElement, useEffect, useState } from "react";
+
+export type FeedbackVia = "app" | "store";
+
+/** '템플릿 고쳐 주세요' 의견 화면 주소. 다 보내면 온 곳(공간 앱 목록·스토어 앱 소개)으로 돌아갑니다. */
+export function fixFeedbackUrl(templateId: string, via: FeedbackVia, spaceId: string | null) {
+  const q = new URLSearchParams({ type: "fix", template: templateId, from: via });
+  if (spaceId) q.set("space", spaceId);
+  return `/me/feedback?${q}`;
+}
 
 /**
  * 작은 자체 라우터. 경로가 몇 개뿐이라 라이브러리 없이 둡니다.
@@ -41,7 +56,14 @@ export function Link(props: AnchorHTMLAttributes<HTMLAnchorElement> & { to: stri
 export type Route =
   | { name: "home" }
   | { name: "account" }
-  | { name: "feedback"; kind: FeedbackKind | null; spaceId: string | null }
+  | {
+      name: "feedback";
+      kind: FeedbackKind | null;
+      spaceId: string | null;
+      /** '템플릿 고쳐 주세요'로 들어올 때 그 템플릿과 온 곳(앱 메뉴·스토어 앱 소개) */
+      templateId: string | null;
+      via: FeedbackVia | null;
+    }
   | { name: "login"; next: string; error: string | null }
   | { name: "invite"; token: string }
   | { name: "space"; spaceId: string }
@@ -83,10 +105,16 @@ export function matchRoute(pathWithSearch: string): Route {
   if (a === "me" && n === 1) return { name: "account" };
   if (a === "me" && b === "feedback" && n === 2) {
     const kind = FeedbackKind.safeParse(url.searchParams.get("type"));
+    const templateId = url.searchParams.get("template");
+    const via = url.searchParams.get("from");
+    // 고쳐 달라는 요청은 기본 템플릿이 정해져 있을 때만
+    const fix = templateFixable(templateId) && (via === "app" || via === "store");
     return {
       name: "feedback",
-      kind: kind.success ? kind.data : null,
+      kind: fix ? "fix" : kind.success && kind.data !== "fix" ? kind.data : null,
       spaceId: url.searchParams.get("space") || null,
+      templateId: fix ? templateId : null,
+      via: fix ? (via as FeedbackVia) : null,
     };
   }
   if (a === "me" && b === "store" && n === 2) return { name: "myStore" };

@@ -10,10 +10,12 @@ import {
   similarTemplates,
   storeItemIdOf,
   templateFitsSpace,
+  templateFixable,
   templateLinkShareable,
 } from "@ourkit/schema";
 import {
   CaretRight,
+  ChatCircleDots,
   Copy,
   Eye,
   type Icon,
@@ -32,7 +34,7 @@ import { errorText } from "../lib/errors";
 import { SPACE_KIND_ICON } from "../lib/space-kind";
 import { SPACE_KIND_TINT } from "../lib/space-kind-style";
 import { track } from "../lib/track";
-import { navigate } from "../router";
+import { Link, fixFeedbackUrl, navigate } from "../router";
 import { Button } from "../ui/button";
 import { BottomBar, ErrorNote, Loading, Page, TopBar } from "../ui/page";
 import { NewSpaceSheet } from "./new-space-sheet";
@@ -182,13 +184,25 @@ export function StoreItemScreen(props: {
         </Section>
       )}
 
-      {storeId && (
+      {storeId ? (
         <div className="mt-6 text-center">
           <ReportButton
             about="사용자가 만들어 올린 앱이에요. Ourkit 운영자가 확인하고, 여러 사람이 신고하면 확인할 때까지 스토어에서 잠시 내려요."
             onReport={(input) => api.store.report(storeId, input)}
           />
         </div>
+      ) : (
+        me &&
+        templateFixable(tpl.id) && (
+          <div className="mt-6 text-center">
+            <Link
+              to={fixFeedbackUrl(tpl.id, "store", spaceId)}
+              className="inline-flex min-h-11 items-center gap-1.5 rounded-md px-3 text-sm text-muted hover:bg-ink/5"
+            >
+              <ChatCircleDots size={18} /> 이 템플릿, 이렇게 고쳐 주세요
+            </Link>
+          </div>
+        )
       )}
 
       {blocked && (
