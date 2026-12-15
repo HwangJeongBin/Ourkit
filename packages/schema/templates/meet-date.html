@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>약속 날짜 정하기</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #f3f8ff; --accent: #1c7ed6; --soft: #e1efff; --line: #d3e5fa; }
+  .cal { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; }
+  .cal .wd { text-align: center; font-size: 12px; color: var(--muted); font-weight: 700; padding: 2px 0; }
+  .cal button {
+    aspect-ratio: 1; border: 1px solid var(--line); background: #fff; border-radius: 10px; cursor: pointer; font-weight: 700;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 40px; padding: 0; font-size: 14px;
+  }
+  .cal button:disabled { opacity: 0.3; cursor: default; }
+  .cal button[aria-pressed="true"] { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .cal .m { font-size: 10px; line-height: 1; opacity: 0.75; }
+  .cal .sun { color: #e03131; } .cal .sat { color: #1971c2; }
+  .cal button[aria-pressed="true"] .m, .cal button[aria-pressed="true"].sun, .cal button[aria-pressed="true"].sat { color: #fff; }
+  .day { padding: 10px 0; border-top: 1px solid var(--line); }
+  .day:first-child { border-top: 0; }
+  .day .line { display: flex; align-items: center; gap: 8px; }
+  .day .when { flex: 1; min-width: 0; font-weight: 800; }
+  .day .best { font-size: 12px; font-weight: 800; color: #fff; background: var(--good); border-radius: 999px; padding: 2px 8px; }
+  .day .who { font-size: 13px; color: var(--muted); margin-top: 4px; }
+  .vote { display: inline-flex; gap: 4px; }
+  .vote button { min-width: 44px; min-height: 40px; border-radius: 10px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-size: 18px; }
+  .vote button[aria-pressed="true"].yes { background: #d3f9d8; border-color: #51cf66; }
+  .vote button[aria-pressed="true"].maybe { background: #fff3bf; border-color: #fcc419; }
+  .vote button[aria-pressed="true"].no { background: #ffe3e3; border-color: #ff8787; }
+  .meter { display: flex; height: 8px; border-radius: 999px; overflow: hidden; background: var(--soft); margin-top: 6px; }
+  .meter i { display: block; height: 100%; }
+  .fixed { background: linear-gradient(150deg, #4dabf7, #1c7ed6); color: #fff; border: 0; text-align: center; padding: 22px 16px; }
+  .fixed .big { font-size: 26px; font-weight: 900; margin: 4px 0; }
+  .polls { display: flex; gap: 6px; overflow-x: auto; margin-bottom: 12px; padding-bottom: 2px; }
+  .polls button { flex: none; border: 1px solid var(--line); background: #fff; border-radius: 999px; min-height: 40px; padding: 0 14px; font-weight: 700; cursor: pointer; white-space: nowrap; }
+  .polls button[aria-selected="true"] { background: var(--ink); color: #fff; border-color: var(--ink); }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 약속 "polls": {title, days[], fixed} — 누구나 만들고, 만든 사람이 날짜를 확정.
+// 답 "votes": {poll, yes[], maybe[], no[]} — 약속마다 한 사람 한 기록, 자기 것만 고침.
+boot(async ({ root }) => {
+  let polls = [];
+  let votes = [];
+  let pick = null; // 보고 있는 약속 id
+
+  const head = h("div", { class: "top" },
+    h("div", { class: "emoji" }, "📅"),
+    h("div", { style: { flex: 1, minWidth: 0 } }, h("h1", null, "약속 날짜 정하기"), h("p", { class: "sub" }, "되는 날을 고르면 모두 되는 날이 보여요")),
+    h("button", { class: "btn sm", onclick: () => openNew() }, "＋ 새 약속"));
+  const tabsBox = h("div");
+  const main = h("div");
+  root.append(head, tabsBox, main);
+
+  const open = () => polls.filter((p) => !p.data.fixed || p.data.fixed >= ymd());
+  const current = () => polls.find((p) => p.id === pick) || open()[open().length - 1] || polls[polls.length - 1] || null;
+
+  function draw() {
+    const cur = current();
+    const list = open().slice().reverse();
+    fill(tabsBox, list.length > 1 && h("div", { class: "polls", role: "tablist" }, list.map((p) =>
+      h("button", { role: "tab", "aria-selected": String(cur && p.id === cur.id), onclick: () => { pick = p.id; draw(); } }, p.data.fixed ? `✅ ${p.data.title}` : p.data.title))));
+    if (!cur) {
+      fill(main, h("div", { class: "card center" },
+        h("p", { style: { fontSize: "40px" } }, "📅"),
+        h("p", { style: { fontWeight: 800 } }, "아직 약속이 없어요"),
+        h("p", { class: "muted small", style: { marginBottom: "12px" } }, "후보 날짜를 몇 개 고르고 친구들에게 물어보세요."),
+        h("button", { class: "btn", onclick: () => openNew() }, "새 약속 만들기")));
+      return;
+    }
+    const mine = votes.find((v) => v.data.poll === cur.id && v.author.isMe);
+    const all = new Map();
+    for (const v of votes.filter((x) => x.data.poll === cur.id)) if (!all.has(v.author.name)) all.set(v.author.name, v);
+    const people = all.size;
+    const stat = cur.data.days.slice().sort().map((d) => {
+      const yes = [...all.values()].filter((v) => (v.data.yes || []).includes(d)).map((v) => v.author.name);
+      const maybe = [...all.values()].filter((v) => (v.data.maybe || []).includes(d)).map((v) => v.author.name);
+      const no = [...all.values()].filter((v) => (v.data.no || []).includes(d)).map((v) => v.author.name);
+      return { d, yes, maybe, no, score: yes.length * 2 + maybe.length };
+    });
+    const bestScore = Math.max(0, ...stat.map((s) => s.score));
+    const stateOf = (d) => (mine?.data.yes || []).includes(d) ? "yes" : (mine?.data.maybe || []).includes(d) ? "maybe" : (mine?.data.no || []).includes(d) ? "no" : "";
+    const setVote = (d, st) => act(async () => {
+      const base = { yes: (mine?.data.yes || []).filter((x) => x !== d), maybe: (mine?.data.maybe || []).filter((x) => x !== d), no: (mine?.data.no || []).filter((x) => x !== d) };
+      if (stateOf(d) !== st) base[st].push(d);
+      if (mine) await V.col.update(mine.id, base);
+      else await V.col.add({ poll: cur.id, ...base });
+      await V.reload();
+    });
+    fill(main,
+      cur.data.fixed && h("div", { class: "card fixed" },
+        h("p", { class: "small", style: { opacity: 0.9 } }, `${cur.data.title} 날짜가 정해졌어요`),
+        h("p", { class: "big" }, prettyDay(cur.data.fixed)),
+        h("p", { class: "small", style: { opacity: 0.9 } }, cur.data.fixed === ymd() ? "바로 오늘이에요!" : `D-${daysBetween(ymd(), cur.data.fixed)}`)),
+      h("div", { class: "card" },
+        h("div", { class: "row", style: { marginBottom: "4px" } },
+          h("h2", { class: "grow", style: { margin: 0 } }, cur.data.title),
+          h("span", { class: "muted tiny" }, `${cur.author.name}님 · ${people}명 답함`)),
+        h("p", { class: "muted small", style: { marginBottom: "8px" } }, "⭕ 돼요 · 🔺 아마도 · ❌ 안 돼요"),
+        stat.map((s) => h("div", { class: "day" },
+          h("div", { class: "line" },
+            h("span", { class: "when" }, prettyDay(s.d)),
+            s.score > 0 && s.score === bestScore && !cur.data.fixed && h("span", { class: "best" }, "가장 많이 돼요"),
+            cur.data.fixed === s.d && h("span", { class: "best" }, "확정"),
+            h("span", { class: "vote" },
+              [["yes", "⭕", "돼요"], ["maybe", "🔺", "아마도"], ["no", "❌", "안 돼요"]].map(([st, em, label]) =>
+                h("button", { class: st, "aria-pressed": String(stateOf(s.d) === st), "aria-label": `${prettyDay(s.d)} ${label}`, onclick: () => setVote(s.d, st) }, em)))),
+          people > 0 && h("div", { class: "meter", "aria-hidden": "true" },
+            h("i", { style: { width: `${(s.yes.length / people) * 100}%`, background: "#51cf66" } }),
+            h("i", { style: { width: `${(s.maybe.length / people) * 100}%`, background: "#fcc419" } })),
+          (s.yes.length > 0 || s.maybe.length > 0) && h("p", { class: "who" },
+            s.yes.length ? `⭕ ${s.yes.join(", ")}` : "", s.yes.length && s.maybe.length ? "  " : "", s.maybe.length ? `🔺 ${s.maybe.join(", ")}` : ""),
+          cur.author.isMe && !cur.data.fixed && s.yes.length > 0 && h("button", { class: "btn ghost sm", onclick: (e) => act(async () => {
+            await P.col.update(cur.id, { fixed: s.d });
+            await P.reload();
+            toast(`${prettyDay(s.d)}로 정했어요`);
+          }, e.currentTarget) }, "이 날로 확정")))),
+      cur.author.isMe && h("div", { class: "row" },
+        cur.data.fixed && h("button", { class: "btn line grow", onclick: (e) => act(async () => { await P.col.update(cur.id, { fixed: null }); await P.reload(); }, e.currentTarget) }, "확정 취소"),
+        h("button", { class: "btn ghost grow", onclick: (e) => act(async () => { await P.col.remove(cur.id); pick = null; await P.reload(); toast("약속을 지웠어요"); }, e.currentTarget) }, "약속 지우기")));
+  }
+
+  function openNew() {
+    const chosen = new Set();
+    const title = h("input", { placeholder: "예: 연말 모임, 생일 파티", maxlength: 24 });
+    const cal = h("div");
+    const count = h("p", { class: "muted small", style: { marginTop: "8px" } });
+    const start = ymd();
+    const first = new Date(start + "T00:00:00Z");
+    first.setUTCDate(first.getUTCDate() - first.getUTCDay()); // 이번 주 일요일
+    const drawCal = () => {
+      const cells = [];
+      for (let i = 0; i < 42; i++) {
+        const d = addDays(first.toISOString().slice(0, 10), i);
+        const dow = i % 7;
+        const day = Number(d.slice(8));
+        cells.push(h("button", { type: "button", class: dow === 0 ? "sun" : dow === 6 ? "sat" : "", disabled: d < start, "aria-pressed": String(chosen.has(d)), "aria-label": prettyDay(d),
+          onclick: () => { if (chosen.has(d)) chosen.delete(d); else if (chosen.size < 14) chosen.add(d); else toast("14개까지 고를 수 있어요"); drawCal(); } },
+          (day === 1 || i === 0) && h("span", { class: "m" }, `${Number(d.slice(5, 7))}월`), day));
+      }
+      fill(cal, h("div", { class: "cal" }, WEEK.map((w) => h("span", { class: "wd" }, w)), cells));
+      count.textContent = chosen.size ? `${chosen.size}개 골랐어요` : "후보 날짜를 눌러 골라 주세요 (6주 안)";
+    };
+    drawCal();
+    sheet("새 약속", h("div", null, h("label", { class: "f" }, "무슨 약속인가요?", title), h("span", { class: "f" }, "후보 날짜"), cal, count), {
+      saveText: "만들기",
+      onSave: async () => {
+        if (!title.value.trim()) { toast("약속 이름을 적어 주세요"); return false; }
+        if (!chosen.size) { toast("후보 날짜를 하나 이상 골라 주세요"); return false; }
+        const rec = await P.col.add({ title: title.value.trim(), days: [...chosen].sort(), fixed: null });
+        pick = rec.id;
+        await P.reload();
+        toast("약속을 만들었어요. 링크를 보내 물어보세요!");
+      }
+    });
+  }
+
+  // 화면 요소를 다 만든 뒤에 기록을 이어 붙임
+  const P = live("polls", (rows) => { polls = rows; draw(); });
+  const V = live("votes", (rows) => { votes = rows; draw(); });
+});
+</script>
+</body>
+</html>

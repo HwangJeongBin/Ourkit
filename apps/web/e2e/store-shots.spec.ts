@@ -55,9 +55,9 @@ test("스토어 스크린샷", async ({ page, browser }) => {
   });
   await snap(page, "04-share-link");
 
-  // 커플 질문 하나 더 만들어 공간을 채움
+  // 질문 앱 하나 더 만들어 공간을 채움
   await page.goto("/");
-  await openTemplate(page, /커플 질문 기록/);
+  await openTemplate(page, /나에 대해 답해줘/);
   await page.getByRole("button", { name: "저장하고 공간에 올리기" }).click();
   await expect(page).toHaveURL(/\/a\/[0-9a-f-]{36}$/);
 

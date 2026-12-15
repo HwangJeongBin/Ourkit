@@ -79,7 +79,6 @@ const quizConfig = (c: QuizConfig) => c as Record<string, unknown>;
 const messageConfig = (c: MessageConfig) => c as Record<string, unknown>;
 const items = (...texts: string[]) => ({ items: texts.map((text) => ({ text })) });
 
-const coupleTheme: AppTheme = { preset: "blossom", accent: "rose", emoji: "💞" };
 const aboutMeTheme: AppTheme = { preset: "lemon", accent: "orange", emoji: "🙋" };
 const bucketTheme: AppTheme = { preset: "sky", accent: "blue", emoji: "🎈" };
 const quizTheme: AppTheme = { preset: "lavender", accent: "violet", emoji: "🧠" };
@@ -94,28 +93,17 @@ const htmlTemplate = (
 ): Template => ({ ...t, engine: "html", emoji: t.theme.emoji, config: { theme: t.theme } });
 
 export const TEMPLATES: readonly Template[] = [
-  {
+  // 2026-12-15: 질문 목록을 한 번에 답하던 qna 템플릿을 하루 한 질문 HTML 로 바꿈(같은 자리·같은 id).
+  // 예전에 만든 qna 앱은 앱마다 엔진·설정을 따로 갖고 있어 그대로 동작합니다.
+  htmlTemplate({
     id: "couple-questions",
-    addedAt: "2026-12-04",
-    engine: "qna",
+    addedAt: "2026-12-15",
     category: "couple",
-    name: "커플 질문 기록",
-    description: "서로에 대한 질문에 답하고 차곡차곡 쌓아 가요.",
-    emoji: coupleTheme.emoji,
-    title: "우리 둘의 질문 노트",
-    theme: coupleTheme,
-    config: qnaConfig({
-      intro: "서로에 대한 질문에 답해 봐요. 답은 우리 둘만 볼 수 있어요.",
-      theme: coupleTheme,
-      questions: [
-        { id: "q1", text: "우리가 처음 만난 날, 가장 기억에 남는 장면은?" },
-        { id: "q2", text: "요즘 나에게 고마웠던 순간 하나" },
-        { id: "q3", text: "같이 꼭 가 보고 싶은 곳은?" },
-        { id: "q4", text: "내가 가장 귀여워 보일 때는?" },
-        { id: "q5", text: "10년 뒤 우리는 어떤 모습일까?" },
-      ],
-    }),
-  },
+    name: "오늘의 질문",
+    description: "하루 한 질문, 둘 다 답하면 서로의 답이 열려요.",
+    title: "오늘의 질문",
+    theme: { preset: "blossom", accent: "rose", emoji: "💬" },
+  }),
   {
     id: "bucket-list",
     addedAt: "2026-12-04",
@@ -316,6 +304,78 @@ export const TEMPLATES: readonly Template[] = [
     title: "가족 여행 일정표",
     theme: { preset: "mint", accent: "teal", emoji: "🗺️" },
   }),
+  htmlTemplate({
+    id: "ladder",
+    addedAt: "2026-12-15",
+    category: "all",
+    name: "사다리 타기",
+    description: "이름과 결과를 넣으면 Ourkit이 섞어서 모두에게 같은 사다리를 보여 줘요.",
+    title: "사다리 타기",
+    theme: { preset: "sky", accent: "blue", emoji: "🪜" },
+  }),
+  htmlTemplate({
+    id: "roulette",
+    addedAt: "2026-12-15",
+    category: "all",
+    name: "룰렛 돌리기",
+    description: "선택지를 넣고 돌리면 모두에게 같은 결과가 나와요. 확률도 바꿀 수 있어요.",
+    title: "룰렛 돌리기",
+    theme: { preset: "lavender", accent: "violet", emoji: "🎡" },
+  }),
+  htmlTemplate({
+    id: "lots",
+    addedAt: "2026-12-15",
+    category: "all",
+    name: "제비뽑기",
+    description: "당첨과 꽝 개수를 정하고, 한 사람이 한 장씩 골라 펼쳐요.",
+    title: "제비뽑기",
+    theme: { preset: "peach", accent: "orange", emoji: "🎟️" },
+  }),
+  htmlTemplate({
+    id: "team-maker",
+    addedAt: "2026-12-15",
+    category: "all",
+    name: "팀·순서 정하기",
+    description: "팀 나누기, 발표 순서, 청소 당번까지 공정하게 섞어 정해요.",
+    title: "팀·순서 정하기",
+    theme: { preset: "mint", accent: "green", emoji: "🧩" },
+  }),
+  htmlTemplate({
+    id: "couple-ledger",
+    addedAt: "2026-12-15",
+    category: "couple",
+    name: "커플 가계부",
+    description: "둘이 함께 쓴 데이트 비용을 모아 달마다, 분류마다 한눈에 봐요.",
+    title: "커플 가계부",
+    theme: { preset: "peach", accent: "coral", emoji: "💰" },
+  }),
+  htmlTemplate({
+    id: "meet-date",
+    addedAt: "2026-12-15",
+    category: "all",
+    name: "약속 날짜 정하기",
+    description: "후보 날짜를 고르면 모두 되는 날이 바로 보여요.",
+    title: "약속 날짜 정하기",
+    theme: { preset: "sky", accent: "blue", emoji: "📅" },
+  }),
+  htmlTemplate({
+    id: "role-cards",
+    addedAt: "2026-12-15",
+    category: "friends",
+    name: "역할 카드",
+    description: "마피아·라이어 게임 카드를 나눠 줘요. 각자 자기 카드만 보여요.",
+    title: "역할 카드",
+    theme: { preset: "lavender", accent: "indigo", emoji: "🃏" },
+  }),
+  htmlTemplate({
+    id: "habit-challenge",
+    addedAt: "2026-12-15",
+    category: "friends",
+    name: "같이 습관 챌린지",
+    description: "작은 습관을 같이 정하고 매일 체크하며 서로 응원해요.",
+    title: "같이 습관 챌린지",
+    theme: { preset: "mint", accent: "teal", emoji: "🔥" },
+  }),
 ];
 
 export function findTemplate(id: string): Template | undefined {
@@ -357,12 +417,15 @@ export type PublicPage = z.infer<typeof PublicPage>;
 
 /**
  * 공간 멤버끼리만 쓰는 기본 HTML 템플릿. 링크로 공유하지 않습니다.
- * 마니또: 멤버끼리 짝을 뽑음, 기념일: 사진은 멤버만, 같이 보며 하트: 방(ourkit.room)은 멤버만.
+ * 마니또: 멤버끼리 짝을 뽑음, 기념일: 사진은 멤버만, 같이 보며 하트: 방(ourkit.room)은 멤버만,
+ * 오늘의 질문: 멤버가 모두 답해야 열림, 역할 카드: 멤버에게 카드를 나눔.
  */
 export const HTML_MEMBER_ONLY_TEMPLATES: readonly string[] = [
   "manitto",
   "anniversary",
   "heart-together",
+  "couple-questions",
+  "role-cards",
 ];
 
 /**

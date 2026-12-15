@@ -75,7 +75,7 @@ export function HtmlTemplateScreen(props: { spaceId: string; template: Template;
         <h2 className="font-semibold">이렇게 써요</h2>
         <ul className="list-disc space-y-1 pl-5 text-muted">
           <li>공간에 올리면 멤버 모두 바로 같이 쓸 수 있어요.</li>
-          <li>날짜·주인공 같은 설정은 올린 뒤 앱 오른쪽 위 ⚙️에서 정해요.</li>
+          <li>날짜·주인공 같은 설정이 있는 앱은 올린 뒤 앱 오른쪽 위 ⚙️에서 정해요.</li>
           <li>
             {templateLinkShareable(tpl)
               ? "링크로 다른 사람도 부르려면 올린 뒤 공유 화면에서 켜요. 공개 공간은 처음부터 켜져 있어요."

@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>룰렛 돌리기</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #f7f3ff; --accent: #7048e8; --soft: #ece5ff; --line: #e2d8fb; }
+  .stage { position: relative; width: min(300px, 78vw); aspect-ratio: 1; margin: 6px auto 12px; }
+  .stage svg { width: 100%; height: 100%; display: block; border-radius: 50%; box-shadow: 0 6px 22px rgba(80, 40, 160, 0.18); }
+  .stage .wheel { transform-box: fill-box; transform-origin: 50% 50%; }
+  .pointer {
+    position: absolute; top: -6px; left: 50%; transform: translateX(-50%); width: 0; height: 0;
+    border-left: 14px solid transparent; border-right: 14px solid transparent; border-top: 26px solid #2b2420; z-index: 2;
+    filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.25));
+  }
+  .hub { position: absolute; inset: 50% auto auto 50%; width: 56px; height: 56px; transform: translate(-50%, -50%); border-radius: 50%; background: #fff; display: flex; align-items: center; justify-content: center; font-size: 24px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15); }
+  .won { text-align: center; min-height: 64px; }
+  .won .big { font-size: 28px; font-weight: 900; color: var(--accent); }
+  .opt { display: flex; align-items: center; gap: 8px; }
+  .opt .sw { width: 14px; height: 14px; border-radius: 4px; flex: none; }
+  .opt .w { display: inline-flex; align-items: center; gap: 2px; }
+  .opt .w button { width: 32px; height: 32px; border-radius: 10px; border: 1px solid var(--line); background: #fff; cursor: pointer; font-weight: 800; }
+  .opt .w span { min-width: 28px; text-align: center; font-size: 13px; color: var(--muted); }
+  .presets { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 10px; }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 선택지 "options": {label, weight(1~5)} — 누구나 넣고, 넣은 사람이 지우거나 확률을 바꿈.
+// 돌린 기록 "spins": {labels[], weights[]} — 돌릴 때의 선택지를 그대로 남기고,
+// 결과는 Ourkit 이 기록마다(rou-{기록 id}) 한 번 뽑아 고정해서 모두 같은 결과를 봅니다.
+const COLORS = ["#ff8787", "#ffa94d", "#ffd43b", "#8ce99a", "#66d9e8", "#74c0fc", "#b197fc", "#f783ac", "#a9e34b", "#63e6be", "#ffc078", "#91a7ff"];
+const PRESETS = [
+  ["🍽️ 메뉴", ["치킨", "피자", "짜장면", "떡볶이", "초밥", "햄버거"]],
+  ["🎯 벌칙", ["노래 한 소절", "애교 3초", "음료 쏘기", "설거지", "팔굽혀펴기 10번", "통과!"]],
+  ["🎲 숫자", ["1", "2", "3", "4", "5", "6"]],
+  ["⭕ 예·아니오", ["좋아!", "다음에"]]
+];
+const MAX = 20;
+const calm = window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+boot(async ({ root }) => {
+  let options = [];
+  let spins = [];
+  let angle = 0;
+  let spinning = false;
+  let lastSeen = null;
+  const resultOf = new Map();
+
+  const head = h("div", { class: "top" },
+    h("div", { class: "emoji" }, "🎡"),
+    h("div", { style: { flex: 1, minWidth: 0 } }, h("h1", null, "룰렛 돌리기"), h("p", { class: "sub" }, "결과는 Ourkit이 뽑아서 모두에게 똑같이 보여요")));
+  const wheelCard = h("div", { class: "card" });
+  const optCard = h("div", { class: "card" });
+  const histCard = h("div");
+  root.append(head, wheelCard, optCard, histCard);
+
+  async function resultFor(s) {
+    if (resultOf.has(s.id)) return resultOf.get(s.id);
+    // 확률만큼 후보를 여러 번 넣어 한 번 뽑음(최대 100개)
+    const cands = [];
+    s.data.labels.forEach((_, i) => { for (let k = 0; k < (s.data.weights[i] || 1); k++) cands.push(`${i}.${k}`); });
+    const [got] = await OK.draw.pick(`rou-${s.id}`, cands.slice(0, 100), 1);
+    const i = Number(String(got).split(".")[0]);
+    resultOf.set(s.id, i);
+    return i;
+  }
+
+  function segs(labels, weights) {
+    const total = weights.reduce((a, b) => a + b, 0);
+    let at = 0;
+    return labels.map((label, i) => {
+      const from = (at / total) * 360;
+      at += weights[i];
+      return { label, i, from, to: (at / total) * 360 };
+    });
+  }
+
+  function wheelSvg(labels, weights) {
+    const NS = "http://www.w3.org/2000/svg";
+    const svg = document.createElementNS(NS, "svg");
+    svg.setAttribute("viewBox", "-100 -100 200 200");
+    svg.setAttribute("aria-hidden", "true");
+    const g = document.createElementNS(NS, "g");
+    g.setAttribute("class", "wheel");
+    const pt = (deg, r) => { const a = ((deg - 90) * Math.PI) / 180; return [Math.cos(a) * r, Math.sin(a) * r]; };
+    if (!labels.length) {
+      const c = document.createElementNS(NS, "circle");
+      c.setAttribute("r", 100); c.setAttribute("fill", "#ece5ff");
+      g.append(c);
+    }
+    for (const s of segs(labels, weights)) {
+      const path = document.createElementNS(NS, "path");
+      const [x1, y1] = pt(s.from, 100);
+      const [x2, y2] = pt(s.to, 100);
+      const big = s.to - s.from > 180 ? 1 : 0;
+      path.setAttribute("d", labels.length === 1 ? "M0,-100 A100,100 0 1,1 -0.01,-100 Z" : `M0,0 L${x1},${y1} A100,100 0 ${big},1 ${x2},${y2} Z`);
+      path.setAttribute("fill", COLORS[s.i % COLORS.length]);
+      path.setAttribute("stroke", "#fff");
+      path.setAttribute("stroke-width", "1.5");
+      g.append(path);
+      const mid = (s.from + s.to) / 2;
+      const [tx, ty] = pt(mid, 62);
+      const t = document.createElementNS(NS, "text");
+      t.setAttribute("x", tx); t.setAttribute("y", ty);
+      t.setAttribute("text-anchor", "middle");
+      t.setAttribute("dominant-baseline", "middle");
+      t.setAttribute("font-size", labels.length > 10 ? "8" : "11");
+      t.setAttribute("font-weight", "800");
+      t.setAttribute("fill", "#2b2420");
+      t.setAttribute("transform", `rotate(${mid > 180 ? mid + 90 : mid - 90} ${tx} ${ty})`);
+      t.textContent = s.label.length > 8 ? `${s.label.slice(0, 7)}…` : s.label;
+      g.append(t);
+    }
+    svg.append(g);
+    return { svg, g };
+  }
+
+  let shown = null; // 지금 바퀴에 그려진 { labels, weights, g, msg }
+  function drawWheel(labels, weights, msg) {
+    const curLabels = labels || options.map((o) => o.data.label);
+    const curWeights = weights || options.map((o) => o.data.weight || 1);
+    const { svg, g } = wheelSvg(curLabels, curWeights);
+    g.style.transform = `rotate(${angle}deg)`;
+    const hint = lastWon
+      ? [h("p", { class: "muted small" }, "최근 결과"), h("p", { class: "big" }, lastWon)]
+      : h("p", { class: "muted small", style: { paddingTop: "18px" } }, curLabels.length >= 2 ? "가운데를 누르거나 아래 버튼으로 돌려요" : "선택지를 두 개 이상 넣어 주세요");
+    const msgEl = h("div", { class: "won", "aria-live": "polite" }, msg || hint);
+    const spinBtn = h("button", { class: "btn block", disabled: spinning || options.length < 2, onclick: (e) => act(spin, e.currentTarget) }, spinning ? "돌아가는 중…" : "🎡 돌리기");
+    fill(wheelCard,
+      h("div", { class: "stage" }, h("div", { class: "pointer" }), svg, h("button", { class: "hub", "aria-label": "돌리기", disabled: spinning || options.length < 2, onclick: () => act(spin) }, "🎯")),
+      msgEl, spinBtn);
+    shown = { labels: curLabels, weights: curWeights, g, msgEl, spinBtn };
+  }
+
+  // 결과 칸 가운데가 위쪽 바늘에 오는 각도
+  function angleFor(s, i) {
+    const seg = segs(s.data.labels, s.data.weights)[i];
+    const mid = (seg.from + seg.to) / 2;
+    return (360 - mid) % 360;
+  }
+  let lastWon = null;
+  function wonMsg(s, i) {
+    lastWon = s.data.labels[i];
+    return [h("p", { class: "muted small" }, `${s.author.name}님이 돌린 결과`), h("p", { class: "big" }, s.data.labels[i])];
+  }
+  function restAt(s) {
+    const i = resultOf.get(s.id);
+    if (i === undefined) return;
+    angle = angleFor(s, i);
+    drawWheel(s.data.labels, s.data.weights, wonMsg(s, i));
+  }
+
+  async function play(s) {
+    const i = await resultFor(s);
+    spinning = true;
+    drawWheel(s.data.labels, s.data.weights, h("p", { class: "muted", style: { paddingTop: "18px" } }, `${s.author.name}님이 돌리는 중…`));
+    const target = angleFor(s, i);
+    const base = angle - (angle % 360);
+    angle = base + (calm ? 0 : 360 * 5) + target + (target <= angle % 360 ? 360 : 0);
+    const g = shown.g;
+    g.getBoundingClientRect();
+    g.style.transition = calm ? "none" : "transform 4.2s cubic-bezier(0.17, 0.67, 0.12, 1)";
+    g.style.transform = `rotate(${angle}deg)`;
+    await new Promise((r) => setTimeout(r, calm ? 50 : 4300));
+    angle %= 360;
+    spinning = false;
+    drawWheel(s.data.labels, s.data.weights, wonMsg(s, i));
+  }
+
+  async function spin() {
+    if (spinning) return;
+    if (options.length < 2) return toast("선택지를 두 개 이상 넣어 주세요");
+    // 바로 내 화면에서 돌림(실시간 알림을 기다리지 않음)
+    selfBusy = true;
+    try {
+      const rec = await S.col.add({ labels: options.map((o) => o.data.label), weights: options.map((o) => o.data.weight || 1) });
+      lastSeen = rec.id;
+      if (!spins.some((x) => x.id === rec.id)) spins = [...spins, rec];
+      await play(rec);
+    } finally { selfBusy = false; }
+    drawHistory();
+  }
+
+  const optInput = h("input", { placeholder: "선택지 더하기", maxlength: 20, "aria-label": "선택지", onkeydown: (e) => { if (e.key === "Enter" && !e.isComposing) addOpt(); } });
+  async function addOpt(labels) {
+    const list = labels || [optInput.value.trim()].filter(Boolean);
+    if (!list.length) return;
+    const have = new Set(options.map((o) => o.data.label));
+    const fresh = list.filter((l) => !have.has(l)).slice(0, MAX - options.length);
+    if (!fresh.length) return toast(options.length >= MAX ? `${MAX}개까지 넣을 수 있어요` : "이미 있는 선택지예요");
+    await act(async () => {
+      for (const label of fresh) await O.col.add({ label, weight: 1 });
+      optInput.value = "";
+      await O.reload();
+    });
+  }
+  const optList = h("div");
+  fill(optCard,
+    h("h2", null, "선택지"),
+    h("div", { class: "presets" }, PRESETS.map(([name, list]) => h("button", { class: "btn line sm", onclick: () => addOpt(list) }, name))),
+    optList,
+    h("div", { class: "row", style: { marginTop: "10px" } }, h("div", { class: "grow" }, optInput), h("button", { class: "btn sub", onclick: () => addOpt() }, "더하기")));
+  function drawOptions() {
+    const total = options.reduce((a, o) => a + (o.data.weight || 1), 0);
+    fill(optList, options.length
+      ? h("ul", { class: "list" }, options.map((o, i) => h("li", { class: "opt" },
+          h("span", { class: "sw", style: { background: COLORS[i % COLORS.length] } }),
+          h("span", { class: "grow" }, o.data.label, h("span", { class: "muted tiny" }, ` ${Math.round(((o.data.weight || 1) / total) * 100)}%`)),
+          o.author.isMe
+            ? h("span", { class: "w" },
+                h("button", { "aria-label": `${o.data.label} 확률 낮추기`, disabled: (o.data.weight || 1) <= 1, onclick: () => setW(o, -1) }, "−"),
+                h("span", null, `×${o.data.weight || 1}`),
+                h("button", { "aria-label": `${o.data.label} 확률 높이기`, disabled: (o.data.weight || 1) >= 5, onclick: () => setW(o, 1) }, "+"),
+                h("button", { "aria-label": `${o.data.label} 지우기`, onclick: () => act(async () => { await O.col.remove(o.id); await O.reload(); }) }, "✕"))
+            : h("span", { class: "muted tiny" }, `${o.author.name} · ×${o.data.weight || 1}`))))
+      : h("p", { class: "muted small" }, "위의 예시를 누르거나 직접 넣어 보세요. 확률은 넣은 사람이 바꿀 수 있어요."));
+  }
+  function setW(o, d) {
+    act(async () => { await O.col.update(o.id, { weight: Math.min(5, Math.max(1, (o.data.weight || 1) + d)) }); await O.reload(); });
+  }
+
+  async function drawHistory() {
+    const recent = spins.slice(-8).reverse();
+    if (!recent.length) { fill(histCard); return; }
+    const items = [];
+    for (const s of recent) {
+      let i = resultOf.get(s.id);
+      if (i === undefined) { try { i = await resultFor(s); } catch { i = -1; } }
+      items.push(h("li", null,
+        h("span", { class: "grow" }, h("b", null, i >= 0 ? s.data.labels[i] : "?")),
+        h("span", { class: "muted tiny" }, `${s.author.name} · ${prettyDay(ymd(s.createdAt))}`)));
+    }
+    fill(histCard, h("div", { class: "card" }, h("h2", null, "최근 결과"), h("ul", { class: "list" }, items)));
+  }
+
+  drawWheel();
+  // 화면 요소를 다 만든 뒤에 기록을 이어 붙임
+  const O = live("options", (rows) => { options = rows; if (!spinning) drawWheel(); drawOptions(); });
+  let selfBusy = false;
+  const S = live("spins", async (rows) => {
+    spins = rows;
+    const last = rows[rows.length - 1];
+    const before = lastSeen;
+    lastSeen = last ? last.id : "";
+    if (last && before === null) { await resultFor(last); restAt(last); }
+    else if (last && last.id !== before && !(selfBusy && last.author.isMe)) await play(last);
+    drawHistory();
+  });
+});
+</script>
+</body>
+</html>

@@ -272,6 +272,23 @@ export const ManittoResult = z.object({ giveTo: z.string().nullable() });
 export type ManittoResult = z.infer<typeof ManittoResult>;
 export const PickResult = z.object({ result: z.array(z.string()) });
 export type PickResult = z.infer<typeof PickResult>;
+/** 나눠 주기에서 단어로 바뀌는 자리(라이어 게임: 서버가 words 중 하나를 몰래 골라 넣음) */
+export const DEAL_WORD = "{단어}";
+/**
+ * 역할 나눠 주기(2026-12-15): 지금 공간 멤버에게 cards 를 한 장씩 섞어 주고 남는 사람은 rest.
+ * words 가 있으면 서버가 하나를 골라 카드의 {단어} 자리에 넣습니다(고른 단어는 어떤 응답에도 따로 나가지 않음).
+ */
+export const DealInput = z
+  .object({
+    cards: z.array(z.string().min(1).max(60)).min(1).max(50),
+    rest: z.string().min(1).max(60),
+    words: z.array(z.string().min(1).max(40)).min(1).max(300).optional(),
+  })
+  .strict();
+export type DealInput = z.infer<typeof DealInput>;
+/** 내 카드만. 나눈 뒤에 들어온 사람은 null. total 은 카드를 받은 사람 수 */
+export const DealResult = z.object({ card: z.string().nullable(), total: z.number().int() });
+export type DealResult = z.infer<typeof DealResult>;
 
 // ── 사진(⑤, 설계 11장) ─────────────
 export const PhotoInfo = z.object({

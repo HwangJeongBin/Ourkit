@@ -299,7 +299,8 @@ var ourkit = Object.freeze({
   locked: Object.freeze({ open: function (k) { return call("locked.open", [String(k)]); } }),
   draw: Object.freeze({
     manitto: function (k) { return call("draw.manitto", [String(k)]); },
-    pick: function (k, c, n) { return call("draw.pick", [String(k), Array.isArray(c) ? c.map(String) : c, n === undefined ? 1 : n]); }
+    pick: function (k, c, n) { return call("draw.pick", [String(k), Array.isArray(c) ? c.map(String) : c, n === undefined ? 1 : n]); },
+    deal: function (k, cards, rest, words) { return call("draw.deal", [String(k), Array.isArray(cards) ? cards.map(String) : cards, String(rest), Array.isArray(words) ? words.map(String) : words === undefined ? null : words]); }
   })
 });
 try { Object.defineProperty(window, "ourkit", { value: ourkit, enumerable: true }); } catch (e) {}

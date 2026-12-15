@@ -2,7 +2,8 @@ import { type FrameLocator, type Page, expect, test } from "@playwright/test";
 import { devLogin, pickTemplate, shot } from "./helpers";
 
 /**
- * 기본 HTML 템플릿 11개(2-7, 기념일은 2단계 ⑤, 같이 보며 하트는 ⑫ 3-3, 저녁 메뉴는 6+1): 소개 → 미리보기 → 공간에 올리기 → 실행 → 간단한 조작.
+ * 기본 HTML 템플릿 20개(2-7, 기념일은 2단계 ⑤, 같이 보며 하트는 ⑫ 3-3, 저녁 메뉴는 6+1, 뽑기·커플·모임 9개는 2026-12-15):
+ * 소개 → 미리보기 → 공간에 올리기 → 실행 → 간단한 조작.
  * 휴대폰 폭(360px)에서 앱 화면이 옆으로 넘치지 않는지도 봅니다.
  */
 interface Case {
@@ -10,6 +11,8 @@ interface Case {
   name: string;
   title: string;
   heading: string;
+  /** 만든 사람용 설정(⚙️) 단추가 없는 앱이면 false */
+  settings?: false;
   act?: (run: FrameLocator) => Promise<void>;
 }
 
@@ -141,6 +144,132 @@ const CASES: Case[] = [
       await expect(run.getByText("보낸 반응").locator("..")).toContainText("1");
     },
   },
+  {
+    id: "ladder",
+    name: "사다리 타기",
+    title: "사다리 타기",
+    heading: "사다리 타기",
+    settings: false,
+    act: async (run) => {
+      await run.getByPlaceholder("이름 더하기").fill("준호");
+      await run.getByRole("button", { name: "더하기", exact: true }).click();
+      await run.getByRole("button", { name: "사다리 만들기" }).click();
+      await run.getByRole("button", { name: "민지 사다리 타기" }).click();
+      await run.getByRole("button", { name: "모두 보기" }).click();
+      await expect(run.getByRole("button", { name: "다시 가리기" })).toBeVisible();
+    },
+  },
+  {
+    id: "roulette",
+    name: "룰렛 돌리기",
+    title: "룰렛 돌리기",
+    heading: "룰렛 돌리기",
+    settings: false,
+    act: async (run) => {
+      await run.getByRole("button", { name: "🍽️ 메뉴" }).click();
+      await run.getByRole("button", { name: "🎡 돌리기" }).click();
+      await expect(run.locator(".won")).toContainText(/치킨|피자|짜장면|떡볶이|초밥|햄버거/, {
+        timeout: 10_000,
+      });
+    },
+  },
+  {
+    id: "lots",
+    name: "제비뽑기",
+    title: "제비뽑기",
+    heading: "제비뽑기",
+    settings: false,
+    act: async (run) => {
+      await run.getByRole("button", { name: "제비 만들기" }).click();
+      await run.getByRole("button", { name: "1번 종이 고르기" }).click();
+      await expect(run.getByRole("button", { name: /^민지: / })).toBeVisible();
+    },
+  },
+  {
+    id: "team-maker",
+    name: "팀·순서 정하기",
+    title: "팀·순서 정하기",
+    heading: "팀·순서 정하기",
+    settings: false,
+    act: async (run) => {
+      await run.getByLabel("이름", { exact: true }).fill("준호");
+      await run.getByRole("button", { name: "더하기", exact: true }).click();
+      await run.getByRole("button", { name: "🎲 팀 나누기" }).click();
+      await expect(run.getByText("A팀").first()).toBeVisible();
+    },
+  },
+  {
+    id: "couple-questions",
+    name: "오늘의 질문",
+    title: "오늘의 질문",
+    heading: "오늘의 질문",
+    settings: false,
+    act: async (run) => {
+      await run.getByLabel("내 답").fill("같이 바다 보러 가기");
+      await run.getByRole("button", { name: "답하기" }).click();
+      await expect(run.getByRole("button", { name: "내 답 고치기" })).toBeVisible();
+    },
+  },
+  {
+    id: "couple-ledger",
+    name: "커플 가계부",
+    title: "커플 가계부",
+    heading: "커플 가계부",
+    settings: false,
+    act: async (run) => {
+      await run.getByRole("button", { name: "＋ 쓴 돈 적기" }).click();
+      await run.getByLabel("금액(원)").fill("25000");
+      await run.getByRole("button", { name: "적기", exact: true }).click();
+      await expect(run.getByText("25,000원").first()).toBeVisible();
+      // 누가 냈는지는 적지 않음(정산 없음)
+      await expect(run.locator("body")).not.toContainText(/정산|누가 냈/);
+    },
+  },
+  {
+    id: "meet-date",
+    name: "약속 날짜 정하기",
+    title: "약속 날짜 정하기",
+    heading: "약속 날짜 정하기",
+    settings: false,
+    act: async (run) => {
+      await run.getByRole("button", { name: "＋ 새 약속" }).click();
+      await run.getByLabel("무슨 약속인가요?").fill("연말 모임");
+      await run.locator(".cal button:not([disabled])").last().click();
+      await run.getByRole("button", { name: "만들기", exact: true }).click();
+      await run
+        .getByRole("button", { name: / 돼요$/ })
+        .first()
+        .click();
+      await run.getByRole("button", { name: "이 날로 확정" }).click();
+      await expect(run.getByText("연말 모임 날짜가 정해졌어요")).toBeVisible();
+    },
+  },
+  {
+    id: "role-cards",
+    name: "역할 카드",
+    title: "역할 카드",
+    heading: "역할 카드",
+    settings: false,
+    act: async (run) => {
+      // 혼자인 공간: 두 명 이상일 때 쓸 수 있다고 안내
+      await expect(run.getByText(/두 명 이상일 때/)).toBeVisible();
+      await expect(run.getByRole("button", { name: "게임 열기" })).toBeDisabled();
+    },
+  },
+  {
+    id: "habit-challenge",
+    name: "같이 습관 챌린지",
+    title: "같이 습관 챌린지",
+    heading: "같이 습관 챌린지",
+    settings: false,
+    act: async (run) => {
+      await run.getByRole("button", { name: "＋ 새 챌린지" }).click();
+      await run.getByRole("button", { name: "🚶 하루 만 보 걷기" }).click();
+      await run.getByRole("button", { name: "시작하기" }).click();
+      await run.getByRole("button", { name: /오늘 체크/ }).click();
+      await expect(run.getByRole("button", { name: /오늘 완료/ })).toBeVisible();
+    },
+  },
 ];
 
 /** 링크로 공유하지 않는 템플릿과 그 안내 */
@@ -148,6 +277,8 @@ const MEMBER_ONLY: Record<string, RegExp> = {
   manitto: /공간 멤버끼리 짝을 뽑아서/,
   anniversary: /사진을 공간 멤버끼리만 보도록/,
   "heart-together": /함께 보는 공간 멤버끼리만 반응을/,
+  "couple-questions": /공간 멤버가 모두 답해야 답이 열려서/,
+  "role-cards": /공간 멤버에게 카드를 한 장씩 나눠 줘서/,
 };
 
 /** 실행 칸(iframe) 문서가 옆으로 넘치지 않는지 */
@@ -190,9 +321,11 @@ for (const c of CASES) {
     if (c.heading) await expect(run.getByRole("heading", { name: c.heading })).toBeVisible();
     else await expect(run.locator("h1")).toBeVisible();
     // 만든 사람에게는 설정(⚙️) 단추가 보임
-    await expect(
-      run.getByRole("button", { name: /설정|문제 만들기|여행 정보/ }).first(),
-    ).toBeVisible();
+    if (c.settings !== false) {
+      await expect(
+        run.getByRole("button", { name: /설정|문제 만들기|여행 정보/ }).first(),
+      ).toBeVisible();
+    }
     await c.act?.(run);
     // 조건식(false)이나 빈 값이 글자로 찍히지 않음
     await expect(run.locator("body")).not.toContainText(/false|undefined|NaN|\[object /);

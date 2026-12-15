@@ -225,6 +225,7 @@ describe("연결 코드 동작(window.ourkit·localStorage)", () => {
         draw: {
           manitto: (k: string) => unknown;
           pick: (k: string, c: unknown, n?: number) => unknown;
+          deal: (k: string, c: unknown, r: unknown, w?: unknown) => unknown;
         };
       }
     ).draw;
@@ -232,6 +233,17 @@ describe("연결 코드 동작(window.ourkit·localStorage)", () => {
     expect(b.sent.at(-1)).toMatchObject({ method: "draw.manitto", args: ["round1"] });
     void draw.pick("lunch", ["짜장", 3]);
     expect(b.sent.at(-1)).toMatchObject({ method: "draw.pick", args: ["lunch", ["짜장", "3"], 1] });
+    // 역할 카드: 카드는 문자열로, 단어 목록이 없으면 null
+    void draw.deal("g1", ["마피아", 2], "시민");
+    expect(b.sent.at(-1)).toMatchObject({
+      method: "draw.deal",
+      args: ["g1", ["마피아", "2"], "시민", null],
+    });
+    void draw.deal("g2", ["라이어"], "제시어: {단어}", ["김밥"]);
+    expect(b.sent.at(-1)).toMatchObject({
+      method: "draw.deal",
+      args: ["g2", ["라이어"], "제시어: {단어}", ["김밥"]],
+    });
     // JSON 으로 못 바꾸는 값은 보내지 않고 거절
     const cyc: Record<string, unknown> = {};
     cyc.self = cyc;

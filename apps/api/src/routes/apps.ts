@@ -1,5 +1,6 @@
 import {
   CreateAppInput,
+  DealInput,
   ENGINES,
   JoinLinkInput,
   KvScope,
@@ -49,7 +50,7 @@ import {
   updateApp,
   updateLinkSettings,
 } from "../services/apps";
-import { drawManitto, drawPick, resetDraw } from "../services/draws";
+import { drawDeal, drawManitto, drawPick, resetDraw } from "../services/draws";
 import {
   getHtmlSource,
   issueLinkRunTicket,
@@ -141,6 +142,11 @@ function dataRoutes(
     const a = await resolve(c);
     const input = await parseJson(c, PickInput);
     return c.json(await drawPick(c.var.db, a, c.req.param("key"), input, deps.now()));
+  });
+  r.post("/draws/:key/deal", async (c) => {
+    const a = await resolve(c);
+    const input = await parseJson(c, DealInput);
+    return c.json(await drawDeal(c.var.db, a, c.req.param("key"), input, deps.now()));
   });
   r.delete("/draws/:key", async (c) => {
     const a = await resolve(c);

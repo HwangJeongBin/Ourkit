@@ -3,6 +3,7 @@ import { OurkitApiError } from "@ourkit/client";
 import {
   type AppRecord,
   DRAW_KEY,
+  DealInput,
   HTML_SECRET_KEY,
   HtmlSecrets,
   LIVE_LIMITS,
@@ -83,6 +84,12 @@ const ARGS = {
   "secret.set": z.tuple([SecretPatch]),
   "draw.manitto": z.tuple([drawKey]),
   "draw.pick": z.tuple([drawKey, PickInput.shape.candidates, PickInput.shape.count]),
+  "draw.deal": z.tuple([
+    drawKey,
+    DealInput.shape.cards,
+    DealInput.shape.rest,
+    DealInput.shape.words.unwrap().nullable(),
+  ]),
   // 사진(설계 11장): add 만 JSON 이 아닌 File(Blob) 을 그대로 받습니다.
   "photo.add": z.tuple([z.instanceof(Blob)]),
   "photo.list": z.tuple([]),
@@ -325,6 +332,10 @@ export function createBridge(
       case "draw.manitto": {
         const [k] = ARGS["draw.manitto"].parse(args);
         return api.html.draws(k).manitto();
+      }
+      case "draw.deal": {
+        const [k, cards, rest, words] = ARGS["draw.deal"].parse(args);
+        return api.html.draws(k).deal({ cards, rest, ...(words ? { words } : {}) });
       }
       case "draw.pick": {
         const [k, candidates, count] = ARGS["draw.pick"].parse(args);

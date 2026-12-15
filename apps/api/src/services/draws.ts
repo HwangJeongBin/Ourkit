@@ -1,4 +1,12 @@
-import { DRAW_KEY, type ManittoResult, type PickInput, type PickResult } from "@ourkit/schema";
+import {
+  DEAL_WORD,
+  DRAW_KEY,
+  type DealInput,
+  type DealResult,
+  type ManittoResult,
+  type PickInput,
+  type PickResult,
+} from "@ourkit/schema";
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import type { DbOrTx } from "../db/client";
 import { appKv, spaceMembers, users } from "../db/schema";
@@ -14,7 +22,8 @@ import { requireHtml } from "./records";
 
 type Stored =
   | { kind: "manitto"; pairs: Record<string, string> }
-  | { kind: "pick"; candidates: string[]; count: number; result: string[] };
+  | { kind: "pick"; candidates: string[]; count: number; result: string[] }
+  | { kind: "deal"; cards: Record<string, string> };
 
 /** 치우치지 않는 0 이상 n 미만 정수(Node·Workers 모두 Web Crypto) */
 function randomInt(n: number): number {
@@ -150,6 +159,61 @@ export async function drawPick(
   });
   if (stored.kind !== "pick") throw kindMismatch();
   return { result: stored.result };
+}
+
+/** 섞은 멤버 순서대로 cards 를 한 장씩, 남는 사람은 rest. words 가 있으면 하나를 골라 {단어} 자리에. */
+export function dealCards(
+  userIds: readonly string[],
+  input: Pick<DealInput, "cards" | "rest" | "words">,
+): Record<string, string> {
+  const word = input.words ? (shuffle(input.words)[0] as string) : null;
+  const fillWord = (c: string) => (word === null ? c : c.split(DEAL_WORD).join(word));
+  const order = shuffle(userIds);
+  const out: Record<string, string> = {};
+  order.forEach((u, i) => {
+    out[u] = fillWord(i < input.cards.length ? (input.cards[i] as string) : input.rest);
+  });
+  return out;
+}
+
+/**
+ * 역할 나눠 주기(마피아·라이어 게임 등): 처음 부를 때 지금 공간 멤버에게 나눠 고정하고,
+ * 각자 자기 카드만 받습니다. 전체 표는 어떤 응답에도 나가지 않습니다(마니또와 같음).
+ */
+export async function drawDeal(
+  db: DbOrTx,
+  a: AppAccess,
+  rawKey: string,
+  input: DealInput,
+  now: Date,
+): Promise<DealResult> {
+  const key = drawKey(a, rawKey);
+  if (a.principal.kind !== "member") {
+    throw errors.forbidden("역할 나눠 주기는 공간 멤버끼리만 할 수 있어요.");
+  }
+  const stored = await loadOrCreate(db, a, key, now, async () => {
+    const rows = await db
+      .select({ userId: spaceMembers.userId })
+      .from(spaceMembers)
+      .where(and(eq(spaceMembers.spaceId, a.spaceId), isNull(spaceMembers.leftAt)))
+      .orderBy(asc(spaceMembers.joinedAt));
+    if (rows.length < 2) throw errors.badRequest("두 명 이상일 때 나눠 줄 수 있어요.");
+    if (input.cards.length > rows.length) {
+      throw errors.badRequest(`카드가 사람 수(${rows.length}명)보다 많아요.`);
+    }
+    return {
+      kind: "deal",
+      cards: dealCards(
+        rows.map((r) => r.userId),
+        input,
+      ),
+    };
+  });
+  if (stored.kind !== "deal") throw kindMismatch();
+  const card = Object.hasOwn(stored.cards, a.principal.userId)
+    ? (stored.cards[a.principal.userId] as string)
+    : null;
+  return { card, total: Object.keys(stored.cards).length };
 }
 
 /** 다시 뽑기: 만든 사람만. 결과를 지우면 다음 호출이 새로 뽑습니다. */

@@ -6,6 +6,7 @@ import {
   type Space,
   type SpaceMember,
   type SpacePage,
+  TEMPLATES,
   isGroupSpace,
 } from "@ourkit/schema";
 import {
@@ -606,9 +607,12 @@ function AppRow(props: { app: AppSummary; pub: boolean; onRemoved: () => void })
 /**
  * 템플릿으로 만든 앱의 첫 화면 사진: 스토어에 이미 있는 정적 파일을 그대로 씁니다(결정 2026-12-14).
  * 앱마다 새로 찍지 않아 DB·저장 공간을 쓰지 않습니다. 직접 만든 앱·스토어에 올라온 앱(u-…)·깜짝 주인공은 이모지.
+ * 템플릿이 다른 엔진으로 바뀐 뒤의 옛 앱(예: qna 였던 couple-questions)도 사진이 맞지 않아 이모지.
  */
 function appThumbSrc(app: AppSummary): string | null {
   if (app.surprise?.forMe || !app.templateId || app.templateId.startsWith("u-")) return null;
+  const tpl = TEMPLATES.find((t) => t.id === app.templateId);
+  if (tpl && tpl.engine !== app.engine) return null;
   return thumbUrl(app.templateId);
 }
 

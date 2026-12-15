@@ -16,7 +16,7 @@ test("공간 종류를 골라 만들고, 종류에 맞는 템플릿을 먼저 �
   await page.getByRole("button", { name: "새 공간 만들기" }).click();
   await page.getByLabel("새 공간 이름").fill("우리 둘");
   await expect(page.getByRole("button", { name: "만들기", exact: true })).toBeDisabled();
-  await page.getByText("커플", { exact: true }).click();
+  await page.getByRole("group").getByText("커플", { exact: true }).click();
   await shot(page, "space-kinds-new");
   await page.getByRole("button", { name: "만들기", exact: true }).click();
   await expect(page).toHaveURL(/\/s\/[0-9a-f-]{36}$/);
@@ -53,7 +53,7 @@ test("공간 종류를 골라 만들고, 종류에 맞는 템플릿을 먼저 �
   );
   await expect(page.getByRole("heading", { name: "스토어", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: /오늘의 추천/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /커플 질문 기록/ }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: /오늘의 질문/ }).first()).toBeVisible();
   await expect(page.getByRole("link", { name: "뒤로" })).toBeVisible();
   await expect(page.getByRole("navigation")).toHaveCount(0);
   await shot(page, "space-kinds-store-from-space");
@@ -67,7 +67,7 @@ test("공간 종류를 골라 만들고, 종류에 맞는 템플릿을 먼저 �
   await expect(page.getByRole("heading", { name: /공간 종류\s*커플/ })).toBeVisible();
   await page.getByRole("button", { name: "바꾸기" }).click();
   await expect(page.getByText("누구나", { exact: true })).toHaveCount(0);
-  await page.getByText("가족", { exact: true }).click();
+  await page.getByRole("group").getByText("가족", { exact: true }).click();
   await expect(page.getByRole("heading", { name: /공간 종류\s*가족/ })).toBeVisible();
   await page.getByRole("button", { name: "닫기" }).click();
   await expect(page.getByTestId("space-kind")).toHaveText("가족 공간");
@@ -96,8 +96,8 @@ test("공간 종류를 골라 만들고, 종류에 맞는 템플릿을 먼저 �
   // 스토어(이 공간에 넣기)에는 멤버끼리만 쓰는 앱이 없음
   await page.getByRole("link", { name: "스토어에서 더 보기" }).click();
   await page.getByRole("button", { name: "커플", exact: true }).click();
-  await expect(page.getByRole("link", { name: /커플 질문 기록/ })).toBeVisible();
-  for (const memberOnly of [/마니또/, /같이 보며 하트/, /기념일 D-day/]) {
+  await expect(page.getByRole("link", { name: /커플 가계부/ })).toBeVisible();
+  for (const memberOnly of [/마니또/, /같이 보며 하트/, /기념일 D-day/, /오늘의 질문/]) {
     await expect(page.getByRole("link", { name: memberOnly })).toHaveCount(0);
   }
 

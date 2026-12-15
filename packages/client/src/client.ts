@@ -13,6 +13,8 @@ import {
   type CreateSpaceInput,
   CreatedInvite,
   DataMemberList,
+  type DealInput,
+  DealResult,
   type DevLoginInput,
   type ErrorCode,
   ErrorReportCreated,
@@ -361,6 +363,8 @@ export function createOurkitClient(options: OurkitClientOptions) {
           /** 마니또: 내가 챙길 사람 이름만(공간 멤버만) */
           manitto: () => request("POST", `${p}/manitto`, ManittoResult, {}, opts),
           pick: (input: PickInput) => request("POST", `${p}/pick`, PickResult, input, opts),
+          /** 역할 나눠 주기: 내 카드만(공간 멤버만) */
+          deal: (input: DealInput) => request("POST", `${p}/deal`, DealResult, input, opts),
           reset: () => request("DELETE", p, Ok, undefined, opts),
         };
       },

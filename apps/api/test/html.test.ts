@@ -324,7 +324,7 @@ describe.each(["cookie", "bearer"] as AuthMode[])("HTML 앱 저장 (%s)", (mode)
     });
     expect(forged.status).toBe(400);
     // 없는 템플릿·다른 엔진 템플릿은 거부
-    for (const templateId of ["no-such", "couple-questions"]) {
+    for (const templateId of ["no-such", "about-me"]) {
       const r = await call(t, owner, "POST", base, { engine: "html", templateId, title: "x" });
       expect(r.status, templateId).toBe(400);
     }

@@ -290,6 +290,74 @@ describe.each(["cookie", "bearer"] as AuthMode[])("뽑기·마니또 (%s)", (mod
     expect((await pick(b, { candidates: ["피자"], count: 1 })).body).toEqual({ result: ["피자"] });
   });
 
+  it("역할 나눠 주기: 내 카드만, 카드 수만큼 나가고 나머지는 rest, 다시 불러도 같음", async () => {
+    const { t, owner, a, b, app } = await setup();
+    const deal = (who: Agent, body: unknown, key = "game1") =>
+      call(t, who, "POST", `${d(app)}/draws/${key}/deal`, body);
+    expect((await deal(a, { cards: ["마피아", "의사", "경찰", "x"], rest: "시민" })).status).toBe(
+      400,
+    );
+    const body = { cards: ["마피아"], rest: "시민" };
+    const got = new Map<string, string>();
+    for (const p of [owner, a, b]) {
+      const r = await deal(p, body);
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      expect(Object.keys(r.body).sort()).toEqual(["card", "total"]);
+      expect(r.body.total).toBe(3);
+      got.set(p.name, r.body.card);
+    }
+    expect([...got.values()].sort()).toEqual(["마피아", "시민", "시민"]);
+    // 다른 카드로 불러도 처음 결과, 응답에 남의 카드·id 없음
+    const again = await deal(a, { cards: ["다른"], rest: "다른" });
+    expect(again.body.card).toBe(got.get("하니"));
+    for (const p of [owner, a, b]) expect(JSON.stringify(again.body)).not.toContain(p.userId);
+    expect(
+      JSON.stringify((await call(t, a, "GET", `${d(app)}/kv/shared/game1`)).body),
+    ).not.toContain("cards");
+  });
+
+  it("라이어 게임: 단어 하나를 몰래 골라 {단어} 자리에, 라이어만 다른 카드", async () => {
+    const { t, owner, a, b, app } = await setup();
+    const words = ["사과", "바나나", "포도", "딸기"];
+    const cards = await Promise.all(
+      [owner, a, b].map(
+        async (p) =>
+          (
+            await call(t, p, "POST", `${d(app)}/draws/liar1/deal`, {
+              cards: ["라이어"],
+              rest: "제시어: {단어}",
+              words,
+            })
+          ).body.card as string,
+      ),
+    );
+    const liar = cards.filter((c) => c === "라이어");
+    const others = cards.filter((c) => c !== "라이어");
+    expect(liar).toHaveLength(1);
+    expect(new Set(others).size).toBe(1);
+    expect(words.map((w) => `제시어: ${w}`)).toContain(others[0]);
+  });
+
+  it("역할 나눠 주기는 멤버만, 나눈 뒤 들어온 사람은 카드 없음", async () => {
+    const { t, owner, spaceId, app } = await setup();
+    const body = { cards: ["마피아"], rest: "시민" };
+    await call(t, owner, "POST", `${d(app)}/draws/g/deal`, body);
+    const late = await login(t, "혜인", mode);
+    await addMember(t, owner, spaceId, late);
+    expect((await call(t, late, "POST", `${d(app)}/draws/g/deal`, body)).body).toEqual({
+      card: null,
+      total: 3,
+    });
+    await db
+      .update(apps)
+      .set({ config: sql`jsonb_set(${apps.config}, '{source}', '"template:test"')` })
+      .where(eq(apps.id, app));
+    const token = await openLink(t, owner, app, { visibility: "public", nicknameMode: "required" });
+    const guest = await joinLink(t, mode, token, "손님");
+    const r = await call(t, null, "POST", `/v1/l/${token}/data/draws/g/deal`, body, guest.headers);
+    expect(r.status).toBe(403);
+  });
+
   it("링크 참여자: 뽑기 결과는 같이 보고, 마니또·다시 뽑기는 못 함", async () => {
     const { t, owner, a, app } = await setup();
     await db

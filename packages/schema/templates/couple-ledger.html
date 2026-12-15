@@ -1,0 +1,172 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>커플 가계부</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #fff7f3; --accent: #e8590c; --soft: #ffe8dc; --line: #f8dccd; }
+  .month { display: flex; align-items: center; gap: 8px; margin-bottom: 12px; }
+  .month h2 { flex: 1; text-align: center; font-size: 18px; font-weight: 900; margin: 0; }
+  .total { text-align: center; padding: 22px 16px; background: linear-gradient(150deg, #ffa07a, #ff6b6b); color: #fff; border: 0; }
+  .total .label { font-size: 14px; font-weight: 700; opacity: 0.9; }
+  .total .sum { font-size: 34px; font-weight: 900; margin: 4px 0; letter-spacing: -0.5px; }
+  .total .vs { font-size: 13px; opacity: 0.92; }
+  .cats li { display: block; }
+  .cats .top-line { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
+  .cats .em { font-size: 18px; width: 24px; text-align: center; }
+  .cats .pct { color: var(--muted); font-size: 13px; width: 40px; text-align: right; }
+  .cats .amt { font-weight: 800; }
+  .stack-bar { display: flex; height: 14px; border-radius: 999px; overflow: hidden; background: var(--soft); margin-bottom: 14px; }
+  .stack-bar i { display: block; height: 100%; }
+  .day-head { font-size: 13px; font-weight: 800; color: var(--muted); margin: 14px 0 2px; display: flex; justify-content: space-between; }
+  .day-head:first-child { margin-top: 0; }
+  .entry { display: flex; align-items: center; gap: 10px; padding: 10px 0; border-top: 1px solid var(--line); }
+  .entry .em { font-size: 22px; width: 36px; height: 36px; border-radius: 12px; background: var(--soft); display: flex; align-items: center; justify-content: center; flex: none; }
+  .entry .memo { font-weight: 700; }
+  .entry .amt { font-weight: 900; flex: none; }
+  .entry button { border: 0; background: transparent; cursor: pointer; text-align: left; padding: 0; flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; }
+  .cat-pick { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+  .cat-pick button { border: 2px solid var(--line); background: #fff; border-radius: 12px; min-height: 56px; cursor: pointer; font-size: 13px; font-weight: 700; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .cat-pick button span { font-size: 20px; }
+  .cat-pick button[aria-pressed="true"] { border-color: var(--accent); background: var(--soft); }
+  .quick { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .fab { position: fixed; right: max(16px, calc(50vw - 244px)); bottom: calc(20px + env(safe-area-inset-bottom)); border-radius: 999px; min-height: 56px; padding: 0 22px; box-shadow: 0 8px 20px rgba(232, 89, 12, 0.35); z-index: 5; }
+  .amount-in { font-size: 22px; font-weight: 800; text-align: right; }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 둘이 함께 쓴 돈만 적는 가계부. 누가 냈는지는 적지 않고, 정산도 하지 않습니다.
+// 쓴 돈 "spends": {day, amount, cat, memo} — 적은 사람이 고치고 지울 수 있음(누가 적었는지는 화면에 보이지 않음).
+const CATS = [
+  { id: "meal", em: "🍚", name: "식사", color: "#ff8787" },
+  { id: "cafe", em: "☕", name: "카페", color: "#c0895c" },
+  { id: "fun", em: "🎬", name: "문화", color: "#9775fa" },
+  { id: "move", em: "🚕", name: "교통", color: "#4dabf7" },
+  { id: "shop", em: "🛍️", name: "쇼핑", color: "#f783ac" },
+  { id: "trip", em: "🏨", name: "여행", color: "#20c997" },
+  { id: "gift", em: "🎁", name: "선물", color: "#ffa94d" },
+  { id: "etc", em: "✨", name: "기타", color: "#adb5bd" }
+];
+const catOf = (id) => CATS.find((c) => c.id === id) || CATS[CATS.length - 1];
+
+boot(async ({ root }) => {
+  let spends = [];
+  let month = ymd().slice(0, 7);
+
+  const head = h("div", { class: "top" },
+    h("div", { class: "emoji" }, "💰"),
+    h("div", { style: { flex: 1, minWidth: 0 } }, h("h1", null, "커플 가계부"), h("p", { class: "sub" }, "우리가 함께 쓴 데이트 비용을 모아 봐요")));
+  const monthBar = h("div", { class: "month" });
+  const totalCard = h("div", { class: "card total" });
+  const catCard = h("div");
+  const listCard = h("div");
+  const fab = h("button", { class: "btn fab", onclick: () => openEntry() }, "＋ 쓴 돈 적기");
+  root.append(head, monthBar, totalCard, catCard, listCard, fab);
+
+  const shiftMonth = (m, d) => { const [y, mo] = m.split("-").map(Number); const t = new Date(Date.UTC(y, mo - 1 + d, 1)); return t.toISOString().slice(0, 7); };
+  const monthName = (m) => `${m.slice(0, 4) !== ymd().slice(0, 4) ? `${m.slice(0, 4)}년 ` : ""}${Number(m.slice(5))}월`;
+  const inMonth = (m) => spends.filter((r) => String(r.data.day).slice(0, 7) === m);
+  const sum = (rows) => rows.reduce((a, r) => a + (Number(r.data.amount) || 0), 0);
+
+  function draw() {
+    const rows = inMonth(month);
+    const total = sum(rows);
+    const prev = sum(inMonth(shiftMonth(month, -1)));
+    const isNow = month === ymd().slice(0, 7);
+    fill(monthBar,
+      h("button", { class: "icon-btn", "aria-label": "지난달", onclick: () => { month = shiftMonth(month, -1); draw(); } }, "‹"),
+      h("h2", null, monthName(month)),
+      h("button", { class: "icon-btn", "aria-label": "다음 달", disabled: isNow, onclick: () => { month = shiftMonth(month, 1); draw(); } }, "›"));
+    const diff = total - prev;
+    fill(totalCard,
+      h("p", { class: "label" }, isNow ? "이번 달 우리가 함께 쓴 돈" : `${monthName(month)}에 함께 쓴 돈`),
+      h("p", { class: "sum" }, won(total)),
+      h("p", { class: "vs" }, rows.length ? `${rows.length}번 · ` : "", prev || total
+        ? diff === 0 ? "지난달과 같아요" : `지난달보다 ${won(Math.abs(diff))} ${diff > 0 ? "더 썼어요" : "덜 썼어요"}`
+        : "아직 기록이 없어요"));
+
+    // 분류별 비율
+    const byCat = CATS.map((c) => ({ c, amt: sum(rows.filter((r) => catOf(r.data.cat).id === c.id)) })).filter((x) => x.amt > 0).sort((a, b) => b.amt - a.amt);
+    fill(catCard, total > 0 && h("div", { class: "card" },
+      h("h2", null, "어디에 썼을까?"),
+      h("div", { class: "stack-bar", "aria-hidden": "true" }, byCat.map((x) => h("i", { style: { width: `${(x.amt / total) * 100}%`, background: x.c.color } }))),
+      h("ul", { class: "list cats" }, byCat.map((x) => h("li", null,
+        h("div", { class: "top-line" },
+          h("span", { class: "em" }, x.c.em),
+          h("span", { class: "grow" }, x.c.name),
+          h("span", { class: "amt" }, won(x.amt)),
+          h("span", { class: "pct" }, `${Math.round((x.amt / total) * 100)}%`)),
+        h("div", { class: "bar" }, h("i", { style: { width: `${(x.amt / byCat[0].amt) * 100}%`, background: x.c.color } })))))));
+
+    // 날짜별 목록
+    const days = [...new Set(rows.map((r) => r.data.day))].sort().reverse();
+    fill(listCard, h("div", { class: "card" },
+      h("h2", null, "쓴 내역"),
+      days.length
+        ? days.map((day) => {
+            const list = rows.filter((r) => r.data.day === day).sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+            return [
+              h("div", { class: "day-head" }, h("span", null, prettyDay(day)), h("span", null, won(sum(list)))),
+              list.map((r) => {
+                const c = catOf(r.data.cat);
+                const body = [h("span", { class: "em" }, c.em),
+                  h("span", { class: "grow", style: { flex: 1, minWidth: 0 } }, h("span", { class: "memo" }, r.data.memo || c.name), h("br"), h("span", { class: "muted tiny" }, [r.data.memo ? c.name : "", r.author.isMe ? "눌러서 고치기" : ""].filter(Boolean).join(" · ")))];
+                return h("div", { class: "entry" },
+                  r.author.isMe ? h("button", { "aria-label": `${r.data.memo || c.name} 고치기`, onclick: () => openEntry(r) }, body) : body,
+                  h("span", { class: "amt" }, won(r.data.amount)));
+              })
+            ];
+          })
+        : h("p", { class: "empty" }, isNow ? "오른쪽 아래 ‘쓴 돈 적기’로 첫 기록을 남겨 보세요." : "이 달에는 기록이 없어요."),
+      h("div", { style: { height: "64px" } })));
+  }
+
+  function openEntry(r) {
+    let cat = r ? catOf(r.data.cat).id : "meal";
+    const amount = h("input", { class: "amount-in", inputmode: "numeric", placeholder: "0", "aria-label": "금액(원)", value: r ? Number(r.data.amount).toLocaleString("ko-KR") : "" });
+    const toNum = () => Number(amount.value.replace(/[^0-9]/g, "")) || 0;
+    amount.addEventListener("input", () => { const n = toNum(); amount.value = n ? n.toLocaleString("ko-KR") : ""; });
+    const memo = h("input", { placeholder: "예: 성수동 파스타", maxlength: 40, value: r ? r.data.memo || "" : "" });
+    const day = h("input", { type: "date", value: r ? r.data.day : ymd(), max: ymd() });
+    const picker = h("div", { class: "cat-pick" });
+    const drawPicker = () => fill(picker, CATS.map((c) => h("button", { type: "button", "aria-pressed": String(cat === c.id), onclick: () => { cat = c.id; drawPicker(); } }, h("span", null, c.em), c.name)));
+    drawPicker();
+    const close = sheet(r ? "기록 고치기" : "함께 쓴 돈 적기", h("div", null,
+      h("label", { class: "f" }, "금액 (원)", amount),
+      h("div", { class: "quick" }, [5000, 10000, 30000, 50000].map((n) => h("button", { type: "button", class: "btn line sm", onclick: () => { amount.value = (toNum() + n).toLocaleString("ko-KR"); } }, `+${n >= 10000 ? `${n / 10000}만` : `${n / 1000}천`}`))),
+      h("span", { class: "f" }, "분류"), picker,
+      h("label", { class: "f" }, "어디에 썼나요? (선택)", memo),
+      h("label", { class: "f" }, "날짜", day),
+      r && h("button", { class: "btn ghost block", style: { marginTop: "12px", color: "var(--bad)" }, onclick: (e) => act(async () => {
+        await S.col.remove(r.id);
+        await S.reload();
+        close();
+        toast("지웠어요");
+      }, e.currentTarget) }, "이 기록 지우기")),
+      { saveText: r ? "고치기" : "적기", onSave: async () => {
+        const n = toNum();
+        if (!n) { toast("금액을 적어 주세요"); return false; }
+        if (n > 100000000) { toast("금액이 너무 커요"); return false; }
+        const data = { amount: n, cat, memo: memo.value.trim(), day: day.value || ymd() };
+        if (r) await S.col.update(r.id, data);
+        else await S.col.add(data);
+        await S.reload();
+        month = data.day.slice(0, 7);
+        draw();
+        toast(r ? "고쳤어요" : "적었어요");
+      } });
+    setTimeout(() => amount.focus(), 50);
+  }
+
+  // 화면 요소를 다 만든 뒤에 기록을 이어 붙임
+  const S = live("spends", (rows) => { spends = rows; draw(); });
+});
+</script>
+</body>
+</html>

@@ -96,7 +96,7 @@ export function MemberOnlyBadge(props: { className?: string }) {
  * 앱 첫 화면 썸네일(결정 2026-12-14): 정적 파일 /thumbs/<id>.jpg, 360×520. DB 는 쓰지 않아요.
  * e2e/store-thumbs.spec.ts 로 다시 찍으면 THUMB_VER 를 올려 브라우저 캐시를 넘깁니다.
  */
-export const THUMB_VER = 1;
+export const THUMB_VER = 2;
 export const THUMB_W = 360;
 export const THUMB_H = 520;
 export function thumbUrl(id: string): string {

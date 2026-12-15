@@ -68,13 +68,13 @@ describe("템플릿", () => {
     }
   });
 
-  it("기획서의 6개(엔진 4개 모두 사용) + HTML 11개, id 가 겹치지 않음", () => {
+  it("엔진 템플릿 5개(엔진 4개 모두 사용) + HTML 20개, id 가 겹치지 않음", () => {
     const engineTemplates = TEMPLATES.filter((t) => t.engine !== "html");
-    expect(engineTemplates).toHaveLength(6);
+    expect(engineTemplates).toHaveLength(5);
     expect(new Set(engineTemplates.map((t) => t.engine))).toEqual(
       new Set(["qna", "checklist", "quiz", "message"]),
     );
-    expect(htmlTemplates).toHaveLength(11);
+    expect(htmlTemplates).toHaveLength(20);
     expect(new Set(TEMPLATES.map((t) => t.id)).size).toBe(TEMPLATES.length);
     // 코드는 목록 상수에 넣지 않음(웹 번들 크기)
     for (const t of TEMPLATES) expect(t.html, t.id).toBeUndefined();

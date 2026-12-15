@@ -86,6 +86,7 @@ function promptFor(what: string): string {
    - ourkit.secret.check(키, 답) → { correct }               : 정답 확인
    - ourkit.locked.open(키) → { open, content }              : 날짜·정답으로 잠긴 내용
    - ourkit.draw.manitto(키) → { giveTo } / ourkit.draw.pick(키, 후보들, 개수)
+   - ourkit.draw.deal(키, 카드들, 나머지카드) → { card }      : 멤버마다 카드 한 장(각자 자기 것만 보임)
    - ourkit.photo.add(input.files[0]) → { id }                : 사진 올리기(자동으로 줄여 줌)
        img.src = await ourkit.photo.url(id) / ourkit.photo.list() → [{ id, author, canRemove }] / ourkit.photo.remove(id)
        사진 id 는 collection 기록 데이터에 함께 저장해. <img src> 에 다른 주소를 만들어 넣지 마.

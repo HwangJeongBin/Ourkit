@@ -150,11 +150,8 @@ export function ShareScreen(props: { appId: string }) {
       )}
       {lockedHtml && (
         <p className="mb-3 rounded-md bg-surface px-3 py-2.5 text-sm text-muted">
-          {app.config.source === "template:anniversary"
-            ? "이 템플릿은 사진을 공간 멤버끼리만 보도록 링크로 공유하지 않아요."
-            : app.config.source === "template:heart-together"
-              ? "이 템플릿은 지금 함께 보는 공간 멤버끼리만 반응을 주고받아서 링크로 공유하지 않아요."
-              : "이 템플릿은 공간 멤버끼리 짝을 뽑아서 링크로 공유하지 않아요."}{" "}
+          {MEMBER_ONLY_WHY[String(app.config.source).replace(/^template:/, "")] ??
+            MEMBER_ONLY_WHY.manitto}{" "}
           공간 멤버와는 지금처럼 함께 쓸 수 있어요.
         </p>
       )}
@@ -266,3 +263,13 @@ export function ShareScreen(props: { appId: string }) {
     </Page>
   );
 }
+
+/** 링크로 공유하지 않는 HTML 템플릿마다 그 까닭(HTML_MEMBER_ONLY_TEMPLATES) */
+const MEMBER_ONLY_WHY: Record<string, string> = {
+  manitto: "이 템플릿은 공간 멤버끼리 짝을 뽑아서 링크로 공유하지 않아요.",
+  anniversary: "이 템플릿은 사진을 공간 멤버끼리만 보도록 링크로 공유하지 않아요.",
+  "heart-together":
+    "이 템플릿은 지금 함께 보는 공간 멤버끼리만 반응을 주고받아서 링크로 공유하지 않아요.",
+  "couple-questions": "이 템플릿은 공간 멤버가 모두 답해야 답이 열려서 링크로 공유하지 않아요.",
+  "role-cards": "이 템플릿은 공간 멤버에게 카드를 한 장씩 나눠 줘서 링크로 공유하지 않아요.",
+};

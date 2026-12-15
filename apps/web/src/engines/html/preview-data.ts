@@ -108,6 +108,8 @@ export function createPreviewApi(opts: {
     draws: (key) => ({
       // 미리보기에는 나 혼자라 챙길 사람이 없습니다.
       manitto: async () => ({ giveTo: null }),
+      // 미리보기에는 나 혼자라 나눠 받을 카드가 없습니다.
+      deal: async () => ({ card: null, total: 0 }),
       pick: async (input) => {
         const fixed = draws.get(key);
         if (fixed) return { result: fixed };

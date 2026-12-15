@@ -82,6 +82,7 @@ function fakeApi() {
       draws: (key: string) => ({
         manitto: log(`manitto:${key}`, { giveTo: "민지" }),
         pick: log(`pick:${key}`, { result: ["짬뽕"] }),
+        deal: log(`deal:${key}`, { card: "마피아", total: 4 }),
       }),
       photos: {
         list: log("photos.list", {
@@ -163,6 +164,9 @@ describe("HTML 앱 연결 다리(부모 쪽)", () => {
       ["draw.pick", ["lunch", [], 1]],
       ["draw.pick", ["lunch", ["a"], 0]],
       ["draw.pick", ["lunch", ["a"], 1.5]],
+      ["draw.deal", ["g1", [], "시민", null]],
+      ["draw.deal", ["g1", ["마피아"], "", null]],
+      ["draw.deal", ["g1", ["마피아"], "시민", "음식"]],
     ] as [string, unknown[]][]) {
       const r = await h(m, args);
       expect(r.ok, m).toBe(false);
@@ -345,6 +349,22 @@ describe("HTML 앱 연결 다리(부모 쪽)", () => {
     expect(calls).toEqual([
       { fn: "manitto:round1", args: [] },
       { fn: "pick:lunch", args: [{ candidates: ["짜장", "짬뽕"], count: 1 }] },
+    ]);
+  });
+  it("역할 카드: 내 카드와 받은 사람 수만, 단어 목록이 없으면 보내지 않음", async () => {
+    const { api, calls } = fakeApi();
+    const h = createBridge(api, { title: "t" });
+    expect(await h("draw.deal", ["g1", ["마피아", "경찰"], "시민", null])).toEqual({
+      ok: true,
+      value: { card: "마피아", total: 4 },
+    });
+    await h("draw.deal", ["g2", ["라이어"], "제시어: {단어}", ["김밥", "라면"]]);
+    expect(calls).toEqual([
+      { fn: "deal:g1", args: [{ cards: ["마피아", "경찰"], rest: "시민" }] },
+      {
+        fn: "deal:g2",
+        args: [{ cards: ["라이어"], rest: "제시어: {단어}", words: ["김밥", "라면"] }],
+      },
     ]);
   });
   it("사진: 올리기 전 줄이고, 받은 바이트는 그 부분만, 목록은 정해 둔 정보만", async () => {

@@ -28,7 +28,7 @@ test("로그인 없이 스토어를 구경하고, 가져오려면 로그인", as
   await chips.getByRole("button", { name: "기타", exact: true }).click();
   await expect(page).toHaveURL(/\/store\?cat=all$/);
   await expect(page.getByRole("link", { name: /저녁 메뉴 정하기/ })).toBeVisible();
-  await expect(page.getByRole("link", { name: /커플 질문 기록/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /오늘의 질문/ })).toHaveCount(0);
   await chips.getByRole("button", { name: "커플", exact: true }).click();
   await expect(page).toHaveURL(/\/store\?cat=couple$/);
   await expect(page.getByRole("heading", { name: "커플 앱" })).toBeVisible();
@@ -52,9 +52,9 @@ test("로그인 없이 스토어를 구경하고, 가져오려면 로그인", as
   );
 
   // 앱 소개
-  await page.getByRole("link", { name: /커플 질문 기록/ }).click();
+  await page.getByRole("link", { name: /오늘의 질문/ }).click();
   await expect(page).toHaveURL(/\/store\/couple-questions$/);
-  await expect(page.getByRole("heading", { name: "커플 질문 기록", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "오늘의 질문", level: 1 })).toBeVisible();
   await expect(page.getByRole("heading", { name: "이런 앱이에요" })).toBeVisible();
   // 첫 화면 썸네일(정적 파일)이 실제로 불러와짐
   await expect
@@ -77,7 +77,7 @@ test("로그인 없이 스토어를 구경하고, 가져오려면 로그인", as
   await expect(page).toHaveURL(/\/store\/(?!couple-questions)[a-z0-9-]+$/);
   await expect(page.getByRole("heading", { name: nextName, level: 1 })).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole("heading", { name: "커플 질문 기록", level: 1 })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "오늘의 질문", level: 1 })).toBeVisible();
 
   // 가져오기 → 로그인, 로그인하면 이 화면으로 돌아옴
   await page.getByRole("button", { name: "공간에 가져오기" }).click();

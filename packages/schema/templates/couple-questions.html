@@ -1,0 +1,209 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>오늘의 질문</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #fff5f7; --accent: #e64980; --soft: #ffe3ec; --line: #fbd5e1; }
+  .q-card { background: linear-gradient(150deg, #ff8fab, #e64980); color: #fff; border: 0; padding: 22px 18px; }
+  .q-card .day { font-size: 13px; font-weight: 700; opacity: 0.9; }
+  .q-card .q { font-size: 21px; font-weight: 900; margin: 8px 0 2px; line-height: 1.4; }
+  .q-card .from { font-size: 12px; opacity: 0.85; }
+  .ans { border-top: 1px solid var(--line); padding: 12px 0; }
+  .ans:first-child { border-top: 0; padding-top: 0; }
+  .ans .who { font-size: 13px; font-weight: 800; color: var(--accent); margin-bottom: 2px; }
+  .ans .text { white-space: pre-wrap; }
+  .ans.locked .text { color: var(--muted); }
+  .waiting { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+  .arch li { align-items: flex-start; cursor: pointer; }
+  .arch .d { width: 64px; flex: none; font-size: 12px; color: var(--muted); padding-top: 2px; }
+  .arch .t { font-weight: 700; }
+  .badge { font-size: 12px; font-weight: 800; border-radius: 999px; padding: 2px 8px; background: var(--soft); color: var(--accent); flex: none; }
+  .badge.wait { background: #f1f3f5; color: var(--muted); }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 하루 한 질문. 답 "answers": {day, qid, q, text} — 모두 답해야 서로의 답이 열립니다(화면에서 가림).
+// 우리가 더한 질문 "questions": {text} — 먼저 더한 것부터 다음 날 질문으로 나옵니다.
+// 오늘 질문: 오늘 누가 이미 답했으면 그 질문, 아니면 아직 안 쓴 우리 질문 → 기본 질문 순서.
+const BANK = [
+  "요즘 나를 가장 웃게 만든 순간은?", "우리가 처음 만난 날, 가장 기억에 남는 장면은?", "상대에게 아직 말하지 못한 작은 고마움 하나",
+  "같이 꼭 가 보고 싶은 곳은?", "내가 가장 귀여워 보일 때는 언제야?", "10년 뒤 우리는 어떤 모습일까?",
+  "요즘 가장 자주 듣는 노래는?", "둘이서 하루 동안 아무거나 할 수 있다면 뭘 하고 싶어?", "상대의 첫인상을 한 단어로 말하면?",
+  "힘들 때 상대가 해 주면 가장 위로가 되는 말은?", "우리만 아는 웃긴 말버릇이 있다면?", "가장 기억에 남는 데이트는?",
+  "어릴 때 꿈은 뭐였어?", "내가 몰래 챙겨 주고 싶은 상대의 습관은?", "요즘 제일 먹고 싶은 음식은?",
+  "올해 안에 둘이 꼭 해 보고 싶은 일 하나", "상대가 가장 멋있어 보였던 순간은?", "비 오는 날 같이 하고 싶은 것은?",
+  "서로 닮아 간다고 느낀 점이 있다면?", "내 하루 중 가장 좋아하는 시간은?", "상대에게 배우고 싶은 점은?",
+  "우리 사이를 영화 장르로 말하면?", "같이 보고 싶은 계절 풍경은?", "요즘 나만의 작은 행복은?",
+  "다투고 나서 화해할 때 가장 좋은 방법은?", "상대에게 꼭 소개해 주고 싶은 장소는?", "내가 생각하는 완벽한 주말은?",
+  "가장 받고 싶은 선물은 물건이야, 경험이야?", "상대 사진 중 가장 좋아하는 한 장은?", "우리 둘의 노래를 정한다면?",
+  "요즘 고민하고 있는 것 하나", "상대가 해 준 음식 중 가장 맛있었던 것은?", "같이 배워 보고 싶은 취미는?",
+  "내가 화났을 때 상대가 알아챘으면 하는 신호는?", "처음 손잡았던 날 기억나?", "여행 가면 계획파야, 즉흥파야?",
+  "상대에게 듣고 싶은 칭찬은?", "우리의 기념일을 어떻게 보내고 싶어?", "아침형이야, 저녁형이야?",
+  "요즘 나를 지치게 하는 것은?", "상대의 어떤 목소리 톤이 좋아?", "한 달 동안 휴가가 생긴다면?",
+  "우리가 같이 키우고 싶은 반려동물은?", "가장 자신 있는 요리는?", "상대가 나를 부르는 말 중 제일 좋은 것은?",
+  "최근에 상대 때문에 설렜던 순간은?", "어떤 날씨를 가장 좋아해?", "나에게 '집'이란 어떤 느낌이야?",
+  "다시 태어나도 해 보고 싶은 일은?", "상대에게 쓰고 싶은 짧은 편지 한 줄", "우리가 함께한 날 중 하루로 돌아간다면?",
+  "스트레스 풀 때 나만의 방법은?", "상대의 가족이나 친구 중 기억에 남는 사람은?", "같이 도전해 보고 싶은 무서운 것은?",
+  "내가 좋아하는 우리 동네 장소는?", "상대가 웃을 때 가장 좋은 점은?", "요즘 빠져 있는 것은?",
+  "연락은 자주 하는 게 좋아, 가끔 길게가 좋아?", "1년 전의 나에게 해 주고 싶은 말은?", "상대에게 미안했던 일이 있다면?",
+  "우리 둘의 공통점 세 가지", "서로 다른 점 중 가장 마음에 드는 것은?", "최고의 야식 메뉴는?",
+  "같이 늙어 가면서 꼭 지키고 싶은 약속은?", "오늘 하루를 색깔로 말하면?", "상대가 모르는 나의 작은 비밀 하나",
+  "가장 편한 옷차림은?", "요즘 상대에게 가장 고마운 점은?", "둘만의 규칙을 하나 만든다면?",
+  "어떤 순간에 '사랑받고 있다'고 느껴?", "우리 커플 사진을 찍는다면 어디서?", "가장 좋아하는 간식은?",
+  "상대의 꿈을 응원하는 한마디", "기분이 안 좋을 때 혼자 있고 싶어, 같이 있고 싶어?", "가장 오래 기억에 남는 선물은?",
+  "같이 밤새 이야기하고 싶은 주제는?", "내가 생각하는 나의 매력 포인트는?", "상대가 요즘 힘들어 보이는 부분이 있다면?",
+  "다음 데이트 메뉴를 정한다면?", "노래방 18번은?", "같이 보고 싶은 공연이나 전시는?",
+  "어릴 적 가장 좋아했던 놀이는?", "상대에게 꼭 해 주고 싶은 이벤트는?", "우리 관계에서 가장 자랑스러운 점은?",
+  "요즘 하루에 몇 번 상대 생각을 해?", "가 보고 싶은 나라와 그 이유는?", "상대의 습관 중 따라 하게 된 것은?",
+  "서운함을 말할 때 어떤 방식이 편해?", "생일에 가장 듣고 싶은 말은?", "상대의 장점을 다섯 글자로 말하면?",
+  "둘이 함께 이루고 싶은 큰 목표는?", "가장 좋아하는 계절과 그 이유는?", "최근에 새로 알게 된 상대의 모습은?",
+  "피곤한 날 상대가 해 주면 좋은 것은?", "같이 만들고 싶은 추억 사진 한 장", "우리의 첫 여행지는 어디가 좋을까 (또는 어땠어)?",
+  "내가 가장 편하게 웃는 사람은?", "상대에게 듣고 감동했던 말은?", "가장 좋아하는 우리 둘만의 장소는?",
+  "새해에 함께 세우고 싶은 다짐은?", "요즘 나를 설레게 하는 계획은?", "상대가 좋아하는 것 중 나도 좋아진 것은?",
+  "일주일 동안 연락이 안 된다면 가장 먼저 할 말은?", "우리 사이를 날씨로 표현하면?", "같이 해 보고 싶은 봉사나 좋은 일은?",
+  "오늘 상대에게 칭찬 하나를 해 준다면?", "언젠가 함께 살고 싶은 동네는?", "상대가 나에게 준 가장 큰 변화는?",
+  "가장 좋아하는 상대의 옷 스타일은?", "다시 보고 싶은 우리 대화가 있다면?", "100일, 1000일 뒤 우리에게 한마디"
+].map((text, i) => ({ id: `b${i + 1}`, text }));
+
+boot(async ({ members, root }) => {
+  let answers = [];
+  let added = [];
+  let viewDay = null; // 지난 질문을 펼쳐 볼 때
+  let editing = false;
+  const need = Math.max(2, members.length);
+
+  const head = h("div", { class: "top" },
+    h("div", { class: "emoji" }, "💬"),
+    h("div", { style: { flex: 1, minWidth: 0 } }, h("h1", null, "오늘의 질문"), h("p", { class: "sub" }, "하루 한 질문, 모두 답하면 서로의 답이 열려요")));
+  const today = h("div");
+  const archive = h("div");
+  const addBox = h("div");
+  root.append(head, today, archive, addBox);
+
+
+  const textOf = (qid) => {
+    if (qid.startsWith("b")) return BANK.find((b) => b.id === qid)?.text;
+    return added.find((r) => r.id === qid)?.data.text;
+  };
+  const byTime = (a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0);
+
+  function questionOf(day) {
+    const onDay = answers.filter((r) => r.data.day === day).sort(byTime);
+    if (onDay.length) return { id: onDay[0].data.qid, text: onDay[0].data.q || textOf(onDay[0].data.qid) || "" };
+    if (day !== ymd()) return null;
+    const used = new Set(answers.map((r) => r.data.qid));
+    const mine = added.slice().sort(byTime).find((r) => !used.has(r.id));
+    if (mine) return { id: mine.id, text: mine.data.text, from: mine.author.name };
+    const b = BANK.find((x) => !used.has(x.id)) || BANK[answers.length % BANK.length];
+    return { id: b.id, text: b.text };
+  }
+
+  function answerCard(day, q) {
+    const list = answers.filter((r) => r.data.day === day && r.data.qid === q.id);
+    const people = new Map();
+    for (const r of list.sort(byTime)) if (!people.has(r.author.name)) people.set(r.author.name, r);
+    const mine = list.find((r) => r.author.isMe);
+    const open = people.size >= need;
+    const input = h("textarea", { placeholder: "솔직하게 적어 봐요", maxlength: 500, "aria-label": "내 답" });
+    if (mine) input.value = mine.data.text;
+    const save = (e) => act(async () => {
+      const text = input.value.trim();
+      if (!text) return toast("답을 적어 주세요");
+      if (mine) await A.col.update(mine.id, { text });
+      else await A.col.add({ day, qid: q.id, q: q.text, text });
+      editing = false;
+      await A.reload();
+      drawToday();
+      toast(open || people.size + (mine ? 0 : 1) >= need ? "답이 열렸어요!" : "저장했어요. 모두 답하면 열려요");
+    }, e.currentTarget);
+    if (!mine || editing) {
+      return h("div", { class: "card" },
+        h("h2", null, mine ? "내 답 고치기" : "내 답"),
+        input,
+        h("div", { class: "row", style: { marginTop: "10px" } },
+          mine && h("button", { class: "btn sub grow", onclick: () => { editing = false; drawToday(); } }, "취소"),
+          h("button", { class: "btn grow", onclick: save }, "답하기")),
+        people.size > 0 && h("p", { class: "muted small", style: { marginTop: "10px" } }, `${[...people.keys()].join(", ")}님은 벌써 답했어요`));
+    }
+    const waiting = members.filter((m) => !people.has(m.name)).map((m) => m.name);
+    return h("div", { class: "card" },
+      h("h2", null, open ? "💞 우리의 답" : "답을 기다리는 중"),
+      [...people.values()].map((r) => {
+        const show = open || r.author.isMe;
+        return h("div", { class: `ans${show ? "" : " locked"}` },
+          h("p", { class: "who" }, r.author.isMe ? `${r.author.name} (나)` : r.author.name),
+          h("p", { class: "text" }, show ? r.data.text : "🔒 모두 답하면 보여요"));
+      }),
+      !open && waiting.length > 0 && h("div", { class: "waiting" }, waiting.map((nm) => h("span", { class: "chip" }, `⏳ ${nm}`))),
+      h("button", { class: "btn ghost", style: { marginTop: "6px" }, onclick: () => { editing = true; drawToday(); } }, "내 답 고치기"));
+  }
+
+  function drawToday() {
+    const day = viewDay || ymd();
+    const q = questionOf(day);
+    if (!q) { viewDay = null; return drawToday(); }
+    fill(today,
+      viewDay && h("button", { class: "btn ghost", onclick: () => { viewDay = null; editing = false; drawToday(); } }, "← 오늘 질문으로"),
+      h("div", { class: "card q-card" },
+        h("p", { class: "day" }, viewDay ? prettyDay(day) : `오늘 · ${prettyDay(day)}`),
+        h("p", { class: "q" }, q.text),
+        q.from && h("p", { class: "from" }, `${q.from}님이 더한 질문`)),
+      answerCard(day, q));
+  }
+
+  function drawArchive() {
+    const days = [...new Set(answers.map((r) => r.data.day))].filter((d) => d !== ymd()).sort().reverse();
+    if (!days.length) { fill(archive); return; }
+    fill(archive, h("div", { class: "card" },
+      h("h2", null, `📚 지난 질문 ${days.length}개`),
+      h("ul", { class: "list arch" }, days.slice(0, 60).map((day) => {
+        const q = questionOf(day);
+        const who = new Set(answers.filter((r) => r.data.day === day && r.data.qid === q.id).map((r) => r.author.name));
+        const mine = answers.some((r) => r.data.day === day && r.author.isMe);
+        const open = who.size >= need;
+        return h("li", { role: "button", tabindex: "0", onclick: () => { viewDay = day; editing = false; drawToday(); window.scrollTo({ top: 0 }); } },
+          h("span", { class: "d" }, `${Number(day.slice(5, 7))}/${Number(day.slice(8))}`),
+          h("span", { class: "grow t" }, q.text),
+          h("span", { class: `badge${open ? "" : " wait"}` }, open ? "열림" : mine ? "기다림" : "답하기"));
+      }))));
+  }
+
+  const qInput = h("input", { placeholder: "예: 처음 같이 본 영화 기억나?", maxlength: 80, "aria-label": "더할 질문" });
+  const addList = h("div");
+  fill(addBox, h("div", { class: "card" },
+    h("h2", null, "➕ 질문 더하기"),
+    h("p", { class: "muted small", style: { marginBottom: "8px" } }, "더한 질문은 먼저 넣은 것부터 다음 날 질문으로 나와요."),
+    h("div", { class: "row" }, h("div", { class: "grow" }, qInput),
+      h("button", { class: "btn", onclick: (e) => act(async () => {
+        const text = qInput.value.trim();
+        if (!text) return;
+        await Q.col.add({ text });
+        qInput.value = "";
+        await Q.reload();
+        toast("질문을 더했어요");
+      }, e.currentTarget) }, "더하기")),
+    addList));
+  function drawAdd() {
+    const used = new Set(answers.map((r) => r.data.qid));
+    const waiting = added.filter((r) => !used.has(r.id)).sort(byTime);
+    const todayId = questionOf(ymd())?.id;
+    fill(addList, waiting.length > 0 && h("ul", { class: "list", style: { marginTop: "10px" } }, waiting.map((r, i) => h("li", null,
+      h("span", { class: "muted tiny", style: { width: "52px", flex: "none" } }, todayId === r.id ? "오늘" : `${i + (waiting[0].id === todayId ? 0 : 1)}번째`),
+      h("span", { class: "grow small" }, r.data.text),
+      r.author.isMe && h("button", { class: "btn ghost sm", onclick: (e) => act(async () => { await Q.col.remove(r.id); await Q.reload(); }, e.currentTarget) }, "지우기")))));
+  }
+
+  // 화면 요소를 다 만든 뒤에 기록을 이어 붙임(답이 바뀌면 "더한 질문" 순서도 다시 그림)
+  const A = live("answers", (rows) => { answers = rows; if (!editing) drawToday(); drawArchive(); drawAdd(); });
+  const Q = live("questions", (rows) => { added = rows; if (!editing) drawToday(); drawAdd(); });
+});
+</script>
+</body>
+</html>

@@ -12,7 +12,7 @@ describe("템플릿·공개 미리보기", () => {
       TEMPLATES.map((x) => x.id),
     );
     expect(list.body.templates[0].config).toBeUndefined();
-    expect(list.body.templates[0].theme).toMatchObject({ emoji: "💞" });
+    expect(list.body.templates[0].theme).toMatchObject({ emoji: "💬" });
     const one = await call(t, null, "GET", "/v1/templates/about-me");
     expect(one.body).toMatchObject({ engine: "qna", name: "나에 대해 답해줘" });
     expect((await call(t, null, "GET", "/v1/templates/nope")).status).toBe(404);
@@ -45,15 +45,15 @@ describe("템플릿·공개 미리보기", () => {
     const t = createTestApp();
     const u = await login(t, "민지");
     const spaceId = await newSpace(t, u);
-    const tpl = TEMPLATES.find((x) => x.id === "couple-questions");
+    const tpl = TEMPLATES.find((x) => x.id === "about-me");
     const ok = await call(t, u, "POST", `/v1/spaces/${spaceId}/apps`, {
       engine: "qna",
-      templateId: "couple-questions",
+      templateId: "about-me",
       title: tpl?.title,
       config: tpl?.config,
     });
     expect(ok.status).toBe(201);
-    expect(ok.body).toMatchObject({ templateId: "couple-questions", config: tpl?.config });
+    expect(ok.body).toMatchObject({ templateId: "about-me", config: tpl?.config });
     for (const [engine, templateId] of [
       ["qna", "nope"],
       ["checklist", "about-me"],

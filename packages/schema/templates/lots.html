@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>제비뽑기</title>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.min.css">
+<!--@style-->
+<style>
+  :root { --bg: #fffaf0; --accent: #e8590c; --soft: #ffecd9; --line: #f6e0c8; }
+  .lots { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+  .lot {
+    position: relative; border: 0; border-radius: 14px; aspect-ratio: 3 / 4; cursor: pointer; padding: 6px;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-weight: 800;
+    background: linear-gradient(160deg, #ffd8a8, #ffc078); color: #7a3d00; box-shadow: 0 2px 0 #e8a25c;
+    transition: transform 0.25s;
+  }
+  .lot:disabled { cursor: default; }
+  .lot .q { font-size: 28px; }
+  .lot .who { font-size: 12px; font-weight: 700; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .lot.open { background: #fff; border: 2px solid var(--line); box-shadow: none; color: var(--ink); }
+  .lot.open.win { background: #fff4e6; border-color: var(--accent); color: var(--accent); }
+  .lot.mine { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .lot .res { font-size: 15px; }
+  @media (prefers-reduced-motion: no-preference) { .lot:not(:disabled):active { transform: scale(0.95) rotate(-2deg); } }
+  .count { display: flex; align-items: center; gap: 8px; }
+  .count button { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--line); background: #fff; font-size: 20px; font-weight: 800; cursor: pointer; }
+  .count b { min-width: 32px; text-align: center; font-size: 18px; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .winners { font-weight: 800; color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="app" class="wrap"></div>
+<!--@script-->
+<script>
+// 판 "rounds": {win, lose, winText, loseText} — 누구나 새 판을 만들고, 가장 최근 판이 지금 판.
+// 종이 순서는 Ourkit 이 판마다(lot-{판 id}) 한 번 섞어 고정합니다.
+// 고른 종이 "claims": {round, slot} — 한 사람은 한 장, 같은 종이를 두 사람이 고르면 먼저 고른 사람 것.
+boot(async ({ members, root }) => {
+  let rounds = [];
+  let claims = [];
+  let order = null; // order[종이 칸] = 뽑힌 제비 번호(앞의 win 개가 당첨)
+  let orderFor = null;
+  let form = { win: 1, lose: Math.max(1, members.length - 1), winText: "당첨", loseText: "꽝" };
+
+  const head = h("div", { class: "top" },
+    h("div", { class: "emoji" }, "🎟️"),
+    h("div", { style: { flex: 1, minWidth: 0 } }, h("h1", null, "제비뽑기"), h("p", { class: "sub" }, "한 사람이 한 장씩, 펼치면 모두에게 보여요")));
+  const board = h("div");
+  const maker = h("div");
+  root.append(head, board, maker);
+
+
+  const cur = () => rounds[rounds.length - 1] || null;
+
+  async function load() {
+    const r = cur();
+    if (!r) { order = null; orderFor = null; drawBoard(); return; }
+    if (orderFor !== r.id) {
+      const n = r.data.win + r.data.lose;
+      try {
+        order = (await OK.draw.pick(`lot-${r.id}`, Array.from({ length: n }, (_, i) => String(i)), n)).map(Number);
+        orderFor = r.id;
+      } catch (e) { console.warn(e); toast((e && e.message) || "제비를 불러오지 못했어요."); }
+    }
+    drawBoard();
+  }
+
+  // 판의 고른 종이: 사람마다 처음 고른 것 한 장, 종이마다 먼저 고른 사람 한 명
+  function taken(r) {
+    const mine = claims.filter((c) => c.data.round === r.id).sort((a, b) => (a.createdAt < b.createdAt ? -1 : a.createdAt > b.createdAt ? 1 : 0));
+    const bySlot = new Map();
+    const byWho = new Set();
+    const lost = [];
+    for (const c of mine) {
+      const who = c.author.name;
+      if (byWho.has(who) || bySlot.has(c.data.slot)) { if (c.author.isMe) lost.push(c); continue; }
+      byWho.add(who);
+      bySlot.set(c.data.slot, c);
+    }
+    return { bySlot, lost };
+  }
+
+  function drawBoard() {
+    const r = cur();
+    if (!r) {
+      fill(board, h("div", { class: "card center" },
+        h("p", { style: { fontSize: "40px" } }, "🎟️"),
+        h("p", { style: { fontWeight: 800 } }, "아직 제비가 없어요"),
+        h("p", { class: "muted small" }, "아래에서 당첨과 꽝 개수를 정해 주세요.")));
+      return;
+    }
+    if (!order || orderFor !== r.id) { fill(board, h("div", { class: "card center muted" }, "제비를 섞는 중…")); return; }
+    const { bySlot, lost } = taken(r);
+    // 내 종이를 남이 먼저 가져간 경우 지워서 다시 고를 수 있게
+    for (const c of lost) C.col.remove(c.id).then(() => C.reload()).catch(() => {});
+    const iPicked = [...bySlot.values()].some((c) => c.author.isMe);
+    const n = order.length;
+    const isWin = (slot) => order[slot] < r.data.win;
+    const winners = [...bySlot.entries()].filter(([slot]) => isWin(slot)).map(([, c]) => c.author.name);
+    const left = n - bySlot.size;
+    const winLeft = r.data.win - winners.length;
+    fill(board, h("div", { class: "card" },
+      h("div", { class: "row", style: { marginBottom: "6px" } },
+        h("h2", { class: "grow", style: { margin: 0 } }, `${r.data.winText} ${r.data.win} · ${r.data.loseText} ${r.data.lose}`),
+        h("span", { class: "muted tiny" }, `${r.author.name}님이 만듦`)),
+      h("p", { class: "muted small", style: { marginBottom: "12px" } },
+        left ? (iPicked ? `남은 종이 ${left}장 · ${r.data.winText} ${winLeft}장 남음` : "마음에 드는 종이를 한 장 골라요") : "모두 뽑았어요!"),
+      h("div", { class: "lots" }, Array.from({ length: n }, (_, slot) => {
+        const c = bySlot.get(slot);
+        if (c) {
+          const win = isWin(slot);
+          return h("button", { class: `lot open${win ? " win" : ""}${c.author.isMe ? " mine" : ""}`, disabled: true, "aria-label": `${c.author.name}: ${win ? r.data.winText : r.data.loseText}` },
+            h("span", { class: "q" }, win ? "🎉" : "🙂"),
+            h("span", { class: "res" }, win ? r.data.winText : r.data.loseText),
+            h("span", { class: "who" }, c.author.name));
+        }
+        return h("button", { class: "lot", disabled: iPicked, "aria-label": `${slot + 1}번 종이 고르기`, onclick: (e) => act(async () => {
+          await C.col.add({ round: r.id, slot });
+          await C.reload();
+        }, e.currentTarget) }, h("span", { class: "q" }, "📜"), h("span", { class: "tiny" }, `${slot + 1}`));
+      })),
+      winners.length > 0 && h("p", { class: "center", style: { marginTop: "14px" } }, `${r.data.winText}: `, h("span", { class: "winners" }, winners.join(", ")))));
+  }
+
+  function counter(label, key, min) {
+    const b = h("b", null, form[key]);
+    const set = (v) => { form[key] = Math.max(min, Math.min(30, v)); b.textContent = form[key]; total.textContent = `종이 ${form.win + form.lose}장`; };
+    return h("div", null, h("label", { class: "f" }, label),
+      h("div", { class: "count" },
+        h("button", { "aria-label": `${label} 줄이기`, onclick: () => set(form[key] - 1) }, "−"), b,
+        h("button", { "aria-label": `${label} 늘리기`, onclick: () => set(form[key] + 1) }, "+")));
+  }
+  const total = h("p", { class: "muted small", style: { marginTop: "8px" } }, `종이 ${form.win + form.lose}장`);
+  const winText = h("input", { value: form.winText, maxlength: 12, "aria-label": "당첨 글자" });
+  const loseText = h("input", { value: form.loseText, maxlength: 12, "aria-label": "꽝 글자" });
+  fill(maker, h("div", { class: "card" },
+    h("h2", null, "🆕 새 제비 만들기"),
+    h("div", { class: "grid2" }, counter("당첨", "win", 1), counter("꽝", "lose", 0)),
+    total,
+    h("div", { class: "grid2" },
+      h("label", null, h("span", { class: "f" }, "당첨 이름"), winText),
+      h("label", null, h("span", { class: "f" }, "꽝 이름"), loseText)),
+    h("button", { class: "btn block", style: { marginTop: "14px" }, onclick: (e) => act(async () => {
+      if (form.win + form.lose < 2) return toast("종이가 두 장 이상이어야 해요");
+      await R.col.add({ win: form.win, lose: form.lose, winText: winText.value.trim() || "당첨", loseText: loseText.value.trim() || "꽝" });
+      await R.reload();
+      window.scrollTo({ top: 0 });
+      toast("새 제비를 만들었어요");
+    }, e.currentTarget) }, "제비 만들기")));
+  // 화면 요소를 다 만든 뒤에 기록을 이어 붙임
+  const R = live("rounds", (rows) => { rounds = rows; load(); });
+  const C = live("claims", (rows) => { claims = rows; drawBoard(); });
+});
+</script>
+</body>
+</html>

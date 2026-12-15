@@ -71,6 +71,7 @@ function memoryOurkit() {
     locked: { open: async function (k) { var l = secrets.locked[k]; if (!l) throw new Error("찾을 수 없습니다."); return l.openAt && new Date(l.openAt) > new Date() ? { open: false, until: l.openAt } : { open: true, content: l.content }; } },
     draw: {
       manitto: async function () { return { giveTo: null }; },
+      deal: async function (k, cards, rest) { return { card: null, total: 0 }; },
       pick: async function (k, c, n) { if (!draws[k]) draws[k] = c.slice().sort(function () { return Math.random() - 0.5; }).slice(0, n || 1); return draws[k]; }
     },
     photo: {
