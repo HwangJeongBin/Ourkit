@@ -24,7 +24,6 @@ import { api } from "../api";
 import { cn } from "../lib/cn";
 import { errorText } from "../lib/errors";
 import { track } from "../lib/track";
-import { MD_UP, useMedia } from "../lib/use-media";
 import { Link, navigate } from "../router";
 import { Card } from "../ui/card";
 import { ErrorNote, Page } from "../ui/page";
@@ -123,14 +122,6 @@ export function StoreScreen(props: {
   );
   const today = fits.length > 0 ? fits[todayIndex(fits.length)] : null;
   const itemUrl = (t: TemplateSummary) => storeItemUrl(t.id, spaceId);
-  // 패드부터는 머리와 오늘의 추천을 한 줄에(결정 2026-12-15: 넓으면 양 끝으로 벌어져 보여서). 분류를 골라도 그대로
-  const row = useMedia(MD_UP);
-  const hero = <StoreHero picks={byUses(list ?? []).slice(0, 4)} inRow={row} />;
-  const todayBlock = err ? null : today ? (
-    <TodayPick template={today} to={itemUrl(today)} inRow={row} />
-  ) : (
-    list === null && <TodayPickSkeleton inRow={row} />
-  );
 
   return (
     <Page wide nav>
@@ -147,14 +138,7 @@ export function StoreScreen(props: {
         )}
         <span className="font-display text-2xl">Ourkit</span>
       </header>
-      {row && todayBlock ? (
-        <div className="mt-2 grid grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)] gap-4 lg:gap-5">
-          {hero}
-          {todayBlock}
-        </div>
-      ) : (
-        hero
-      )}
+      <StoreHero picks={byUses(list ?? []).slice(0, 4)} />
 
       <CategoryChips current={category} onPick={(c) => go({ category: c })} />
 
@@ -165,7 +149,13 @@ export function StoreScreen(props: {
       )}
       {!err && (
         <>
-          {category ? <CategoryBanner category={category} /> : !row && todayBlock}
+          {category ? (
+            <CategoryBanner category={category} />
+          ) : today ? (
+            <TodayPick template={today} to={itemUrl(today)} />
+          ) : (
+            list === null && <TodayPickSkeleton />
+          )}
           <section aria-labelledby="store-list" className="mt-7">
             <div className="mb-3 flex items-center justify-between gap-2">
               <h2 id="store-list" className="text-[19px]">
@@ -240,64 +230,65 @@ const COLLAGE = [
 ] as const;
 
 /** 스토어 머리: 따뜻한 그라데이션 위에 제목과 인기 앱 아이콘 콜라주 */
-function StoreHero(props: { picks: TemplateSummary[]; inRow?: boolean }) {
+function StoreHero(props: { picks: TemplateSummary[] }) {
   return (
     <section
       aria-labelledby="store-title"
-      className={cn(
-        "relative overflow-hidden rounded-[28px] px-5 pb-5 pt-6",
-        props.inRow ? "flex flex-col justify-center lg:px-7" : "mt-2",
-      )}
+      className="relative mt-2 overflow-hidden rounded-[28px] px-5 pb-5 pt-6 md:px-8 md:py-9"
       style={{ background: "linear-gradient(140deg, #FFE9DC 0%, #FDE8EE 52%, #ECE6FF 100%)" }}
     >
       <span
         aria-hidden
         className="pointer-events-none absolute -left-10 -top-12 size-40 rounded-full bg-white/40 blur-2xl"
       />
-      <p className="relative text-[13px] font-semibold text-accent">우리끼리 쓰는 작은 앱들</p>
-      <h1 id="store-title" className="relative mt-1 text-[34px] leading-none">
-        스토어
-      </h1>
-      <p className="relative mt-3 max-w-[11rem] text-[14px] leading-snug text-[#5F5752]">
-        마음에 드는 앱을 골라
-        <br />
-        우리 공간에 가져가요
-      </p>
-      <ul className="relative mt-4 flex gap-1.5" aria-label="스토어 앱은">
-        <HeroPill icon={PencilSimple}>우리에게 맞게 바꿔요</HeroPill>
-        <HeroPill icon={LinkSimple}>링크로 함께</HeroPill>
-      </ul>
-      <span
-        aria-hidden
-        className={cn(
-          "absolute right-0 top-0 h-[150px] w-[170px] origin-top-right",
-          props.inRow && "lg:right-2 lg:top-3 lg:scale-[1.18]",
-        )}
-      >
-        {COLLAGE.map((c, i) => {
-          const t = props.picks[i];
-          return (
-            <span
-              key={c.delay}
-              className="absolute"
-              style={{ top: c.top, right: c.right, transform: `rotate(${c.rotate}deg)` }}
-            >
+      {/* 넓은 화면은 글과 콜라주를 카드 가운데 쪽으로 모음(결정 2026-12-15: 양 끝으로 벌어져 보여서). 휴대폰은 콜라주가 오른쪽 위 */}
+      <div className="md:mx-auto md:flex md:max-w-[620px] md:items-center lg:max-w-[700px] md:justify-between md:gap-10">
+        <div className="min-w-0">
+          <p className="relative text-[13px] font-semibold text-accent md:text-[14px]">
+            우리끼리 쓰는 작은 앱들
+          </p>
+          <h1 id="store-title" className="relative mt-1 text-[34px] leading-none md:text-[40px]">
+            스토어
+          </h1>
+          <p className="relative mt-3 max-w-[11rem] text-[14px] leading-snug text-[#5F5752]">
+            마음에 드는 앱을 골라
+            <br />
+            우리 공간에 가져가요
+          </p>
+          <ul className="relative mt-4 flex gap-1.5" aria-label="스토어 앱은">
+            <HeroPill icon={PencilSimple}>우리에게 맞게 바꿔요</HeroPill>
+            <HeroPill icon={LinkSimple}>링크로 함께</HeroPill>
+          </ul>
+        </div>
+        <span
+          aria-hidden
+          className="absolute right-0 top-0 h-[150px] w-[170px] md:relative md:mr-3 md:shrink-0 md:scale-[1.15]"
+        >
+          {COLLAGE.map((c, i) => {
+            const t = props.picks[i];
+            return (
               <span
-                className="flex items-center justify-center rounded-[30%] border-[3px] border-white shadow-[0_6px_16px_rgba(70,40,30,0.12)] motion-safe:animate-[ok-float_3.6s_ease-in-out_infinite_alternate]"
-                style={{
-                  width: c.size,
-                  height: c.size,
-                  fontSize: Math.round(c.size * 0.52),
-                  background: t ? templateTint(t) : "rgb(255 255 255 / 0.55)",
-                  animationDelay: c.delay,
-                }}
+                key={c.delay}
+                className="absolute"
+                style={{ top: c.top, right: c.right, transform: `rotate(${c.rotate}deg)` }}
               >
-                {t?.emoji}
+                <span
+                  className="flex items-center justify-center rounded-[30%] border-[3px] border-white shadow-[0_6px_16px_rgba(70,40,30,0.12)] motion-safe:animate-[ok-float_3.6s_ease-in-out_infinite_alternate]"
+                  style={{
+                    width: c.size,
+                    height: c.size,
+                    fontSize: Math.round(c.size * 0.52),
+                    background: t ? templateTint(t) : "rgb(255 255 255 / 0.55)",
+                    animationDelay: c.delay,
+                  }}
+                >
+                  {t?.emoji}
+                </span>
               </span>
-            </span>
-          );
-        })}
-      </span>
+            );
+          })}
+        </span>
+      </div>
     </section>
   );
 }
@@ -313,59 +304,59 @@ function HeroPill(props: { icon: Icon; children: ReactNode }) {
 }
 
 /** 전체 보기 맨 위: 날마다 바뀌는 앱 하나를 크게 */
-function TodayPickSkeleton(props: { inRow?: boolean }) {
+function TodayPickSkeleton() {
   return (
-    <div aria-hidden className={props.inRow ? "flex flex-col" : "mt-5"}>
+    <div aria-hidden className="mt-5">
       <span className="mb-3 block h-6 w-28 rounded-full bg-[#F1EAE2] motion-safe:animate-pulse" />
-      <span className="block h-[168px] flex-1 rounded-[24px] bg-[#F1EAE2] motion-safe:animate-pulse" />
+      <span className="block h-[168px] rounded-[24px] bg-[#F1EAE2] motion-safe:animate-pulse" />
     </div>
   );
 }
 
-function TodayPick(props: { template: TemplateSummary; to: string; inRow?: boolean }) {
+function TodayPick(props: { template: TemplateSummary; to: string }) {
   const t = props.template;
   return (
-    <section
-      aria-labelledby="store-today"
-      className={props.inRow ? "flex min-w-0 flex-col" : "mt-5"}
-    >
+    <section aria-labelledby="store-today" className="mt-5">
       <h2 id="store-today" className="mb-3 flex items-center gap-1.5 text-[19px]">
         <Sparkle size={18} weight="fill" className="text-accent" aria-hidden />
         오늘의 추천
       </h2>
       <Link
         to={props.to}
-        className="group relative flex min-h-[168px] flex-1 overflow-hidden rounded-[24px] transition hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
+        className="group relative flex min-h-[168px] overflow-hidden rounded-[24px] transition hover:brightness-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
         style={{ background: templateTint(t) }}
       >
-        <span className="relative flex min-w-0 flex-1 flex-col p-4 pr-2">
-          <span className="flex items-center gap-2">
-            <span
-              aria-hidden
-              className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-white/90 text-[26px] shadow-sm"
-            >
-              {t.emoji}
-            </span>
-            <CategoryTag category={t.category} className="rounded-full bg-white/80 px-2 py-0.5" />
-          </span>
-          <span className="mt-2.5 line-clamp-1 block text-[18px] font-bold">{t.name}</span>
-          <span className="mt-0.5 line-clamp-2 block text-[13px] leading-snug text-[#5F5752]">
-            {t.description}
-          </span>
-          <span className="mt-auto inline-flex items-center gap-0.5 pt-3 text-[13px] font-semibold text-ink">
-            자세히 보기 <CaretRight size={14} weight="bold" aria-hidden />
-          </span>
-        </span>
-        <span aria-hidden className="relative w-[112px] shrink-0 lg:w-[150px]">
-          <AppThumb
-            template={t}
-            className="absolute -bottom-6 left-0 w-[104px] rotate-[5deg] lg:w-[136px] rounded-[14px] border-[3px] border-white shadow-[0_6px_18px_rgb(41_37_36/0.16)] transition-transform duration-300 group-hover:rotate-[3deg] motion-reduce:transition-none"
-            fallback={
-              <span className="absolute -bottom-6 -right-4 rotate-12 text-[110px] leading-none opacity-[0.14]">
+        {/* 넓은 화면은 글과 썸네일을 카드 가운데 쪽으로 모음(결정 2026-12-15) */}
+        <span className="flex w-full md:mx-auto md:max-w-[620px] md:gap-8 lg:max-w-[700px]">
+          <span className="relative flex min-w-0 flex-1 flex-col p-4 pr-2 md:py-6 md:pl-0">
+            <span className="flex items-center gap-2">
+              <span
+                aria-hidden
+                className="flex size-11 shrink-0 items-center justify-center rounded-[14px] bg-white/90 text-[26px] shadow-sm"
+              >
                 {t.emoji}
               </span>
-            }
-          />
+              <CategoryTag category={t.category} className="rounded-full bg-white/80 px-2 py-0.5" />
+            </span>
+            <span className="mt-2.5 line-clamp-1 block text-[18px] font-bold">{t.name}</span>
+            <span className="mt-0.5 line-clamp-2 block text-[13px] leading-snug text-[#5F5752]">
+              {t.description}
+            </span>
+            <span className="mt-auto inline-flex items-center gap-0.5 pt-3 text-[13px] font-semibold text-ink">
+              자세히 보기 <CaretRight size={14} weight="bold" aria-hidden />
+            </span>
+          </span>
+          <span aria-hidden className="relative w-[112px] shrink-0 md:w-[150px]">
+            <AppThumb
+              template={t}
+              className="absolute -bottom-6 left-0 w-[104px] rotate-[5deg] md:w-[136px] rounded-[14px] border-[3px] border-white shadow-[0_6px_18px_rgb(41_37_36/0.16)] transition-transform duration-300 group-hover:rotate-[3deg] motion-reduce:transition-none"
+              fallback={
+                <span className="absolute -bottom-6 -right-4 rotate-12 text-[110px] leading-none opacity-[0.14]">
+                  {t.emoji}
+                </span>
+              }
+            />
+          </span>
         </span>
       </Link>
     </section>
