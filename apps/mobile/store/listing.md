@@ -7,6 +7,7 @@ Play Console에 그대로 옮겨 적는 자료입니다. 그림은 이 폴더에
 | 앱 아이콘 512×512 | `icon-512.png` |
 | 그래픽 이미지 1024×500 | `feature-graphic.png` |
 | 휴대폰 스크린샷 1080×1920 | `screenshots/01~05.png` (`STORE_SHOTS=1 npx playwright test store-shots` 로 다시 찍음) |
+| 휴대폰 스크린샷(목업) 1080×1920 | `mockups/01~05.png`: 코랄(#E84C4C) 배경, 굵은 흰 제목, Galaxy S26 Ultra(White) 틀. shots.so 에서 `screenshots-tall/01~05.png`(`STORE_SHOTS=tall npx playwright test store-shots`, 1080×2340)로 만듦. 제목: 우리끼리 쓰는 작은 앱 / 골라서 바로 만들기 / 함께 쓰는 버킷리스트 / 링크 하나로 친구 초대 / 가입 없이 바로 참여 |
 
 그림은 `pnpm --filter @ourkit/web run app:icons` 로 다시 만듭니다.
 
