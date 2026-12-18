@@ -123,5 +123,5 @@ and "공유" to make a link others can join without logging in.
 
 ## 남은 일
 
-1. Play 앱 서명 키 SHA-256(Play Console > 앱 무결성)을 `apps/web/public/.well-known/assetlinks.json` 에 더하고 배포.
+1. ~~Play 앱 서명 키 SHA-256 을 `apps/web/public/.well-known/assetlinks.json` 에 더하고 배포~~ — 2026-12-18 완료(Play Console > 앱 서명의 디지털 애셋 링크 스니펫 기준).
 2. 2023년 11월 13일 뒤에 만든 개인 개발자 계정이면 프로덕션 전에 비공개 테스트(테스터 12명 이상, 14일 연속)가 필요함.
