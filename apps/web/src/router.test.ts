@@ -5,6 +5,8 @@ describe("matchRoute", () => {
   it.each([
     ["/", { name: "home" }],
     ["/me", { name: "account" }],
+    ["/demo", { name: "demo" }],
+    ["/try", { name: "demo" }],
     ["/me/feedback", { name: "feedback", kind: null, spaceId: null, templateId: null, via: null }],
     [
       "/me/feedback?type=template&space=s1",

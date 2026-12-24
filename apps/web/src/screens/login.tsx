@@ -156,6 +156,13 @@ export function LoginScreen(props: { next: string; error: string | null; onLogin
           {reviewErr && <ErrorNote>{reviewErr}</ErrorNote>}
         </form>
       )}
+      {!IS_APP && (
+        <p className="mt-6 text-center text-sm">
+          <Link to="/demo" className="font-semibold text-accent underline underline-offset-4">
+            로그인 없이 먼저 눌러 보기
+          </Link>
+        </p>
+      )}
       <p className="mt-8 text-center text-xs text-muted">
         로그인하면{" "}
         <Link to="/privacy" className="underline">

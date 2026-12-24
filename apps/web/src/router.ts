@@ -78,6 +78,8 @@ export type Route =
   | { name: "link"; token: string; standalone: boolean }
   | { name: "publicPage"; token: string }
   | { name: "privacy" }
+  /** 로그인 없이 대표 앱을 눌러 보는 체험 화면(포트폴리오·소개 링크용) */
+  | { name: "demo" }
   /** 스토어(결정 2026-12-14). space 가 있으면 그 공간에 넣을 앱을 고르는 중 */
   | {
       name: "store";
@@ -124,6 +126,7 @@ export function matchRoute(pathWithSearch: string): Route {
     return { name: "storeSubmit", appId: url.searchParams.get("app") || null };
   }
   if (a === "privacy" && n === 1) return { name: "privacy" };
+  if ((a === "demo" || a === "try") && n === 1) return { name: "demo" };
   if (a === "shot" && b && n === 2) return { name: "shot", templateId: b };
   if (a === "admin" && b === "store") {
     if (n === 2) {
