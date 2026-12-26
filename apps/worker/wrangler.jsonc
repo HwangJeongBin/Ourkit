@@ -21,7 +21,8 @@
   "routes": [{ "pattern": "ourkit.app", "custom_domain": true }],
   "workers_dev": true,
 
-  // 예약 작업(무료 플랜 포함). 매일 03:17(한국 시각, UTC 18:17)에 지운 데이터를 정리합니다(index.ts 의 scheduled).
+  // 예약 작업(무료 플랜 포함). 매일 03:17(한국 시각, UTC 18:17)에 지운 데이터·오래된 장애 기록을 정리합니다(index.ts 의 scheduled).
+  // 장애 판정은 5분 예약 작업 대신 요청이 올 때 5분에 한 번 돕니다(DB 를 쉬지 못하게 깨우지 않으려고, 장애 설계 6.4).
   "triggers": { "crons": ["17 18 * * *"] },
 
   // Neon(싱가포르)에 Hyperdrive 로 연결. 세션·권한 데이터가 낡으면 안 되므로 쿼리 캐시는 끈 채로 만듭니다.

@@ -49,6 +49,8 @@ export interface Deps {
   shooter: Shooter | null;
   /** 실행 중인 배포 버전(git sha·Cloudflare 버전 id). 오류 로그와 /health 에 붙입니다. 없으면 unknown */
   release?: Release;
+  /** 장애 감지 신호(요청 지표·오류 묶음·판정)를 DB 에 남길지. 운영 Worker 만 켭니다(테스트·로컬은 끔). */
+  observe?: boolean;
 }
 
 export interface AuthInfo {

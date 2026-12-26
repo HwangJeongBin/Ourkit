@@ -28,5 +28,6 @@ export {
   createMemoryRateLimiter,
 } from "./lib/rate-limit";
 export { type BrowserRunLike, type Shooter, browserRunShooter } from "./lib/shooter";
+export { detectIncidents, errorShape, purgeObservability, recordError } from "./services/incidents";
 export { purgeDeleted } from "./services/purge";
 export type { Database, DbSession, Deps } from "./types";

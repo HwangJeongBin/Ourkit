@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { authenticate, csrfGuard } from "./auth/middleware";
 import { HttpError } from "./lib/http";
+import { createObserver, noObserver } from "./lib/observe";
 import { UNKNOWN_RELEASE, logUnhandled, routeOf } from "./lib/release";
 import { appRoutes } from "./routes/apps";
 import { authRoutes } from "./routes/auth";
@@ -18,12 +19,19 @@ import type { AppEnv, Deps } from "./types";
 export function createApp(deps: Deps) {
   const app = new Hono<AppEnv>();
   const release = deps.release ?? UNKNOWN_RELEASE;
+  const observer = deps.observe ? createObserver(deps, release) : noObserver();
 
   app.onError((err, c) => {
     if (err instanceof HttpError) {
       return c.json({ error: { code: err.code, message: err.message } }, err.status);
     }
-    logUnhandled("api", release, err, { method: c.req.method, route: routeOf(c) });
+    const route = routeOf(c);
+    const { shape } = observer.error(c, "api", err, route);
+    logUnhandled("api", release, err, {
+      method: c.req.method,
+      route,
+      fingerprint: shape.fingerprint,
+    });
     return c.json({ error: { code: "internal", message: "서버 오류가 발생했습니다." } }, 500);
   });
 
@@ -47,6 +55,8 @@ export function createApp(deps: Deps) {
   app.get("/health", (c) => c.json({ ok: true, release: release.sha }));
 
   const v1 = new Hono<AppEnv>();
+  // 요청 지표(장애 설계 5장). 응답 상태·걸린 시간을 재야 해서 맨 앞에 둡니다.
+  v1.use("*", observer.requests);
   // 요청마다 DB 연결을 엽니다. 닫는 일은 응답을 막지 않도록, 런타임이 허락하면 응답 뒤로 미룹니다.
   v1.use("*", async (c, next) => {
     const session = deps.database.open();

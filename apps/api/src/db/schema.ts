@@ -14,6 +14,7 @@ import type {
 } from "@ourkit/schema";
 import { sql } from "drizzle-orm";
 import {
+  bigint,
   bigserial,
   boolean,
   check,
@@ -28,6 +29,7 @@ import {
   text,
   timestamp,
   unique,
+  uniqueIndex,
   uuid,
 } from "drizzle-orm/pg-core";
 
@@ -588,3 +590,96 @@ export const storeReports = pgTable(
   },
   (t) => [index("store_reports_item_idx").on(t.itemId, t.createdAt)],
 );
+
+/*
+ * 장애 감지(docs/incident-pipeline-design.md 5·6·8장). 사용자 id·기록 내용·IP 는 두지 않습니다.
+ * 오래된 것은 하루 한 번 정리합니다(services/incidents.ts 의 purgeObservability).
+ */
+
+/** 배포 버전 ↔ 커밋(8.1). Worker 가 처음 보는 버전으로 요청을 받으면 한 줄 남깁니다. */
+export const deploys = pgTable(
+  "deploys",
+  {
+    versionId: text("version_id").primaryKey(),
+    /** git 짧은 sha(끝에 -dirty 가 붙을 수 있음). 손으로 배포해 태그가 없으면 unknown */
+    sha: text("sha").notNull(),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull(),
+  },
+  (t) => [index("deploys_first_seen_idx").on(t.firstSeenAt)],
+);
+
+/** 처리되지 않은 오류 묶음(5장). 지문 = 종류 + 정규화한 메시지 + 라우트 틀 + 맨 위 함수 */
+export const errorGroups = pgTable(
+  "error_groups",
+  {
+    fingerprint: text("fingerprint").primaryKey(),
+    where: text("where").$type<"api" | "cron" | "live">().notNull(),
+    name: text("name").notNull(),
+    /** 따옴표 안·숫자·id 를 지운 메시지(사용자 글이 남지 않게) */
+    message: text("message").notNull(),
+    route: text("route"),
+    frame: text("frame"),
+    count: integer("count").notNull(),
+    firstSeenAt: timestamp("first_seen_at", { withTimezone: true }).notNull(),
+    lastSeenAt: timestamp("last_seen_at", { withTimezone: true }).notNull(),
+    firstRelease: text("first_release").notNull(),
+    lastRelease: text("last_release").notNull(),
+  },
+  (t) => [
+    index("error_groups_first_seen_idx").on(t.firstSeenAt),
+    index("error_groups_last_seen_idx").on(t.lastSeenAt),
+  ],
+);
+
+/** 분 단위 요청 지표(/v1). isolate 마다 모았다가 분이 바뀌면 더해 씁니다. */
+export const requestStats = pgTable(
+  "request_stats",
+  {
+    minute: timestamp("minute", { withTimezone: true }).notNull(),
+    route: text("route").notNull(),
+    release: text("release").notNull(),
+    total: integer("total").notNull(),
+    s4xx: integer("s4xx").notNull(),
+    s5xx: integer("s5xx").notNull(),
+    s429: integer("s429").notNull(),
+    /** 1.5초 넘게 걸린 요청 수 */
+    slow: integer("slow").notNull(),
+    msSum: bigint("ms_sum", { mode: "number" }).notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.minute, t.route, t.release] })],
+);
+
+/** 장애(6.2). 같은 key 는 열려 있는 동안 하나만. 2단계에서 일감(GitHub Issue)과 알림을 붙입니다. */
+export const incidents = pgTable(
+  "incidents",
+  {
+    id: bigserial("id", { mode: "number" }).primaryKey(),
+    key: text("key").notNull(),
+    rule: text("rule").notNull(),
+    severity: text("severity").$type<"medium" | "high" | "critical">().notNull(),
+    status: text("status").$type<"open" | "resolved">().notNull(),
+    title: text("title").notNull(),
+    detail: jsonb("detail").$type<Record<string, unknown>>().notNull(),
+    firstAt: timestamp("first_at", { withTimezone: true }).notNull(),
+    lastAt: timestamp("last_at", { withTimezone: true }).notNull(),
+    resolvedAt: timestamp("resolved_at", { withTimezone: true }),
+    /** 판정 작업에서 조건이 맞은 횟수 */
+    hits: integer("hits").notNull(),
+    /** 다시 열린 횟수(해결 뒤 7일 안에 또 남) */
+    reopened: integer("reopened").notNull().default(0),
+    /** 일감 번호·알림 보낸 때(2단계). 비어 있으면 기록만(shadow) */
+    issueNumber: integer("issue_number"),
+    notifiedAt: timestamp("notified_at", { withTimezone: true }),
+  },
+  (t) => [
+    uniqueIndex("incidents_open_key_idx").on(t.key).where(sql`${t.status} = 'open'`),
+    index("incidents_key_idx").on(t.key, t.resolvedAt),
+    index("incidents_first_at_idx").on(t.firstAt),
+  ],
+);
+
+/** 장애 판정을 마지막으로 돌린 때(6.4). isolate 여럿이 같은 5분에 겹쳐 돌지 않도록 한 줄을 조건부로 고칩니다. */
+export const observeRuns = pgTable("observe_runs", {
+  job: text("job").primaryKey(),
+  at: timestamp("at", { withTimezone: true }).notNull(),
+});

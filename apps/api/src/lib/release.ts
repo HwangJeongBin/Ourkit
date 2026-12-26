@@ -1,5 +1,5 @@
 import type { Context } from "hono";
-import { routePath } from "hono/route";
+import { matchedRoutes } from "hono/route";
 
 /**
  * 지금 실행 중인 배포 버전(docs/incident-pipeline-design.md 8.1).
@@ -51,11 +51,14 @@ export function logUnhandled(
   });
 }
 
-/** 요청 오류의 라우트 틀(예: /v1/apps/:appId/data/*). 맞는 라우트가 없으면 null */
+/**
+ * 요청이 향한 라우트 틀(예: /v1/apps/:appId/data/collections/:name). 미들웨어(use, 메서드 ALL)는 빼고
+ * 맞은 라우트 가운데 첫 것(실제로 응답하는 것)을 씁니다. 미들웨어에서 오류가 나도 가려던 라우트가 남습니다. 없으면(404) null
+ */
 export function routeOf(c: Context): string | null {
   try {
-    const r = routePath(c);
-    return r && r !== "*" && r !== "/*" ? r : null;
+    const handlers = matchedRoutes(c).filter((r) => r.method !== "ALL");
+    return handlers[0]?.path ?? null;
   } catch {
     return null;
   }

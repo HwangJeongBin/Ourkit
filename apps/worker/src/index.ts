@@ -2,11 +2,15 @@ import {
   browserRunShooter,
   createApp,
   createKakaoClient,
+  detectIncidents,
   discordWebhook,
+  errorShape,
   fcmSender,
   loadConfig,
   logUnhandled,
   purgeDeleted,
+  purgeObservability,
+  recordError,
   releaseFromTag,
 } from "@ourkit/api";
 import { createWebCore } from "@ourkit/web/server/core";
@@ -71,6 +75,7 @@ function apiFor(env: Env) {
     push: config.fcmServiceAccount ? fcmSender(config.fcmServiceAccount) : null,
     shooter: env.BROWSER ? browserRunShooter(env.BROWSER) : null,
     release: releaseOf(env),
+    observe: true,
   });
   cached = { env, api, origin: config.apiOrigin.replace(/\/$/, "") };
   return cached;
@@ -120,13 +125,27 @@ export default {
     return env.ASSETS.fetch(req);
   },
 
-  /** 하루 한 번(wrangler.jsonc 의 triggers): 지운 지 30일 지난 공간·앱·기록을 완전히 지움(4-6). */
+  /**
+   * 하루 한 번(wrangler.jsonc 의 triggers): 지운 지 30일 지난 공간·앱·기록을 완전히 지우고(4-6),
+   * 장애 판정을 한 번 돌려 잠잠해진 장애를 닫은 뒤, 오래된 장애 기록을 정리합니다(장애 설계 6.4).
+   */
   async scheduled(_event, env, ctx) {
+    const release = releaseOf(env);
     const { db, close } = hyperdriveDatabase(env).open();
+    let job = "purgeDeleted";
+    const work = async () => {
+      console.log("purgeDeleted", JSON.stringify(await purgeDeleted(db, new Date())));
+      job = "detectIncidents";
+      console.log("detectIncidents", JSON.stringify(await detectIncidents(db, new Date())));
+      job = "purgeObservability";
+      console.log("purgeObservability", JSON.stringify(await purgeObservability(db, new Date())));
+    };
     ctx.waitUntil(
-      purgeDeleted(db, new Date())
-        .then((n) => console.log("purgeDeleted", JSON.stringify(n)))
-        .catch((err) => logUnhandled("cron", releaseOf(env), err, { job: "purgeDeleted" }))
+      work()
+        .catch(async (err) => {
+          logUnhandled("cron", release, err, { job });
+          await recordError(db, errorShape("cron", err, job), release, new Date()).catch(() => {});
+        })
         .finally(close),
     );
   },
