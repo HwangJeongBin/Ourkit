@@ -6,7 +6,7 @@
   "scripts": {
     "build:web": "node scripts/build-web.mjs",
     "dev": "wrangler dev",
-    "deploy": "node scripts/build-web.mjs && wrangler deploy",
+    "deploy": "node scripts/deploy.mjs",
     "typecheck": "tsc -p tsconfig.json",
     "test": "vitest run",
     "measure": "node scripts/measure.mjs"

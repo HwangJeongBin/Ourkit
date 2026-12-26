@@ -18,6 +18,8 @@ export interface Env {
   APP_LIVE?: DurableObjectNamespace;
   /** 스토어 앱 첫 화면 찍기(Browser Run, 무료 하루 10분). 없으면 썸네일 없이 게시 */
   BROWSER?: BrowserRunLike;
+  /** 실행 중인 버전의 id·태그(태그 = git 짧은 sha, scripts/deploy.mjs 가 넣음). 장애 설계 8.1 */
+  CF_VERSION_METADATA?: WorkerVersionMetadata;
 
   NODE_ENV: string;
   API_ORIGIN: string;

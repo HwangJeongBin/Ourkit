@@ -77,6 +77,10 @@
 
   "observability": { "enabled": true },
 
+  // 실행 중인 버전의 id·태그를 읽는 바인딩(docs/incident-pipeline-design.md 8.1). 태그에는 scripts/deploy.mjs 가
+  // git 짧은 sha 를 넣어, 오류 로그마다 어느 커밋에서 났는지 붙습니다. 소스맵은 wrangler 가 기본으로 함께 올립니다.
+  "version_metadata": { "binding": "CF_VERSION_METADATA" },
+
   // 실행 위치: DB(Neon 싱가포르) 옆에서 실행. 2026-12-04 서울 측정에서 기본·smart 보다 DB 요청이 빨랐음(docs/decisions.md).
   // 한국 요청이 미국 데이터센터(LAX·SEA)로 들어오는 동안에는 DB 를 쓰지 않는 /health 는 오히려 느려짐.
   "placement": { "region": "aws:ap-southeast-1" }

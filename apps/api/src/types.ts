@@ -7,6 +7,7 @@ import type { OpsAlert } from "./lib/ops-alert";
 import type { PhotoStore } from "./lib/photo-store";
 import type { PushSender } from "./lib/push";
 import type { RateLimiter } from "./lib/rate-limit";
+import type { Release } from "./lib/release";
 import type { Shooter } from "./lib/shooter";
 
 /**
@@ -46,6 +47,8 @@ export interface Deps {
   push: PushSender | null;
   /** 스토어 앱 첫 화면 찍기(Browser Run). 없으면 썸네일 없이 이모지 카드로 게시합니다. */
   shooter: Shooter | null;
+  /** 실행 중인 배포 버전(git sha·Cloudflare 버전 id). 오류 로그와 /health 에 붙입니다. 없으면 unknown */
+  release?: Release;
 }
 
 export interface AuthInfo {

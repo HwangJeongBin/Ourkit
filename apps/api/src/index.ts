@@ -14,6 +14,12 @@ export { HttpError, errors } from "./lib/http";
 export { type OpsAlert, discordWebhook } from "./lib/ops-alert";
 export { type PushSender, fcmSender } from "./lib/push";
 export { type Room, type RoomSocket, createRoom } from "./lib/live-room";
+export {
+  type Release,
+  UNKNOWN_RELEASE,
+  logUnhandled,
+  releaseFromTag,
+} from "./lib/release";
 export { type PhotoStore, PhotoStoreFullError, type StoredPhoto } from "./lib/photo-store";
 export {
   RATE_RULES,

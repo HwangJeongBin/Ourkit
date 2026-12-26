@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import { cors } from "hono/cors";
 import { authenticate, csrfGuard } from "./auth/middleware";
 import { HttpError } from "./lib/http";
+import { UNKNOWN_RELEASE, logUnhandled, routeOf } from "./lib/release";
 import { appRoutes } from "./routes/apps";
 import { authRoutes } from "./routes/auth";
 import { errorReportRoutes } from "./routes/error-reports";
@@ -16,12 +17,13 @@ import type { AppEnv, Deps } from "./types";
 
 export function createApp(deps: Deps) {
   const app = new Hono<AppEnv>();
+  const release = deps.release ?? UNKNOWN_RELEASE;
 
   app.onError((err, c) => {
     if (err instanceof HttpError) {
       return c.json({ error: { code: err.code, message: err.message } }, err.status);
     }
-    console.error("[api] 처리되지 않은 오류", err);
+    logUnhandled("api", release, err, { method: c.req.method, route: routeOf(c) });
     return c.json({ error: { code: "internal", message: "서버 오류가 발생했습니다." } }, 500);
   });
 
@@ -41,7 +43,8 @@ export function createApp(deps: Deps) {
     appOrigins.has(c.req.header("origin") ?? "") ? appCors(c, next) : webCors(c, next),
   );
 
-  app.get("/health", (c) => c.json({ ok: true }));
+  // release: 바깥 점검과 배포 확인에서 지금 도는 커밋을 봅니다(장애 설계 8.1). 짧은 sha 는 웹 번들에도 이미 공개돼 있습니다.
+  app.get("/health", (c) => c.json({ ok: true, release: release.sha }));
 
   const v1 = new Hono<AppEnv>();
   // 요청마다 DB 연결을 엽니다. 닫는 일은 응답을 막지 않도록, 런타임이 허락하면 응답 뒤로 미룹니다.

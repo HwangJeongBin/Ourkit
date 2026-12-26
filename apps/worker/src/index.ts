@@ -5,7 +5,9 @@ import {
   discordWebhook,
   fcmSender,
   loadConfig,
+  logUnhandled,
   purgeDeleted,
+  releaseFromTag,
 } from "@ourkit/api";
 import { createWebCore } from "@ourkit/web/server/core";
 import {
@@ -32,6 +34,10 @@ export { AppLive } from "./live";
 type Api = ReturnType<typeof createApp>;
 
 let cached: { env: Env; api: Api; origin: string } | null = null;
+
+/** 지금 도는 배포 버전. 스크립트 없이 배포했거나 로컬이면 sha 는 unknown */
+const releaseOf = (env: Env) =>
+  releaseFromTag(env.CF_VERSION_METADATA?.tag, env.CF_VERSION_METADATA?.id);
 
 /** isolate 하나에서 한 번만 만듭니다(설정 검증·라우터 구성). DB 연결은 요청마다 엽니다. */
 function apiFor(env: Env) {
@@ -64,6 +70,7 @@ function apiFor(env: Env) {
     opsAlert: config.reportWebhookUrl ? discordWebhook(config.reportWebhookUrl) : null,
     push: config.fcmServiceAccount ? fcmSender(config.fcmServiceAccount) : null,
     shooter: env.BROWSER ? browserRunShooter(env.BROWSER) : null,
+    release: releaseOf(env),
   });
   cached = { env, api, origin: config.apiOrigin.replace(/\/$/, "") };
   return cached;
@@ -119,6 +126,7 @@ export default {
     ctx.waitUntil(
       purgeDeleted(db, new Date())
         .then((n) => console.log("purgeDeleted", JSON.stringify(n)))
+        .catch((err) => logUnhandled("cron", releaseOf(env), err, { job: "purgeDeleted" }))
         .finally(close),
     );
   },

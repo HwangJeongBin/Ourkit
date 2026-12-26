@@ -54,12 +54,14 @@ openssl rand -base64 48 | pnpm --filter @ourkit/worker exec wrangler secret put 
 pnpm --filter @ourkit/worker run deploy   # `pnpm deploy` 는 pnpm 자체 명령이라 run 을 붙입니다
 ```
 - 화면을 `VITE_API_ORIGIN=""`(같은 주소의 `/v1` 을 부름), 개발용 로그인 없이 빌드한 뒤 `wrangler deploy` 합니다.
+- 배포 버전에 git 커밋을 붙입니다(`scripts/deploy.mjs`): 태그 = 짧은 sha, 메시지 = 커밋 제목. 배포에 들어가는 코드에 커밋 안 된 변경이 있으면 태그 끝에 `-dirty` 가 붙고 경고가 나옵니다. 가능하면 커밋한 뒤 배포합니다.
+- 배포 기록: `pnpm --filter @ourkit/worker exec wrangler deployments list`. 되돌리기: `wrangler rollback <버전 id>`.
 - 첫 배포 뒤 나온 주소로 `wrangler.jsonc` 의 `vars.API_ORIGIN`·`WEB_ORIGIN` 을 바꾸고 한 번 더 배포합니다.
 - 운영(`NODE_ENV=production`)에서 `DEV_LOGIN=1` 이면 Worker 가 요청을 거부합니다(설정 검증 실패).
 - 스키마를 바꾼 배포는 **마이그레이션을 먼저**(처음 한 번의 2번 명령) 하고 배포합니다. 마이그레이션은 이전 코드와도 동작하게(컬럼 추가 먼저, 삭제는 다음 배포) 씁니다.
 
 ## 배포 뒤 확인
-- `https://<주소>/health` → `{"ok":true}`, `https://<주소>/healthz` → `ok`
+- `https://<주소>/health` → `{"ok":true,"release":"<배포한 커밋 sha>"}`, `https://<주소>/healthz` → `ok`
 - 카카오 로그인 → 공간(새 계정은 '누구와 쓸까요?'에서 고름) → 앱 만들기 → 링크 켜기 → 휴대폰 카카오톡으로 링크 보내기 → 미리보기 제목이 앱 제목인지
 - 카카오톡 인앱 브라우저에서 로그인이 필요한 화면을 열었을 때 자동 로그인이 되는지
 
