@@ -10,6 +10,7 @@
       "packages/schema/templates",
       "**/.wrangler",
       "**/test-results",
+      "**/isolation-results",
       "**/playwright-report"
     ]
   },

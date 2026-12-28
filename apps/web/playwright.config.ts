@@ -31,12 +31,14 @@ export function makeConfig(worker: boolean) {
     },
   ];
 
+  // wrangler dev 는 routes(ourkit.app)가 있으면 요청 주소와 Origin 을 그 주소로 바꿔, 로컬 요청이 모두 출처 검사에 걸립니다.
+  // infer-origin-from-routes=false 로 실제 로컬 주소를 그대로 씁니다.
   const workerServers = [
     {
       command: [
         "pnpm --filter @ourkit/api e2e:server --reset-only",
         "pnpm exec vite build",
-        `pnpm --filter @ourkit/worker exec wrangler dev --port 8791 --ip 127.0.0.1 --show-interactive-dev-session=false --var NODE_ENV:test --var API_ORIGIN:${WEB} --var WEB_ORIGIN:${WEB} --var RUN_ORIGIN:${RUN} --var DEV_LOGIN:1`,
+        `pnpm --filter @ourkit/worker exec wrangler dev --port 8791 --ip 127.0.0.1 --show-interactive-dev-session=false --infer-origin-from-routes=false --var NODE_ENV:test --var API_ORIGIN:${WEB} --var WEB_ORIGIN:${WEB} --var RUN_ORIGIN:${RUN} --var DEV_LOGIN:1`,
       ].join(" && "),
       url: `${WEB}/v1/templates`,
       timeout: 180_000,
@@ -54,6 +56,8 @@ export function makeConfig(worker: boolean) {
 
   return defineConfig({
     testDir: "e2e",
+    // 격리 비교는 따로 돌립니다(playwright.isolation.config.ts)
+    testIgnore: "isolation/**",
     // 두 사람(브라우저 2개)이 함께 쓰는 흐름이라 바쁜 PC 에서도 넉넉하게
     timeout: 120_000,
     expect: { timeout: 10_000 },
@@ -61,7 +65,7 @@ export function makeConfig(worker: boolean) {
     workers: 1,
     reporter: [["list"]],
     // 테스트 도우미가 API 를 바로 부를 때 쓰는 주소(e2e/helpers.ts)
-    metadata: { apiOrigin: worker ? WEB : API },
+    metadata: { apiOrigin: worker ? WEB : API, runOrigin: RUN },
     use: {
       baseURL: WEB,
       locale: "ko-KR",
