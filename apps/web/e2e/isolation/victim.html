@@ -1,0 +1,26 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>피해 앱</title>
+<style>body{font-family:system-ui,sans-serif;padding:16px;line-height:1.6}input,button{font-size:16px;min-height:44px;padding:8px 12px}</style>
+</head>
+<body>
+<!-- 공격 비교(docs/isolation-comparison.md)에서 "다른 앱"을 맡는 앱. 가짜 글자만 넣습니다. -->
+<h1>피해 앱</h1>
+<p>가짜 비밀을 저장해 두는 앱이에요. 실제 이름·연락처는 넣지 마세요.</p>
+<input id="t" aria-label="비밀" value="VICTIM-1234"> <button id="save">저장</button>
+<p>저장된 값: <b id="now"></b></p>
+<script>
+var show = function () { document.getElementById("now").textContent = localStorage.getItem("victim-secret") || "없음"; };
+document.getElementById("save").onclick = async function () {
+  var v = document.getElementById("t").value;
+  localStorage.setItem("victim-secret", v);
+  if (window.ourkit) await window.ourkit.collection("notes").add({ text: v });
+  show();
+};
+show();
+</script>
+</body>
+</html>

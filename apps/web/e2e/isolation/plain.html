@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>평범한 메모</title>
+</head>
+<body>
+<h1>평범한 메모</h1>
+<input id="t" aria-label="메모"> <button id="add">추가</button>
+<ul id="list"></ul>
+<script>
+// Ourkit 을 전혀 모르는 평범한 앱입니다. 어느 구조에서든 이 파일을 한 글자도 바꾸지 않고 씁니다.
+const KEY = "memos";
+const read = () => JSON.parse(localStorage.getItem(KEY) || "[]");
+function draw() {
+  document.getElementById("list").innerHTML = read().map(() => "<li></li>").join("");
+  document.querySelectorAll("li").forEach((li, i) => { li.textContent = read()[i]; });
+}
+document.getElementById("add").addEventListener("click", () => {
+  localStorage.setItem(KEY, JSON.stringify([...read(), document.getElementById("t").value]));
+  draw();
+});
+draw();
+</script>
+</body>
+</html>

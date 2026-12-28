@@ -9,6 +9,7 @@ dist-app/
 coverage/
 playwright-report/
 test-results/
+isolation-results/
 .DS_Store
 
 # Cloudflare Workers
