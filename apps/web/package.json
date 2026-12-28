@@ -4,7 +4,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    "./server/core": "./server/core.ts"
+    "./server/core": "./server/core.ts",
+    "./server/web-csp": "./server/web-csp.ts"
   },
   "scripts": {
     "dev": "vite",

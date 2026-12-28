@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { serveStatic } from "@hono/node-server/serve-static";
 import { Hono } from "hono";
 import { createWebCore, spaPage } from "./core";
+import { withWebCsp } from "./web-csp";
 
 export interface WebServerOptions {
   /** vite build 결과 폴더 */
@@ -11,6 +12,8 @@ export interface WebServerOptions {
   apiOrigin: string;
   /** 사용자에게 보이는 웹 주소. 예: https://ourkit.app */
   publicOrigin: string;
+  /** 실행 칸을 여는 별도 주소. 화면을 빌드할 때의 VITE_RUN_ORIGIN 과 같은 값. 없으면 같은 주소 */
+  runOrigin?: string;
   fetch?: typeof fetch;
   /** API 미리보기 응답을 기다리는 최대 시간 */
   timeoutMs?: number;
@@ -36,6 +39,7 @@ export function createWebServer(opts: WebServerOptions) {
       indexHtml,
       requestApi: (path, init) => doFetch(`${api}${path}`, init),
       publicOrigin: opts.publicOrigin,
+      runOrigin: opts.runOrigin,
       timeoutMs: opts.timeoutMs,
     }),
   );
@@ -47,10 +51,15 @@ export function createWebServer(opts: WebServerOptions) {
   });
   app.use("/assets/*", serveStatic({ root: opts.distDir }));
   app.get("/_headers", (c) => c.notFound()); // Workers 설정 파일이라 내려 주지 않음
+  // /index.html 을 바로 열면 정적 파일로 나가므로 여기서도 HTML 에 CSP 를 붙입니다.
+  app.use("*", async (c, next) => {
+    await next();
+    c.res = withWebCsp(c.res, opts.runOrigin);
+  });
   app.use("*", serveStatic({ root: opts.distDir, index: "__no_index__" }));
 
   // 나머지는 SPA 경로
-  app.get("*", (c) => spaPage(indexHtml, c.req.path));
+  app.get("*", (c) => spaPage(indexHtml, c.req.path, opts.runOrigin));
 
   return app;
 }

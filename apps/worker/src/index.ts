@@ -14,6 +14,7 @@ import {
   releaseFromTag,
 } from "@ourkit/api";
 import { createWebCore } from "@ourkit/web/server/core";
+import { withWebCsp } from "@ourkit/web/server/web-csp";
 import {
   bindingRateLimiter,
   cfClientIp,
@@ -119,10 +120,11 @@ export default {
         requestApi: (path, init) =>
           Promise.resolve(api.fetch(new Request(`${origin}${path}`, init), env, ctx)),
         publicOrigin: env.WEB_ORIGIN,
+        runOrigin: env.RUN_ORIGIN,
       });
       return web.fetch(req, env, ctx);
     }
-    return env.ASSETS.fetch(req);
+    return withWebCsp(await env.ASSETS.fetch(req), env.RUN_ORIGIN);
   },
 
   /**

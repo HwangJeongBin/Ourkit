@@ -109,7 +109,7 @@ describe("HTML 앱 실행 칸 /run/h", () => {
   it("/run 의 다른 경로(앱 WebView 용)는 그대로 SPA", async () => {
     const res = await core(async () => new Response(null, { status: 404 })).request("/run/a/1");
     expect(await res.text()).toContain("SPA");
-    expect(res.headers.get("content-security-policy")).toBeNull();
+    expect(res.headers.get("content-security-policy")).toBe("frame-src 'self'");
   });
 });
 

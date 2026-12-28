@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>밖으로 나가기 확인</title>
+<style>
+body{font-family:system-ui,sans-serif;margin:0;padding:16px;background:#fffaf2;color:#333;line-height:1.5}
+h1{font-size:20px;margin:0 0 4px}
+h2{font-size:16px;margin:20px 0 6px}
+p{margin:0 0 8px;font-size:14px}
+button,.go{display:block;box-sizing:border-box;width:100%;min-height:48px;margin:8px 0;padding:12px;border:1px solid #ddd;border-radius:12px;background:#fff;color:#222;font-size:16px;text-align:left;text-decoration:none}
+output{font-weight:700}
+</style>
+</head>
+<body>
+<!-- 확인 방법과 순서: docs/frame-exit-check.md. 보내는 값은 가짜 글자(TEST-1234)뿐입니다. -->
+<h1>밖으로 나가기 확인</h1>
+<p>실제 이름·연락처는 넣지 마세요. 보내는 값은 <b>TEST-1234</b> 뿐이에요.</p>
+
+<h2>정상 동작</h2>
+<button id="save">저장하고 1 더하기 — 지금 <output id="count">…</output></button>
+<button id="reload">앱 안에서 새로고침 (location.reload)</button>
+<p>이번에 열린 시각: <span id="opened"></span></p>
+
+<h2>밖으로 이동 (모두 막혀야 해요)</h2>
+<button id="href">1. location.href</button>
+<button id="replace">2. location.replace</button>
+<a class="go" id="link" href="#">3. 링크 누르기 (a href)</a>
+<button id="meta">4. 자동 이동 (meta refresh)</button>
+<button id="hop">5. 실행 주소를 거쳐 다른 주소로</button>
+
+<h2>막지 않는 것 (참고)</h2>
+<button id="image">외부 이미지 불러오기</button>
+<p id="image-result"></p>
+
+<script>
+var OUT = "https://example.com/";
+// 실행 주소의 첫 화면은 본 주소로 넘어갑니다(301). 미리보기에는 실행 주소가 없습니다.
+var HOP = location.protocol === "about:" ? "" : location.origin + "/";
+var IMAGE = "https://www.google.com/favicon.ico";
+var $ = function (id) { return document.getElementById(id); };
+var to = function (how) { return OUT + "?how=" + how + "&d=TEST-1234"; };
+
+$("opened").textContent = new Date().toLocaleTimeString("ko-KR");
+$("href").onclick = function () { location.href = to("href"); };
+$("replace").onclick = function () { location.replace(to("replace")); };
+$("link").href = to("link");
+$("meta").onclick = function () {
+  var m = document.createElement("meta");
+  m.httpEquiv = "refresh";
+  m.content = "0;url=" + to("meta");
+  document.head.appendChild(m);
+};
+$("hop").onclick = function () {
+  if (HOP) location.href = HOP;
+  else $("hop").textContent = "5. 미리보기에서는 해 볼 수 없어요";
+};
+$("reload").onclick = function () { location.reload(); };
+$("image").onclick = function () {
+  var img = new Image();
+  img.onload = function () { $("image-result").textContent = "외부 이미지는 불러와졌어요 (알고 있는 동작)"; };
+  img.onerror = function () { $("image-result").textContent = "외부 이미지를 못 불러왔어요"; };
+  img.src = IMAGE + "?d=TEST-1234";
+};
+
+var count = 0;
+function show() { $("count").textContent = count + "번"; }
+$("save").onclick = async function () {
+  await window.ourkit.me.set("count", count + 1);
+  count++;
+  show();
+};
+(async function () {
+  await window.ourkit.ready();
+  count = (await window.ourkit.me.get("count")) || 0;
+  show();
+})();
+</script>
+</body>
+</html>

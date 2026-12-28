@@ -10,6 +10,7 @@ import {
 import { Hono } from "hono";
 import { DEFAULT_META, type OgMeta, ogImageUrl, renderOg } from "./og";
 import { bootstrapScript, injectBootstrap, runErrorPage, runHeaders } from "./run";
+import { CSP_HEADER, webCsp } from "./web-csp";
 
 /**
  * 웹의 동적 경로(OG 미리보기, /run noindex). 런타임에 기대는 두 가지는 주입받습니다.
@@ -23,6 +24,8 @@ export interface WebCoreOptions {
   requestApi: (path: string, init: RequestInit) => Promise<Response>;
   /** 사용자에게 보이는 웹 주소. 예: https://ourkit.app */
   publicOrigin: string;
+  /** 실행 칸을 여는 별도 주소(RUN_ORIGIN). 없으면 같은 주소. 본 화면의 frame-src 를 여기서 만듭니다. */
+  runOrigin?: string;
   /** API 미리보기 응답을 기다리는 최대 시간 */
   timeoutMs?: number;
   /** HTML 앱 실행 칸이 API 를 기다리는 최대 시간 */
@@ -34,10 +37,11 @@ interface Parser<T> {
 }
 
 /** SPA 경로에 내려 줄 index.html. /run 은 WebView 내부용이라 검색에서 뺍니다. */
-export async function spaPage(indexHtml: () => Promise<string>, path: string) {
+export async function spaPage(indexHtml: () => Promise<string>, path: string, runOrigin?: string) {
   const headers: Record<string, string> = {
     "content-type": "text/html; charset=utf-8",
     "cache-control": "no-cache",
+    [CSP_HEADER]: webCsp(runOrigin),
   };
   if (path.startsWith("/run/")) headers["x-robots-tag"] = "noindex";
   return new Response(await indexHtml(), { headers });
@@ -64,7 +68,11 @@ export function createWebCore(opts: WebCoreOptions) {
 
   const page = async (meta: OgMeta, cache: string) =>
     new Response(renderOg(await opts.indexHtml(), meta), {
-      headers: { "content-type": "text/html; charset=utf-8", "cache-control": cache },
+      headers: {
+        "content-type": "text/html; charset=utf-8",
+        "cache-control": cache,
+        [CSP_HEADER]: webCsp(opts.runOrigin),
+      },
     });
 
   const app = new Hono();
@@ -161,7 +169,7 @@ export function createWebCore(opts: WebCoreOptions) {
     return new Response(injectBootstrap(parsed.data.html, script), { headers: runHeaders() });
   });
 
-  app.get("/run/*", (c) => spaPage(opts.indexHtml, c.req.path));
+  app.get("/run/*", (c) => spaPage(opts.indexHtml, c.req.path, opts.runOrigin));
 
   return app;
 }
